@@ -402,7 +402,7 @@ class Laundry:
         ]
         if s.get("minutes"):
             bits.append(f"{s['minutes']} min")
-        return ", ".join(b for b in bits if b)
+        return " · ".join(b for b in bits if b)  # v0.3.12: like the bins
 
     # --- the plan ---------------------------------------------------------------------
 
@@ -649,6 +649,15 @@ class Laundry:
         ):
             if key in changes:
                 cfg[key] = changes[key]
+        # v0.3.12: only a real power sensor (device class power, W/kW).
+        if changes.get("power_entity") and not self.is_power_sensor(
+            self.hub.hass.states.get(changes["power_entity"])
+        ):
+            raise validation_error(
+                "invalid_power_sensor",
+                "Choose a power sensor (a sensor measuring W or kW)",
+                entity=changes["power_entity"],
+            )
         if "power_threshold" in changes:
             cfg["threshold_set"] = True  # chosen by hand: kept as is
         if {"mode", "device_id", "roles", "power_entity"} & set(changes):
@@ -670,6 +679,8 @@ class Laundry:
             # v0.3.9: pause / resume buttons, the offline banner and re-detect.
             "can_pause": self.can_pause(),
             "can_resume": self.can_resume(),
+            # v0.3.12: the picker's list (power mode only; members don't get it).
+            "power_candidates": self.power_sensors() if cfg["mode"] == "power" else [],
             # v0.3.11: admins only (members' views say False).
             "remote_start_allowed": bool(
                 cfg.get("remote_start")
@@ -844,34 +855,49 @@ class Laundry:
             return None
         return watts >= float(self.config().get("power_threshold") or POWER_THRESHOLD)
 
-    def power_sensors(self) -> list[dict[str, Any]]:
-        """v0.3.10: every live power sensor in W/kW (likely washer meters first).
+    @staticmethod
+    def is_power_sensor(state: Any) -> bool:
+        """A sensor with device class power, in W or kW (v0.3.12)."""
+        return bool(
+            state is not None
+            and state.domain == "sensor"
+            and state.attributes.get("device_class") == "power"
+            and state.attributes.get("unit_of_measurement") in ("W", "kW")
+        )
 
-        A smart plug on a 120 V outlet, a CT-clamp energy monitor or a panel's
-        circuit sensor (SPAN, etc.) on a 240 V circuit all qualify.
+    def power_sensors(self) -> list[dict[str, Any]]:
+        """Live power sensors (device class power, W/kW) for the picker.
+
+        SPAN circuit sensors first (v0.3.11), then likely washer meters (plug,
+        clamp, circuit, washer…), then the rest; each with its live watts.
         """
         out = []
         reg = er.async_get(self.hub.hass)
         for st in self.hub.hass.states.async_all("sensor"):
-            if st.state in ("unavailable", "unknown"):
-                continue
-            unit = st.attributes.get("unit_of_measurement")
-            if unit not in ("W", "kW") and st.attributes.get("device_class") != "power":
-                continue
-            if unit not in (None, "W", "kW"):
+            if st.state in ("unavailable", "unknown") or not self.is_power_sensor(st):
                 continue
             text = f"{st.entity_id} {st.attributes.get('friendly_name', '')}".lower()
             words = set(re.split(r"[^a-z0-9]+", text))
             likely = any(w in words or (len(w) > 3 and w in text) for w in LIKELY_POWER)
             entry = reg.async_get(st.entity_id)
-            # v0.3.11: a SPAN panel's circuit sensors first (Heather's plan).
             span = "span" in words or bool(entry and "span" in str(entry.platform))
-            out.append({"entity_id": st.entity_id, "name": st.name,
-                        "likely": likely or span, "span": span})  # fmt: skip
-        out.sort(key=lambda p: (not p["span"], not p["likely"], str(p["name"]).lower()))
-        return out[:40]
-
-    # --- loads ------------------------------------------------------------------------
+            try:
+                watts: float | None = float(st.state)
+            except ValueError:
+                watts = None
+            if watts is not None and st.attributes.get("unit_of_measurement") == "kW":
+                watts *= 1000
+            out.append({
+                "entity_id": st.entity_id,
+                "name": st.name,
+                "watts": round(watts, 1) if watts is not None else None,
+                "source": "span" if span else ("likely" if likely else "other"),
+                "likely": likely or span,
+                "span": span,
+            })  # fmt: skip
+        rank = {"span": 0, "likely": 1, "other": 2}
+        out.sort(key=lambda p: (rank[str(p["source"])], str(p["name"]).lower()))
+        return out[:60]
 
     @property
     def load(self) -> dict[str, Any] | None:

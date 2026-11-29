@@ -1,3 +1,27 @@
+# Decisions (v0.3.12)
+
+Settings page cleanup (the iOS app will match). Choices made while building v0.3.12 without asking. Each line: decision, then reason.
+
+1. **Power sensors** are now strict: device class `power` and unit W or kW, live (not unavailable or unknown).
+   - That drops v0.3.10's "any sensor in W" without a device class; HA's power sensors set it.
+   - Order: SPAN (by name or the `span_panel` integration), then likely washer meters (plug, clamp, circuit, washer…), then the rest by name. At most 60.
+   - Each carries `watts` (kW converted) and `source` (`span` / `likely` / `other`).
+   - `washer/power_candidates` (admin, capability `power_candidates`) returns that list. The washer config carries it too while in power mode, so the panel needs no extra call.
+2. **Validation:** `washer/config` refuses a `power_entity` that doesn't exist or isn't a power sensor (`invalid_power_sensor`); `null` clears it. A sensor saved earlier that's no longer listed still shows in the picker, so it can be seen and changed.
+3. **One save model:** every Washer control saves on change and shows "Saved" (mode chips, the sensor picker, number fields on blur or Enter, checkboxes). The roles form keeps its own "Save roles", since it's a batch of picks.
+4. **Order:** linked washer, then mode, then options. The mode is three short chips with one helper line; "Linked washer" is disabled until a washer is linked.
+   - "Off" is no longer offered in the panel (it's still accepted by the API).
+   - The roles form shows only while a washer is linked.
+5. **Options:** "Put the bin's settings on the washer" and "Start it remotely" are disabled with "Link a washer first" until a washer is linked. Remote start appears only for admins; members get a one-line washer summary, not the section.
+6. **Zone rows:**
+   - The whole row is a button that opens the settings form below it, with the chevron turning.
+   - Line 2 is the summary plus "Light: …" only when a light is assigned.
+   - One hint appears under the dry types when no zone has a light.
+   - A swatch whose colour is close to white gets a 1 px border.
+7. **Dry-type summaries** join with " · " like bins: "Medium · Normal dry · 60 min".
+8. **Closet badge:** it sits inside an icon wrapper, off the icon's top-right corner (18 px, with a ring in the card colour), on the phone tab bar. The wide top tabs keep the inline badge.
+9. **No entity-like placeholders** anywhere in Settings: the weight, notify and calendar fields got plain descriptions too.
+
 # Decisions (v0.3.11)
 
 Heather's answers to the v0.3.10 questions:

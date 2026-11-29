@@ -332,7 +332,7 @@ class LaundryHubPanel extends HTMLElement {
     const badge = (t) => (t.id === "closet" && toReview ? `<span class="tab-badge" aria-label="${toReview} purchases to review">${toReview}</span>` : "");
     const tabButton = (t, cls) => `
       <button type="button" data-act="tab" data-tab="${t.id}" ${this.state.tab === t.id ? 'aria-current="page"' : ""}>
-        ${cls === "tabbar" ? lib.ICON[t.icon] : ""}<span>${t.label}</span>${badge(t)}</button>`;
+        ${cls === "tabbar" ? `<span class="tab-icon">${lib.ICON[t.icon]}${badge(t)}</span>` : ""}<span>${t.label}</span>${cls === "tabbar" ? "" : badge(t)}</button>`;
     const scanButton = `<button type="button" class="scan-fab" data-act="startScan" aria-label="Scan: wait for a station tap">${lib.ICON.scan}<span>Scan</span></button>`;
     const tabs = (cls) => cls === "tabbar"
       ? `${tabButton(TABS[0], cls)}${tabButton(TABS[1], cls)}<div class="scan-slot">${scanButton}</div>${tabButton(TABS[2], cls)}${tabButton(TABS[3], cls)}`

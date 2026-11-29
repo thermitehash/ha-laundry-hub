@@ -1,3 +1,30 @@
+# Laundry Hub build report: v0.3.12
+- Version: 0.3.12 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Settings page cleanup after v0.3.11 (PR #23, `c1897ed`).
+
+## Summary
+- **Power sensor picker:** device class power, W or kW, with live watts; SPAN first; "None". Plus `washer/power_candidates` and validation on save.
+- **Washer section:** linked washer, then mode (Manual / Power sensor / Linked washer, with a helper line), then options. Everything saves on change ("Saved").
+- **Conditional fields:** power fields only with a sensor; washer options disabled until linked; remote start for admins only.
+- **Two-line bin and dry-type rows:** whole-row tap, garment count, light only when assigned, white swatch border, " · " dry summaries.
+- **Closet badge** sits off the icon's top-right corner.
+- **Screenshots:** `docs/screenshots/panel-mobile/` at 390×844, light and dark, regenerated.
+
+## Tests
+- `tests/test_v0312.py` (3):
+  - The picker list (SPAN first, live watts, kW converted, non-power excluded) and the capability.
+  - Validation of the saved sensor.
+  - Dry summary separator.
+- Earlier power tests' sensors now carry `device_class: power`.
+- The panel smoke test covers:
+  - section order, mode chips and helper;
+  - no power fields without a sensor;
+  - options disabled until a washer is linked;
+  - no entity-like placeholders, and no truncated text at 390 px;
+  - the pale swatch border and the whole-row tap;
+  - the badge clear of the icon;
+  - save on change with "Saved".
+
 # Laundry Hub build report: v0.3.11
 - Version: 0.3.11 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - After the v0.3.10 review (Q1–Q3 answered). v0.3.10 was merged in PR #22 (`058e4a3`) and released.
