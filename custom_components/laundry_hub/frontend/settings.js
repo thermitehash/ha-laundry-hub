@@ -146,7 +146,7 @@ export function calibrationRow(ctx, w) {
   const c = w.calibration;
   if (c) {
     return `<div class="banner" data-section="calibration"><strong>Median drying draw ${c.median} W</strong> over ${c.minutes} min.
-      Set "Drying draws above" to <strong>${c.suggested} W</strong>?
+      Set "Drying draws above" to <strong>${c.suggested} W</strong>${c.suggested_threshold ? ` and "Running above" to <strong>${c.suggested_threshold} W</strong> (idle peaks at ${c.idle_peak} W)` : ""}?
       <div class="row wrap" style="margin-top:6px"><button type="button" class="btn small primary" data-act="calibrate" data-step="apply">Save ${c.suggested} W</button>
       <button type="button" class="btn small" data-act="calibrate" data-step="discard">Discard</button></div></div>`;
   }
@@ -177,7 +177,7 @@ function washerCard(ctx) {
         <label class="check"><input type="checkbox" name="remote_start" ${w.remote_start ? "checked" : ""}> Start it remotely when allowed</label></div>
       <div class="row wrap"><label class="field">Power sensor<input class="input" name="power_entity" list="lh-power-sensors" placeholder="sensor.washer_plug_power" value="${lib.esc(w.power_entity || "")}"></label>
         <datalist id="lh-power-sensors">${(state.powerSensors || []).map((p) => `<option value="${lib.esc(p.entity_id)}">${lib.esc(p.name)}</option>`).join("")}</datalist>
-        <label class="field">Running above (W)<input class="input" type="number" min="0.1" step="0.1" name="power_threshold" value="${lib.esc(w.power_threshold ?? 5)}"></label>
+        <label class="field">Running above (W)<input class="input" type="number" min="0.1" step="0.1" name="power_threshold" value="${lib.esc(w.power_threshold ?? 15)}"></label>
         <label class="field">Finished after quiet (min)<input class="input" type="number" min="1" max="60" step="1" name="power_quiet_minutes" value="${lib.esc(w.power_quiet_minutes ?? 5)}"></label>
         <label class="field">Drying draws above (W)<input class="input" type="number" min="10" step="10" name="power_dry_watts" value="${lib.esc(w.power_dry_watts ?? 700)}"></label></div>
       ${w.mode === "power" ? calibrationRow(ctx, w) : ""}
@@ -289,7 +289,7 @@ export const actions = {
     const res = await ctx.ws("washer/config", {
       mode: fd.get("mode"), combo: fd.has("combo"), apply_settings: fd.has("apply_settings"),
       remote_start: fd.has("remote_start"), power_entity: (fd.get("power_entity") || "").toString().trim() || null,
-      power_threshold: Number(fd.get("power_threshold")) || 5,
+      power_threshold: Number(fd.get("power_threshold")) || 15,
       power_quiet_minutes: Number(fd.get("power_quiet_minutes")) || 5,
       power_dry_watts: Number(fd.get("power_dry_watts")) || 700,
     });

@@ -260,3 +260,75 @@ async def test_remote_start_is_admin_only_with_confirm(
     # An admin who confirmed: the washer is started.
     await admin("load/start", wash_bin=darks, confirm_remote_start=True)
     assert starts() == [{"entity_id": "select.washer", "option": "run"}]
+
+
+# --- idle baseline, 15 W default, SPAN first -------------------------------------------
+
+
+@pytest.mark.parametrize(("idle_peak", "threshold"), [(4.8, 15.0), (8.0, 24.0)])
+async def test_calibration_sets_running_from_the_idle_baseline(
+    hass: HomeAssistant, idle_peak: float, threshold: float
+) -> None:
+    hub = await setup(hass)
+    await notify(hass, hub)
+    hass.states.async_set(PLUG, "1.2", {"unit_of_measurement": "W"})
+    hub.laundry.set_config({"mode": "power", "power_entity": PLUG, "combo": True})
+    hub.laundry.calibrate("start")
+    for minute, idle in ((1, 3.0), (2, idle_peak), (3, 1.0)):  # idle while armed
+        await at(hass, minute, idle)
+    darks_load(hub)
+    hub.laundry.set_config({"power_threshold": 15})  # (set by hand for the run)
+    # Start a load at minute 5; reuse the dry-phase curve relative to it.
+    await at(hass, 5)
+    await hub.laundry.async_start(bin_id(hub, "Darks"), by=SAM)
+    for minute, watts in ((6, 1800), (25, 300), (47, 450), (54, 1)):
+        await at(hass, minute, watts)
+    for minute in range(55, 100):
+        await at(
+            hass, minute, 600 + (15 if minute % 2 else -15)
+        )  # a 20 A circuit: low draw
+    await at(hass, 100, 2.0)
+    await at(hass, 106)
+    proposal = hub.laundry.config()["calibration"]
+    assert proposal["idle_peak"] == idle_peak
+    assert proposal["suggested_threshold"] == threshold
+    assert 580 <= proposal["median"] <= 620
+    assert proposal["suggested"] == round(proposal["median"] * 0.8 / 10) * 10
+    cfg = hub.laundry.calibrate("apply")
+    assert cfg["power_threshold"] == threshold
+    assert cfg["power_dry_watts"] == proposal["suggested"]
+
+
+async def test_running_default_is_15_w_and_old_saves_upgrade(
+    hass: HomeAssistant,
+) -> None:
+    hub = await setup(hass)
+    assert hub.laundry.config()["power_threshold"] == 15
+    hub.catalog.washer = {
+        "mode": "manual",
+        "power_threshold": 5.0,
+    }  # saved by v0.3.8–10
+    assert hub.laundry.config()["power_threshold"] == 15
+    hub.laundry.set_config({"power_threshold": 5})  # chosen by hand: kept
+    assert hub.laundry.config()["power_threshold"] == 5
+
+
+async def test_span_circuit_sensors_come_first(hass: HomeAssistant) -> None:
+    from homeassistant.helpers import entity_registry as er
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    hub = await setup(hass)
+    hass.states.async_set("sensor.washer_plug_power", "1", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.span_panel_circuit_12_power", "2",
+                          {"unit_of_measurement": "W", "friendly_name": "Circuit 12 power"})  # fmt: skip
+    span = MockConfigEntry(domain="span_panel")
+    span.add_to_hass(hass)
+    entry = er.async_get(hass).async_get_or_create(
+        "sensor", "span_panel", "circuit-7-power", suggested_object_id="laundry_circuit_power",
+        config_entry=span,
+    )  # fmt: skip
+    hass.states.async_set(entry.entity_id, "3", {"unit_of_measurement": "W"})
+    ids = [p["entity_id"] for p in hub.laundry.power_sensors()]
+    assert ids[:2] == sorted([entry.entity_id, "sensor.span_panel_circuit_12_power"],
+                             key=lambda e: hass.states.get(e).name.lower())  # fmt: skip
+    assert ids[2] == "sensor.washer_plug_power"

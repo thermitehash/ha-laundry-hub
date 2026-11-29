@@ -3,7 +3,8 @@
 - After the v0.3.10 review (Q1–Q3 answered). v0.3.10 was merged in PR #22 (`058e4a3`) and released.
 
 ## Summary
-- **Calibrate drying:** in Settings (measure the next load) and from a load where drying was missed. About 80% of the time-weighted median drying draw, confirmed before saving.
+- **Calibrate drying:** in Settings (measure the next load) and from a load where drying was missed. About 80% of the time-weighted median drying draw, confirmed before saving. It also sets "Running above" from the idle baseline: max(3 × idle peak, 15 W).
+- **Running default 15 W** (old saved 5 W defaults upgrade, values set by hand stay); SPAN circuit sensors first in Re-detect.
 - **No-dip drying** detection after the wash portion.
 - **HA deprecations fixed:** device registry used as a mapping; `device.config_entries`.
 - **Undo for the app:** `care/undo_learned`, with `event_id` in the tap result.
@@ -19,6 +20,10 @@
   - Undo a phone tap: bin restored, rule gone, a second undo refused.
   - Undo keeps a rule another confirmation supports.
   - Remote start: never for members, and not for an admin without the confirm.
+- Added for the Q1 update (4):
+  - Idle baseline → running threshold (4.8 W → 15 W, 8 W → 24 W) on a low-draw 20 A circuit.
+  - The 15 W default, with old saves upgraded and values set by hand kept.
+  - SPAN circuit sensors first.
 - The panel smoke test covers: calibrate start and apply, the "drying wasn't detected" offer, and the remote-start confirm.
 
 # Laundry Hub build report: v0.3.10

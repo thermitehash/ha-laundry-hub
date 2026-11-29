@@ -72,7 +72,10 @@ DRYNESS_LABEL = {
 }
 PHASES = ("washing", "drying", "done")
 DEFAULT_DRY_MINUTES = 60
-POWER_THRESHOLD = 5.0  # W
+POWER_THRESHOLD = 15.0  # W (v0.3.11: 5 W false-triggered on an idling circuit)
+IDLE_CEILING = 50.0  # W: readings below this outside the run count as idle
+IDLE_FACTOR = 3  # running threshold proposal = max(3 x idle peak, 15 W)
+IDLE_SAMPLES = 120
 OFFLINE_AFTER = timedelta(minutes=10)  # v0.3.9: then fall back to manual
 CONNECTION_CHECK = timedelta(minutes=1)
 AUTOLINK_TRIES = 30  # v0.3.9: look for a washer for the first 30 minutes
@@ -579,7 +582,7 @@ class Laundry:
     def config(self) -> dict[str, Any]:
         """The washer link (manual unless set up)."""
         stored = self.hub.catalog.washer or {}
-        return {
+        cfg = {
             "mode": "manual",
             "device_id": None,
             "device_name": None,
@@ -599,6 +602,11 @@ class Laundry:
             "fallback": None,  # v0.3.9: {since, previous_mode, device_name}
             **stored,
         }
+        # v0.3.11: the old 5 W default (saved with every config) false-triggers
+        # on an idling circuit; only a value someone set by hand is kept.
+        if cfg.get("power_threshold") == 5.0 and not cfg.get("threshold_set"):
+            cfg["power_threshold"] = POWER_THRESHOLD
+        return cfg
 
     def set_config(self, changes: dict[str, Any]) -> dict[str, Any]:
         """Change the washer link (a new device fills its roles)."""
@@ -641,6 +649,8 @@ class Laundry:
         ):
             if key in changes:
                 cfg[key] = changes[key]
+        if "power_threshold" in changes:
+            cfg["threshold_set"] = True  # chosen by hand: kept as is
         if {"mode", "device_id", "roles", "power_entity"} & set(changes):
             cfg["fallback"] = None  # set up again by hand
             self._offline_since = None
@@ -841,6 +851,7 @@ class Laundry:
         circuit sensor (SPAN, etc.) on a 240 V circuit all qualify.
         """
         out = []
+        reg = er.async_get(self.hub.hass)
         for st in self.hub.hass.states.async_all("sensor"):
             if st.state in ("unavailable", "unknown"):
                 continue
@@ -852,8 +863,12 @@ class Laundry:
             text = f"{st.entity_id} {st.attributes.get('friendly_name', '')}".lower()
             words = set(re.split(r"[^a-z0-9]+", text))
             likely = any(w in words or (len(w) > 3 and w in text) for w in LIKELY_POWER)
-            out.append({"entity_id": st.entity_id, "name": st.name, "likely": likely})
-        out.sort(key=lambda p: (not p["likely"], str(p["name"]).lower()))
+            entry = reg.async_get(st.entity_id)
+            # v0.3.11: a SPAN panel's circuit sensors first (Heather's plan).
+            span = "span" in words or bool(entry and "span" in str(entry.platform))
+            out.append({"entity_id": st.entity_id, "name": st.name,
+                        "likely": likely or span, "span": span})  # fmt: skip
+        out.sort(key=lambda p: (not p["span"], not p["likely"], str(p["name"]).lower()))
         return out[:40]
 
     # --- loads ------------------------------------------------------------------------
@@ -1449,14 +1464,45 @@ class Laundry:
                 median = value
                 break
         suggested = max(10, round(median * CALIBRATE_SHARE / 10) * 10)
+        idle_peak = self._idle_peak(curve)
         return {
             "load_id": load.get("id"),
             "median": round(median),
             "suggested": suggested,
+            # v0.3.11: the idle baseline → "Running above" = max(3 x peak, 15 W).
+            "idle_peak": idle_peak,
+            "suggested_threshold": (
+                max(POWER_THRESHOLD, float(round(IDLE_FACTOR * idle_peak)))
+                if idle_peak is not None
+                else None
+            ),
             "minutes": round(sum(w for _v, w in weighted)),
             "from_spin_drop": drop is not None,
             "at": dt_util.utcnow().isoformat(),
         }
+
+    def _idle_peak(self, curve: list[list[float]]) -> float | None:
+        """Highest idle reading: armed samples, and the curve outside the run."""
+        values = [float(v) for v in self.config().get("idle_samples") or []]
+        high = [i for i, (_m, w) in enumerate(curve) if w >= IDLE_CEILING]
+        if high:
+            outside = curve[: high[0]] + curve[high[-1] + 1 :]
+            values += [w for _m, w in outside if w < IDLE_CEILING]
+        return round(max(values), 1) if values else None
+
+    def sample_idle(self) -> None:
+        """While calibration is armed and nothing runs: note the idle draw."""
+        cfg = self.config()
+        if not cfg.get("calibrate_next") or cfg["mode"] != "power":
+            return
+        if self.load and self.load.get("phase") != "done":
+            return
+        watts = self._watts()
+        if watts is None or watts >= IDLE_CEILING:
+            return
+        samples = [*(cfg.get("idle_samples") or []), round(watts, 1)][-IDLE_SAMPLES:]
+        self.hub.catalog.washer = {**cfg, "idle_samples": samples}
+        self.hub.catalog.schedule_save()
 
     def calibrate(self, action: str, watts: float | None = None) -> dict[str, Any]:
         """Start | cancel | from_load | apply | discard (see Settings → Washer)."""
@@ -1465,6 +1511,10 @@ class Laundry:
         cfg = self.config()
         if action == "start":
             cfg["calibrate_next"] = True
+            cfg["idle_samples"] = []
+            self.hub.catalog.washer = cfg
+            self.sample_idle()
+            cfg = self.config()
         elif action == "cancel":
             cfg["calibrate_next"] = False
         elif action == "from_load":
@@ -1477,7 +1527,12 @@ class Laundry:
             if not level:
                 raise validation_error("no_calibration", "Nothing to save yet")
             cfg["power_dry_watts"] = float(level)
+            running = (proposal or {}).get("suggested_threshold")
+            if running:
+                cfg["power_threshold"] = float(running)
+                cfg["threshold_set"] = True
             cfg["calibration"] = None
+            cfg["idle_samples"] = []
         elif action == "discard":
             cfg["calibration"] = None
         else:
@@ -1653,6 +1708,7 @@ class Laundry:
         if cfg.get("fallback"):
             self._redetect = self._candidates(cfg)
             return
+        self.sample_idle()  # v0.3.11: idle baseline for "Calibrate drying"
         if cfg["mode"] != "device":
             self._offline_since = None
             return

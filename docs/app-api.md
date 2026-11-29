@@ -563,7 +563,7 @@ one-line `summary`.
 ## Power meters and owners (0.3.10, capability `assign_unowned`)
 
 - `washer/devices` also returns `power_sensors: [{entity_id, name, likely}]`: every live sensor in W or kW, likely washer meters first.
-- `washer/config` takes `power_quiet_minutes` (1–60, default 5) and `power_dry_watts` (default 700), besides `power_threshold` (default 5).
+- `washer/config` takes `power_quiet_minutes` (1–60, default 5) and `power_dry_watts` (default 700), besides `power_threshold` (default 15 since 0.3.11; 5 before).
   - On a washer-dryer in power mode, a reading under the threshold after 15 minutes running, followed by at least `power_dry_watts` for 5 minutes, ends the wash phase. That sends the take-out list.
 - `garment/assign_unowned {owner}` (admin) → `{updated}`: every active garment without an owner goes to that person.
 - Matching a card with an `owner` to a garment without one sets the garment's owner. So does assigning a person to an already-matched card.
@@ -574,7 +574,9 @@ one-line `summary`.
 - `washer/calibrate {action: "start"|"cancel"|"from_load"|"apply"|"discard", watts?}` (admin) → the washer config.
   - `start` measures the next washer-dryer load in power mode (`calibrate_next`).
   - `from_load` measures the current or last load. `no_drying_seen` if it saw none.
-  - Either way the proposal is `calibration: {median, suggested, minutes, from_spin_drop, load_id}`. `apply` saves `suggested`, or `watts` if given, as `power_dry_watts`.
+  - Either way the proposal is `calibration: {median, suggested, idle_peak, suggested_threshold, minutes, from_spin_drop, load_id}`.
+  - `apply` saves `suggested`, or `watts` if given, as `power_dry_watts`, and `suggested_threshold` (max(3 × idle peak, 15 W)) as `power_threshold`.
+  - `washer/devices` `power_sensors` gain `span`; SPAN circuits come first.
   - A finished load has `drying_missed: true` when a washer-dryer in power mode never showed drying: offer "Calibrate from this load?".
 - Tap results (`tap` with `source: "phone"`) include `event_id` and `learned: {event_id, previous_bin, wash_bin, rule_id}` when an in_wash tap into another bin taught a care rule; otherwise null.
 - `care/undo_learned {garment_id, event_id?}` (own) → `{undone, garment}`. The previous bin comes back, the wash bin is unconfirmed again, and the rule that tap created is removed (or put back as it was). If another confirmation used it since, it stays with one use fewer. `unknown_event` if the event doesn't match.
