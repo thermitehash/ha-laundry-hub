@@ -238,6 +238,32 @@ async def test_neglect_boost_and_wildcard(hass: HomeAssistant) -> None:
     assert uni.id not in {i for o in answer["outfits"] for i in o["garment_ids"]}
 
 
+async def test_neglect_counts_only_eligible_in_season_days(
+    hass: HomeAssistant, freezer
+) -> None:
+    hub = await setup(hass)
+    winter = make(hub, "Wool coat", "outerwear", worn_days_ago=40)
+    winter.description["seasons"] = ["winter"]
+    summer = make(hub, "Linen top", "top", worn_days_ago=40)
+    summer.description["seasons"] = ["summer"]
+    washing = make(hub, "Jeans", "bottom", worn_days_ago=40)
+    now = dt_util.utcnow()  # 30 Nov: fall
+    hub.suggest.count_eligible_day(now)  # first count: seeded with 40 days
+    assert summer.suggest_state["eligible_days"] == 40  # out of season: no +1
+    freezer.move_to("2026-12-02 12:00:00+00:00")  # winter
+    washing.state = "in_wash"
+    for day in range(10):
+        hub.suggest.count_eligible_day(dt_util.utcnow() + timedelta(days=day))
+    assert winter.suggest_state["eligible_days"] == 50  # 40 + 10 winter days
+    assert summer.suggest_state["eligible_days"] == 40  # never in season
+    assert washing.suggest_state["eligible_days"] == 41  # in the wash: no clock
+    n_winter = hub.suggest.neglect(winter, dt_util.utcnow())
+    n_summer = hub.suggest.neglect(summer, dt_util.utcnow())
+    assert n_winter > n_summer > 0
+    hub.record_wear(winter)
+    assert hub.suggest.neglect(winter, dt_util.utcnow()) == 0
+
+
 async def test_closet_tap_suggests_around_the_garment(
     hass: HomeAssistant, freezer
 ) -> None:
@@ -321,7 +347,7 @@ async def test_skips_raise_still_want_max_two_a_week(
     tops = [make(hub, f"Top {i}", "top", worn_days_ago=150) for i in range(3)]
     for g in tops:
         g.skip_count = 8
-        g.suggest_state = {"eligible_days": 119}
+        g.suggest_state = {"eligible_days": 119, "eligible_on": "2026-11-29"}
     hub.suggest.count_eligible_day(dt_util.utcnow())
     hub.suggest.count_eligible_day(dt_util.utcnow())  # once per day
     assert all(g.suggest_state["eligible_days"] == 120 for g in tops)

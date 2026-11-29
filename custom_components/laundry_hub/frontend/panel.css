@@ -99,7 +99,7 @@ details.more > summary::-webkit-details-marker { display: none; }
 .fab { position: fixed; right: var(--hub-space-4); bottom: calc(92px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 999px; border: none; background: var(--app-accent); color: var(--app-on-accent); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 5; }
 
 /* Navigation */
-.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--hub-card); border-top: 1px solid var(--app-border); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 8px calc(10px + env(safe-area-inset-bottom)); }
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--hub-card); border-top: 1px solid var(--app-border); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 8px calc(10px + env(safe-area-inset-bottom)); }
 .tabbar button { background: none; border: none; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--hub-text-muted); font-size: var(--hub-text-sm); cursor: pointer; }
 .tabbar button[aria-current="page"] { color: var(--app-accent); font-weight: 600; }
 .segmented { display: none; }
@@ -174,11 +174,6 @@ details.more > summary::-webkit-details-marker { display: none; }
 /* Wide screens */
 @media (min-width: 900px) {
   main { padding: 0 var(--hub-space-6) var(--hub-space-6); }
-  .tabbar { display: none; }
-  .segmented { display: inline-flex; gap: 4px; padding: 4px; background: var(--hub-card); border-radius: var(--hub-radius-pill); border: 1px solid var(--app-border); }
-  .segmented button { min-height: 40px; padding: 0 18px; border-radius: var(--hub-radius-pill); border: none; background: none; cursor: pointer; color: var(--hub-text-muted); font-weight: 500; }
-  .segmented button[aria-current="page"] { background: var(--app-accent); color: var(--app-on-accent); font-weight: 600; }
-  .topbar { display: flex; align-items: center; justify-content: space-between; padding: var(--hub-space-4) var(--hub-space-6) 0; }
   .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--hub-space-5); align-items: start; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
@@ -188,7 +183,16 @@ details.more > summary::-webkit-details-marker { display: none; }
   .detail { left: auto; width: min(560px, 100vw); box-shadow: -8px 0 24px rgba(0, 0, 0, .12); }
   .toast { bottom: var(--hub-space-6); }
 }
-@media (max-width: 899px) { .topbar { display: none; } .two-col > * + * { margin-top: var(--hub-space-2); } }
+@media (max-width: 899px) { .two-col > * + * { margin-top: var(--hub-space-2); } }
+/* Top bar with segmented tabs above 600 px (v0.3.3: was 900 px). */
+@media (min-width: 601px) {
+  :host(:not([narrow])) .segmented { display: inline-flex; gap: 4px; padding: 4px; background: var(--hub-card); border-radius: var(--hub-radius-pill); border: 1px solid var(--app-border); align-items: center; }
+  .segmented button { min-height: 40px; padding: 0 18px; border-radius: var(--hub-radius-pill); border: none; background: none; cursor: pointer; color: var(--hub-text-muted); font-weight: 500; }
+  .segmented button[aria-current="page"] { background: var(--app-accent); color: var(--app-on-accent); font-weight: 600; }
+  .segmented .scan-top { color: var(--app-on-accent); background: var(--app-accent); }
+  :host(:not([narrow])) .topbar { display: flex; align-items: center; justify-content: space-between; padding: var(--hub-space-4) var(--hub-space-6) 0; }
+}
+@media (max-width: 600px) { .topbar { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .ring::before { animation: none; opacity: .5; }
   * { scroll-behavior: auto !important; transition: none !important; }
@@ -239,7 +243,7 @@ button.pcard:focus-visible, button.pcard[aria-pressed="true"] { border-color: va
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
 .seg .btn { flex: 1 1 0; min-width: 72px; justify-content: center; }
 label.check { display: flex; gap: var(--hub-space-2); align-items: center; min-height: 32px; }
-label.check input { width: 18px; height: 18px; accent-color: var(--hub-accent, currentColor); }
+label.check input { width: 18px; height: 18px; accent-color: var(--app-accent); }
 
 /* v0.3.1: suggested outfits. */
 .outfit { padding: var(--hub-space-2) 0; border-top: 1px solid var(--hub-divider, rgba(0,0,0,.08)); }
@@ -250,3 +254,29 @@ label.check input { width: 18px; height: 18px; accent-color: var(--hub-accent, c
 .tried { color: var(--hub-warn, #8a5a00); font-size: var(--hub-text-sm); }
 .pcard .meta.tried { color: var(--hub-warn, #8a5a00); }
 label.chip:has(input:checked) { background: var(--app-accent-tint, #e2eff3); border-color: var(--app-accent, #1f6f8b); }
+
+/* v0.3.3: the raised centre Scan button (same place on every view) and Scan sheet. */
+.scan-slot { position: relative; display: flex; justify-content: center; }
+.tabbar .scan-fab { position: absolute; bottom: 6px; width: 64px; height: 64px; border-radius: 50%; border: 4px solid var(--hub-card); background: var(--app-accent); color: var(--app-on-accent); box-shadow: var(--hub-shadow-raised); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; font-size: var(--hub-text-xs); font-weight: 600; cursor: pointer; }
+.tabbar .scan-fab:active { background: var(--app-accent-pressed); }
+.scan-top { margin-left: var(--hub-space-2); display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: var(--hub-radius-pill); border: none; background: var(--app-accent); color: var(--app-on-accent); font-weight: 600; cursor: pointer; }
+.scan-top svg { width: 18px; height: 18px; }
+.sheet.full { top: env(safe-area-inset-top); max-height: none; box-shadow: var(--hub-shadow-sheet); }
+.scan-wait { display: flex; flex-direction: column; align-items: center; gap: var(--hub-space-3); padding: var(--hub-space-6) 0; text-align: center; }
+.countdown { font-size: var(--hub-text-xl); font-variant-numeric: tabular-nums; }
+/* Narrow layout (≤ 600 px, or HA says narrow): the app's bottom tab bar. */
+@media (min-width: 601px) {
+  :host(:not([narrow])) .tabbar { display: none; }
+  :host(:not([narrow])) main { padding-bottom: var(--hub-space-6); }
+}
+@media (max-width: 600px) {
+  .sheet { top: env(safe-area-inset-top); max-height: none; border-radius: var(--hub-radius-sheet) var(--hub-radius-sheet) 0 0; }
+}
+:host([narrow]) .topbar { display: none; }
+/* v0.3.3: on phones the tab bar and Scan stay visible over the garment page, as in the app. */
+@media (max-width: 600px) {
+  .tabbar { z-index: 16; }
+  .detail { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+}
+:host([narrow]) .tabbar { display: grid; z-index: 16; }
+:host([narrow]) .detail { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }

@@ -1,0 +1,112 @@
+# Laundry Hub components
+
+One description of the shared building blocks, for the Home Assistant panel
+(`custom_components/laundry_hub/frontend/`) and the iOS app
+(`laundry-hub-ios`). Colours, type, spacing, radii, shadows and icons come
+from [`tokens.json`](tokens.json); the panel's `tokens.css` is generated from
+it (`script/gen_tokens.py`). Labels are the same words on both platforms.
+
+## Tab bar (narrow layout)
+
+- **Home · Closet · [Scan] · Add · Settings.** Icons: `house`, `square.grid.2x2`,
+  `wave.3.right`, `plus.circle`, `gearshape` (SF Symbols) /
+  `mdi:home-outline`, `mdi:view-grid-outline`, `mdi:nfc-variant`,
+  `mdi:plus-circle-outline`, `mdi:cog-outline`.
+- **Scan** is a raised round button (64 pt, accent fill, `shadow.raised`),
+  centred, in the same place on every view. On iOS it reads a tag with the
+  phone. On the web it waits 2 minutes for a station tap, with a countdown sheet.
+- Closet shows a badge with the number of purchases to review.
+- Narrow means ≤ 600 px wide, or Home Assistant's `narrow` flag. Wider screens get a
+  top bar with segmented tabs and a Scan pill.
+
+## Garment card
+
+Photo (or initials on the wash-bin colour), name, and one status line (where it is).
+Optional badges: "No tag", "Wearing"/"Out", "Missing" (warn). Corner radius
+`radius.card`; at least `touch` (44) tall. Tapping it opens the garment.
+
+## Purchase card
+
+Thumbnail, name (×N for several units), then store · date · price and brand ·
+colour · size · cut. "For <person>" when assigned, and "Tried before: size M,
+returned (too small)" when there's an earlier try-on. Actions are always buttons:
+
+- Match to garment;
+- New garment from this;
+- Tried — returning;
+- Merge…;
+- Dismiss;
+- Not clothing.
+
+The app's swipes do the same: right is Match, left is Dismiss. **Review mode**
+shows one card at a time with big buttons: Match, New garment, Tried — returning,
+Not clothing and Skip.
+
+## Chips and filters
+
+Pills (`radius.pill`) with an optional count. `aria-pressed` / a selected state
+uses the accent tint. Rows scroll sideways on phones and wrap where noted.
+
+## Status badge
+
+A pill with the laundry state in words: In Closet 1, In wash · Darks,
+Drying · Hang rod, Wearing, Out, Missing · …. State colours are in
+`state.*` (`put-away`, `wearing`, `in-wash`, `drying`, `missing`, `new`).
+
+## Quick-action row
+
+On the garment page, under the header:
+
+- "Wore it" (any garment).
+- To laundry / Clean / put away (untagged garments only).
+- "Back to closet / To laundry" while the garment is out.
+
+It also shows wears, last worn, cost per wear and washes.
+
+## Toast with Undo
+
+A dark bar above the tab bar for 10 seconds: "Wore Navy cardigan · Undo".
+Errors are plain words, never codes.
+
+## Empty states
+
+A ring with an icon, one bold line and one hint. For example: "No garments yet ·
+Tap a new tag on any station to add your first one", "All reviewed ·
+Nothing else is waiting", "Nothing tried and returned".
+
+## Sheets
+
+On phones a sheet is full height (from the top safe area) with a title, a close
+button and its actions at the bottom. On wide screens it's a floating panel on
+the right.
+
+## Garment page section order
+
+Both platforms use this order:
+
+1. Photos.
+2. Header (name, owner, bin/dry type, status).
+3. Quick actions.
+4. Actions (status: Active/Stored/For sale/Sold/Donated/Returned, Returned it, listing).
+5. Description.
+6. Details.
+7. Purchase & fit.
+8. Tag.
+9. Recent taps.
+
+## v0.3 cards
+
+- **Today (suggestions):** the day type and weather, then up to 3 outfits as a
+  row of thumbnails and names (one marked "Wildcard"). Each outfit has Wear this /
+  Skip. Below: Suggest again · Occasion · Athletic.
+- **Fit question:** the neutral question ("How's the fit on the … lately?"),
+  five equal buttons Tight · Snug · Just right · Loose · Baggy, and Skip /
+  Pause 30 days. The follow-up card asks length and look & feel (1–5).
+- **Still want this?** Skipped N times, not worn in N days, then Keep · Store ·
+  Donate · Sell.
+- **Tried & returned:**
+  - totals (waiting for refunds, refunded, overdue);
+  - one card per item with its outcome and reason chips, plus Sent back /
+    Refunded / Kept it after all;
+  - size notes per brand;
+  - Tried in a store, with Read a label.

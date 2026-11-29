@@ -1,3 +1,25 @@
+# Laundry Hub build report: v0.3.3
+- Version: 0.3.3 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Phase 4 of the v0.3 brief. v0.3.2 was merged in PR #14 (`34a69eb`).
+
+## Summary
+- **Design spec:** `design/tokens.json` (Linen & Teal light/dark matching the iOS Tokens.swift, type, spacing, radii, shadows, laundry-state colours, a 29-icon mdi ↔ SF Symbol map) and `design/components.md`. `script/gen_tokens.py` generates `frontend/tokens.css`, and CI checks it.
+- **Default look:** Linen & Teal; "Follow HA theme" maps to HA's theme.
+- **Narrow layout** (≤ 600 px or HA narrow):
+  - The app's tab bar Home · Closet · [Scan] · Add · Settings, with a raised centre Scan button, also visible over the garment page.
+  - Full-height bottom sheets.
+  - Garment page in the app's section order.
+  - Purchase Review mode with big buttons.
+  - "To review" label.
+- **Scan on the web:** a 2-minute countdown waiting for a station tap (known → garment, new → Add).
+- **Parity check:** `tests/panel/parity.mjs` at 390×844, light and dark. It saves 34 screenshots under the iOS names in `docs/screenshots/panel-mobile/`, asserts the tab bar/Scan never move, and runs in CI with an artifact. `docs/parity.md` lists the screens and the intentional differences.
+- **Fix:** the neglect clock counts eligible in-season days (seeded from calendar days on the first count).
+
+## Tests
+- `tests/test_tokens.py` (5): generation is current; the palette matches iOS; every token reaches the CSS with dark overrides; the default look doesn't use HA vars; the icon map is complete; panel.css only uses defined variables.
+- `tests/test_v031.py`: in-season neglect clock.
+- Panel: smoke (shared harness) and parity (screens, light + dark, fixed tab bar/Scan).
+
 # Laundry Hub build report: v0.3.2
 - Version: 0.3.2 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - Phase 3 of the v0.3 brief. v0.3.1 was merged in PR #13 (`6978c32`).

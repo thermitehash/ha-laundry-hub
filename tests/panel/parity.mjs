@@ -1,0 +1,127 @@
+// Panel ↔ iOS parity check (v0.3.3): the narrow layout at 390×844, light and dark.
+// Saves docs/screenshots/panel-mobile/<iOS screenshot name>.png and checks that the
+// tab bar and the raised Scan button sit in exactly the same place on every view.
+// Run: node tests/panel/parity.mjs   (CI: the "panel" job). See docs/parity.md.
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { chromium, here, failures, fail, setup, sr, click, settle, noHScroll } from "./harness.mjs";
+
+const OUT = path.join(here, "../../docs/screenshots/panel-mobile");
+mkdirSync(OUT, { recursive: true });
+
+async function snap(page, name) {
+  await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: false });
+}
+
+async function bar(page) {
+  return sr(page, `const r = (s) => { const e = root.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect();
+    return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height), getComputedStyle(e).display]; };
+    return JSON.stringify({ bar: r('.tabbar'), scan: r('.scan-fab') });`);
+}
+
+async function push(page, fn) {
+  await page.evaluate(fn);
+  await page.evaluate(() => window.__push({ changed: true }));
+  await page.waitForTimeout(350);
+}
+
+const browser = await chromium.launch();
+for (const theme of ["light", "dark"]) {
+  const { context, page, errors } = await setup(browser, { width: 390, height: 844 }, true, { dark: theme === "dark" });
+  const positions = {};
+  // Plain names for the screenshots (the smoke data carries XSS probes).
+  await push(page, () => {
+    const clean = (v) => String(v).replace(/\s*<img[^>]*>/g, "").replace(/<[^>]*>/g, "").trim();
+    for (const g of window.__payload.garments) g.name = clean(g.name);
+    for (const c of window.__payload.purchases?.cards || []) c.name = clean(c.name);
+    for (const z of [...(window.__payload.wash_bins || []), ...(window.__payload.dry_types || [])]) z.name = clean(z.name);
+  });
+  const view = async (name, label) => {
+    positions[label] = await bar(page);
+    await noHScroll(page, `${theme} ${label}`);
+    await snap(page, name);
+  };
+  const tab = async (id) => { await click(page, `[data-act="tab"][data-tab="${id}"]`); await settle(page); };
+
+  // Home with purchases (12), then without (1).
+  await view(`12-home-purchases-${theme}`, "home-purchases");
+  await push(page, () => { window.__saved = window.__payload.purchases.cards; window.__payload.purchases.cards = []; });
+  await view(`1-home-${theme}`, "home");
+  await push(page, () => { window.__payload.purchases.cards = window.__saved; });
+  await tab("closet"); await view(`2-closet-${theme}`, "closet");
+  await tab("add"); await view(`3-add-${theme}`, "add");
+  await tab("settings"); await view(`4-settings-${theme}`, "settings");
+  await tab("closet");
+  await click(page, '.gcard[data-id="g01"]'); await settle(page);
+  await view(`5-detail-${theme}`, "detail");
+  await click(page, '[data-act="closeGarment"]'); await settle(page);
+  await click(page, '[data-act="togglePurchases"]'); await settle(page);
+  await view(`13-purchases-inbox-${theme}`, "purchases");
+  await click(page, '[data-act="reviewStart"]'); await settle(page);
+  await view(`15-purchases-review-${theme}`, "review");
+  await click(page, '[data-act="reviewDone"]'); await settle(page);
+  await click(page, '[data-act="togglePurchases"]'); await settle(page);
+  await click(page, '[data-act="tagFilter"][data-value="untagged"]'); await settle(page);
+  await view(`19-closet-no-tag-${theme}`, "closet-no-tag");
+  await click(page, '[data-act="tagFilter"][data-value="untagged"]'); await settle(page);
+  await click(page, '.gcard[data-id="g06"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-section=tag]').scrollIntoView()");
+  await view(`21-untagged-tags-${theme}`, "untagged-tags");
+  // Attach countdown and the Move tag picker.
+  await push(page, () => { window.__payload.link = { garment_id: "g06", replace: false, expires: new Date(Date.now() + 110000).toISOString(), by: "Heather" }; });
+  await sr(page, "root.querySelector('[data-section=tag]').scrollIntoView()");
+  await view(`27-attach-countdown-${theme}`, "attach");
+  await push(page, () => { window.__payload.link = null; });
+  await click(page, '[data-act="openSheet"][data-kind="moveTag"][data-field="g06"]'); await settle(page);
+  await view(`28-move-tag-picker-${theme}`, "move-tag");
+  await sr(page, "root.querySelector('[data-act=closeSheet], .scrim')?.click()"); await settle(page);
+  await click(page, '[data-act="closeGarment"]'); await settle(page);
+  // Scan: waiting for a station tap.
+  await tab("home");
+  await click(page, '[data-act="startScan"]'); await settle(page);
+  await view(`29-scan-${theme}`, "scan");
+  await click(page, '[data-act="cancelScan"]'); await settle(page);
+  // v0.3 screens: suggestions, fit question, Still want this?, Tried & returned.
+  await push(page, () => {
+    const p = window.__payload;
+    p.suggestions = { "person.heather": { owner: "person.heather", date: "2026-11-30", day_type: "work", context: "work", weather: { temperature_c: 9, condition: "cloudy", warmth: 4, rain: false }, anchor: null,
+      outfits: [{ id: "o1", garment_ids: ["g01", "g02"], source: "ai", wildcard: false, note: "Easy and warm", score: 1 }, { id: "o2", garment_ids: ["g03"], source: "local", wildcard: true, note: null, score: 0.4 }] } };
+  });
+  await view(`30-suggestions-${theme}`, "suggestions");
+  await push(page, () => {
+    const p = window.__payload;
+    p.suggestions = {};
+    Object.assign(p.garments.find((g) => g.id === "g02"), { fit_question: { asked_at: new Date().toISOString(), kind: "tightness", reason: "first_wear", stage: "tightness", text: "How's the fit on the Red sweater lately?", length_label: "sleeves" } });
+  });
+  await view(`31-fit-question-${theme}`, "fit");
+  await push(page, () => {
+    const p = window.__payload;
+    p.garments.find((g) => g.id === "g02").fit_question = null;
+    p.garments.find((g) => g.id === "g01").still_want = { asked_at: new Date().toISOString(), skips: 8, eligible_days: 130 };
+  });
+  await view(`32-still-want-${theme}`, "still-want");
+  await push(page, () => {
+    const p = window.__payload;
+    p.garments.find((g) => g.id === "g01").still_want = null;
+    p.tryons = { "person.heather": { count: 2, waiting_refund: 34.99, refunded: 59, overdue: 0, tried_in_store: [],
+      items: [{ id: "t1", name: "Wow Jeans", store: "Old Navy", brand: "Old Navy", size: "M", price: 34.99, currency: "USD", outcome: "returning", reasons: ["too_small"], at: new Date().toISOString(), refund: null },
+              { id: "t2", name: "Linen blazer", store: "J.Crew", brand: "J.Crew", size: "S", price: 59, currency: "USD", outcome: "refunded", reasons: ["quality"], at: new Date().toISOString(), refund: { amount: 59, currency: "USD" } }],
+      size_notes: { "Old Navy": [{ size: "M", outcome: "returning", reasons: ["too_small"] }] } } };
+  });
+  await tab("closet");
+  await click(page, '[data-act="toggleTryons"]'); await settle(page);
+  await view(`33-tried-returned-${theme}`, "tried-returned");
+
+  // The tab bar and Scan button never move.
+  const first = positions.home;
+  const parsed = JSON.parse(first);
+  if (!parsed.bar || parsed.bar[4] === "none" || !parsed.scan) fail(`${theme}: no tab bar / Scan button on Home`);
+  for (const [label, pos] of Object.entries(positions)) {
+    if (pos !== first) fail(`${theme}: tab bar or Scan moved on ${label}: ${pos} vs ${first}`);
+  }
+  if (errors.length) fail(`${theme}: console errors ${errors.join(" | ")}`);
+  await context.close();
+}
+await browser.close();
+if (failures.length) { console.error(`${failures.length} failure(s)`); process.exit(1); }
+console.log("Panel parity check passed (390x844, light + dark): docs/screenshots/panel-mobile/");

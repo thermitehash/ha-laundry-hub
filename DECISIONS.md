@@ -1,3 +1,28 @@
+# Decisions (v0.3.3)
+
+Choices made while building v0.3.3 without asking. Each line: decision, then reason.
+
+1. **`design/tokens.json` is the one spec.**
+   - Colours are copied from the iOS app's `LaundryUI/Tokens.swift` (light/dark); a test checks they match. Type, spacing, radii and touch size come from the panel's existing tokens.
+   - New: laundry-state colours, three shadows, and a 29-icon mdi ↔ SF Symbol map.
+   - `script/gen_tokens.py` writes `frontend/tokens.css`, keeping the CSS variable names the panel already used, so no panel CSS had to be rewritten. CI checks it's up to date.
+2. **The default look is Linen & Teal, not the HA theme**, as the brief says. Before, surfaces and text followed HA theme variables by default. Now only "Follow HA theme" does that (it also switches the accent). Dark mode still follows HA's dark mode switch.
+3. **Narrow layout = ≤ 600 px wide or HA's `narrow` flag** (the switch was 900 px). Between 600 and 900 px the top bar with segmented tabs is used, now with a Scan pill.
+4. **Scan on the web** waits 2 minutes for any station tap, with a live countdown sheet:
+   - a known garment opens;
+   - an unknown tag starts Add with the tag filled in;
+   - no tap ends with "No tag tapped".
+
+   It's client-side only, using the taps the panel already receives, so there's no server change and no conflict with "Attach tag" sessions.
+5. **The tab bar and Scan stay visible over the garment page** on phones, as the app keeps its tab bar on pushed screens. Sheets (scrim) still cover it; that's listed in docs/parity.md.
+6. **The garment page follows the app's order:** quick actions → status/actions → description, details, purchase → notes → tag → recent taps. The Tag section moved below the details.
+7. **Review mode for purchases** (new in the panel) has the app's big buttons plus Tried — returning. Matching or marking a card moves to the next one; Skip moves on.
+8. **Labels:** the purchase inbox's "Waiting" chip is now "To review", as in the app. Other shared labels already matched.
+9. **Screenshot names:** the iOS repo's names without the device suffix, in light and dark (the app only has some in light). New screens continue the app's numbering (27–33) so the app can reuse the names. The PNGs are committed under docs/screenshots/panel-mobile and uploaded by CI. The check fails on layout (tab bar/Scan position, horizontal scroll, console errors), not on pixel differences, which vary between machines.
+10. **The smoke test's stub and helpers moved to `tests/panel/harness.mjs`**, shared by smoke.mjs and parity.mjs. The parity run strips the XSS probe names from the demo data so the screenshots read normally.
+11. **Neglect clock fix (from the v0.3 test list):** neglect counts *eligible in-season days* (clean, active, not a uniform, in one of its seasons or with none set), not calendar days. The first daily count seeds the clock with the days since the last wear, so upgrading doesn't reset every garment to zero. A wear resets it.
+12. **A panel CSS reference to an undefined variable** (`--hub-accent`, from v0.3.0) is fixed. A new test fails if panel.css uses a variable tokens.css doesn't define.
+
 # Decisions (v0.3.2)
 
 Choices made while building v0.3.2 without asking. Each line: decision, then reason.
