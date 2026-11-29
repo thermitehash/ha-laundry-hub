@@ -89,6 +89,10 @@ function chipRow(ctx) {
   if (ctx.wardrobe && data.purchases && (data.purchases.connected || lib.unmatchedCards(data).length)) {
     out.push(chip(ctx, { label: "Purchases", act: "togglePurchases", on: f.purchases, count: lib.unmatchedCards(data).length }));
   }
+  if (ctx.wardrobe && data.tryons && Object.values(data.tryons).some((t) => t.count || t.tried_in_store.length)) {
+    const n = Object.values(data.tryons).reduce((a, t) => a + t.count, 0);
+    out.push(chip(ctx, { label: "Tried & returned", act: "toggleTryons", on: f.tryons, count: n }));
+  }
   for (const owner of owners) {
     const n = countFor(ctx, "owner", owner);
     if (n || f.owner.includes(owner)) out.push(chip(ctx, { label: ctx.personName(owner), act: "toggleFilter", attrs: `data-field="owner" data-value="${lib.esc(owner)}"`, on: f.owner.includes(owner), count: n }));
@@ -217,6 +221,7 @@ function purchasesInbox(ctx) {
     : `${groupControls(ctx, c)}<div class="row wrap"><button type="button" class="btn primary" data-act="openSheet" data-kind="matchPurchase" data-field="${lib.esc(c.id)}">Match to garment</button>
         <button type="button" class="btn" data-act="garmentFromCard" data-card="${lib.esc(c.id)}">New garment from this</button>
         <button type="button" class="btn" data-act="openSheet" data-kind="mergePurchase" data-field="${lib.esc(c.id)}">Merge…</button>
+        <button type="button" class="btn" data-act="triedReturning" data-card="${lib.esc(c.id)}">Tried — returning</button>
         <button type="button" class="btn" data-act="dismissPurchase" data-card="${lib.esc(c.id)}">Dismiss</button>
         <button type="button" class="btn" data-act="notClothing" data-card="${lib.esc(c.id)}">Not clothing</button></div>`;
   const empty = archivedView
@@ -238,8 +243,52 @@ function purchasesInbox(ctx) {
     ${archivedView ? "" : uniformOffers(ctx)}${list}${bar}`;
 }
 
+// v0.3.2: Tried & returned (with totals and size notes) and the in-store add.
+const REASONS = ["too_small", "too_big", "too_short", "too_long", "fit", "quality", "colour", "not_as_pictured", "changed_mind", "other"];
+function tryonsView(ctx) {
+  const { lib, data, state } = ctx;
+  const owners = Object.keys(data.tryons || {});
+  const owner = owners.includes(state.tryonOwner) ? state.tryonOwner : owners[0] || null;
+  const t = owner ? data.tryons[owner] : null;
+  const cur = data.wardrobe?.currency;
+  const who = owners.length > 1 ? `<div class="chips">${owners.map((o) => `<button type="button" class="chip" data-act="tryonWho" data-owner="${lib.esc(o)}" aria-pressed="${o === owner}">${lib.esc(ctx.personName(o))}</button>`).join("")}</div>` : "";
+  const reasonChips = (rec) => `<div class="chips wrap">${REASONS.map((r) => `<button type="button" class="chip small" data-act="tryonReason" data-tryon="${rec.id}" data-reason="${r}" aria-pressed="${(rec.reasons || []).includes(r)}">${lib.REASON_LABEL[r]}</button>`).join("")}</div>`;
+  const item = (rec) => `<div class="card stack" data-tryon="${rec.id}">
+      <div class="row"><strong style="flex:1">${lib.esc(rec.name || "Item")}</strong><span class="status-chip">${lib.OUTCOME_LABEL[rec.outcome] || rec.outcome}</span></div>
+      <span class="sub">${lib.esc([rec.store, rec.brand && rec.brand !== rec.store ? rec.brand : null, rec.size ? `size ${rec.size}` : null, lib.money(rec.price, rec.currency), lib.shortDate(rec.at)].filter(Boolean).join(" · "))}${rec.refund ? ` · refunded ${lib.esc(lib.money(rec.refund.amount, rec.refund.currency))}` : ""}</span>
+      ${reasonChips(rec)}
+      <div class="row wrap">${rec.outcome === "returning" ? `<button type="button" class="btn small" data-act="tryonOutcome" data-tryon="${rec.id}" data-outcome="returned">Sent back</button>` : ""}
+        ${rec.outcome !== "refunded" ? `<button type="button" class="btn small" data-act="tryonOutcome" data-tryon="${rec.id}" data-outcome="refunded">Refunded</button>` : ""}
+        <button type="button" class="btn small" data-act="tryonOutcome" data-tryon="${rec.id}" data-outcome="kept">Kept it after all</button>
+        <button type="button" class="link" data-act="tryonDelete" data-tryon="${rec.id}">Remove</button></div></div>`;
+  const list = t && t.items.length ? t.items.map(item).join("") : `<div class="card empty"><strong>Nothing tried and returned</strong><span class="hint">Use “Tried — returning” on a purchase, or “Returned it” on a garment.</span></div>`;
+  const totals = t ? `<div class="card row wrap" data-section="tryon-totals"><span style="flex:1"><strong>${t.count}</strong> returned or returning</span>
+      <span>Waiting for refunds: <strong>${lib.esc(lib.money(t.waiting_refund, cur) || "—")}</strong></span><span>Refunded: <strong>${lib.esc(lib.money(t.refunded, cur) || "—")}</strong></span>
+      ${t.overdue ? `<span class="state problem">${t.overdue} still returning after 14 days</span>` : ""}</div>` : "";
+  const notes = t ? Object.entries(t.size_notes || {}) : [];
+  const sizeNotes = notes.length ? `<h2 class="section-label">Size notes</h2><div class="card stack" data-section="size-notes">${notes.map(([brand, rows]) => `<div class="kv"><span>${lib.esc(brand)}</span><span>${rows.slice(0, 4).map((r) => `${lib.esc(r.size)}: ${lib.esc((lib.OUTCOME_LABEL[r.outcome] || r.outcome).toLowerCase())}${r.reasons.length ? ` (${lib.esc(r.reasons.map((x) => lib.REASON_LABEL[x]).join(", ").toLowerCase())})` : ""}`).join(" · ")}</span></div>`).join("")}</div>` : "";
+  const a = state.instore || {};
+  const ai = data.wardrobe?.ai_entity;
+  const form = `<h2 class="section-label">Tried in a store</h2><form class="card stack" data-submit="instoreAdd" data-section="instore">
+      ${ai ? `<label class="btn" style="align-self:flex-start">${lib.ICON.camera}${state.busy?.label ? "Reading…" : "Read a label or price tag"}<input type="file" accept="image/*" capture="environment" data-change="readLabel" hidden></label>
+        <span class="hint" style="margin:0">The photo is only read, then deleted.</span>` : ""}
+      ${a.tried_before ? `<span class="tried" data-section="instore-tried">${lib.esc(lib.triedText(a.tried_before))}</span>` : ""}
+      <div class="row wrap"><label class="field" style="flex:1 1 140px">Store<input class="input" name="store" value="${lib.esc(a.store || "")}"></label>
+        <label class="field" style="flex:1 1 140px">Brand<input class="input" name="brand" value="${lib.esc(a.brand || "")}"></label></div>
+      <label class="field">What<input class="input" name="name" value="${lib.esc(a.name || "")}"></label>
+      <div class="row wrap"><label class="field" style="flex:1 1 90px">Size<input class="input" name="size" value="${lib.esc(a.size || "")}"></label>
+        <label class="field" style="flex:1 1 90px">Price<input class="input" name="price" type="number" step="0.01" min="0" inputmode="decimal" value="${lib.esc(a.price ?? "")}"></label></div>
+      <div class="chips wrap">${REASONS.slice(0, 6).map((r) => `<label class="chip small"><input type="checkbox" name="reason" value="${r}" hidden ${(a.reasons || []).includes(r) ? "checked" : ""}>${lib.REASON_LABEL[r]}</label>`).join("")}</div>
+      <div class="row wrap"><button class="btn" name="outcome" value="not_bought">Left it there</button><button class="btn primary" name="outcome" value="kept">Bought it</button></div></form>`;
+  return `${who}${totals}${list}${sizeNotes}${form}`;
+}
+
 export function render(ctx) {
   const { lib, state } = ctx;
+  if (state.filters.tryons && ctx.wardrobe) {
+    return `<div class="page-head"><h1>Tried &amp; returned</h1>
+        <button type="button" class="btn" data-act="toggleTryons">${lib.ICON.back}All garments</button></div>${tryonsView(ctx)}`;
+  }
   if (state.filters.purchases && ctx.wardrobe) {
     return `<div class="page-head"><h1>Purchases</h1>
         <button type="button" class="btn" data-act="togglePurchases">${lib.ICON.back}All garments</button></div>
@@ -496,6 +545,64 @@ export const actions = {
   },
   search(ctx, el) { ctx.state.filters.q = el.value; ctx.render(); },
   tagFilter(ctx, el) { ctx.state.filters.tag = ctx.state.filters.tag === el.dataset.value ? null : el.dataset.value; ctx.render(); },
+  toggleTryons(ctx) {
+    ctx.state.filters.tryons = !ctx.state.filters.tryons;
+    ctx.state.filters.purchases = false;
+    ctx.render();
+  },
+  tryonWho: (ctx, el) => ctx.update({ tryonOwner: el.dataset.owner }),
+  async triedReturning(ctx, el) {
+    const res = await ctx.ws("tryon/from_card", { card_id: el.dataset.card });
+    if (!res) return;
+    ctx.toast("Added to Tried & returned", false, { label: "Add a reason", run: () => { ctx.state.filters.purchases = false; ctx.state.filters.tryons = true; ctx.render(); } });
+    ctx.reload();
+  },
+  async tryonReason(ctx, el) {
+    const owner = Object.values(ctx.data.tryons || {});
+    const rec = owner.flatMap((t) => [...t.items, ...t.tried_in_store]).find((r) => r.id === el.dataset.tryon);
+    if (!rec) return;
+    const set = new Set(rec.reasons || []);
+    if (set.has(el.dataset.reason)) set.delete(el.dataset.reason); else set.add(el.dataset.reason);
+    if (await ctx.ws("tryon/update", { tryon_id: rec.id, reasons: [...set].slice(0, 5) })) ctx.reload();
+  },
+  async tryonOutcome(ctx, el) {
+    if (await ctx.ws("tryon/update", { tryon_id: el.dataset.tryon, outcome: el.dataset.outcome })) ctx.reload();
+  },
+  async tryonDelete(ctx, el) {
+    if (!window.confirm("Remove this from Tried & returned?")) return;
+    if (await ctx.ws("tryon/delete", { tryon_id: el.dataset.tryon })) ctx.reload();
+  },
+  async readLabel(ctx, input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    ctx.state.busy = { ...(ctx.state.busy || {}), label: true };
+    ctx.render();
+    const small = await ctx.lib.downscaleIfHuge(file);
+    const data = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(",")[1]); r.readAsDataURL(small); });
+    const owners = Object.keys(ctx.data.tryons || {});
+    const owner = owners.includes(ctx.state.tryonOwner) ? ctx.state.tryonOwner : owners[0];
+    const res = await ctx.ws("tryon/read_label", { content_type: small.type || "image/jpeg", data, ...(owner ? { owner } : {}) });
+    ctx.state.busy = { ...(ctx.state.busy || {}), label: false };
+    if (res) ctx.state.instore = { ...(ctx.state.instore || {}), ...Object.fromEntries(Object.entries(res).filter(([, v]) => v != null)), store: ctx.state.instore?.store || res.brand || "" };
+    ctx.render();
+  },
+  async instoreAdd(ctx, form, ev) {
+    const fd = new FormData(form);
+    const outcome = ev?.submitter?.value || "not_bought";
+    const text = (n) => (fd.get(n) || "").toString().trim();
+    const owners = Object.keys(ctx.data.tryons || {});
+    const owner = owners.includes(ctx.state.tryonOwner) ? ctx.state.tryonOwner : undefined;
+    const payload = { outcome, reasons: fd.getAll("reason").map(String) };
+    for (const k of ["store", "brand", "name", "size"]) if (text(k)) payload[k] = text(k);
+    if (text("price")) payload.price = Number(text("price"));
+    if (owner) payload.owner = owner;
+    if (!payload.name && !payload.brand) { ctx.toast("Add what it was, or the brand", true); return; }
+    const res = await ctx.ws("tryon/add", payload);
+    if (!res) return;
+    ctx.state.instore = {};
+    ctx.toast(outcome === "kept" ? "Added to your closet (no tag yet)" : "Saved");
+    ctx.reload();
+  },
   togglePurchases(ctx) {
     ctx.state.filters.purchases = !ctx.state.filters.purchases;
     ctx.state.filters.archivedPurchases = false;

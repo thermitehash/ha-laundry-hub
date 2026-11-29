@@ -245,3 +245,8 @@ label.check input { width: 18px; height: 18px; accent-color: var(--hub-accent, c
 .outfit { padding: var(--hub-space-2) 0; border-top: 1px solid var(--hub-divider, rgba(0,0,0,.08)); }
 .outfit .thumbs .thumb { border: 0; padding: 0; cursor: pointer; }
 .chip.small { font-size: var(--hub-text-xs, 11px); padding: 0 6px; min-height: 18px; }
+
+/* v0.3.2: try-ons. */
+.tried { color: var(--hub-warn, #8a5a00); font-size: var(--hub-text-sm); }
+.pcard .meta.tried { color: var(--hub-warn, #8a5a00); }
+label.chip:has(input:checked) { background: var(--app-accent-tint, #e2eff3); border-color: var(--app-accent, #1f6f8b); }

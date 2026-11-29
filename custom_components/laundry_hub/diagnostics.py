@@ -76,6 +76,13 @@ async def async_get_config_entry_diagnostics(
         "ai_entity_configured": bool(hub.wardrobe.ai_entity),
         "station_health": hub.station_health(),
         "purchases": _purchases(hub),
+        # v0.3.2: counts only (no names, stores or order numbers).
+        "tryons": {
+            outcome: sum(
+                1 for r in hub.catalog.tryons.values() if r.get("outcome") == outcome
+            )
+            for outcome in ("returning", "returned", "refunded", "kept", "not_bought")
+        },
         # v0.3.0: which wear/fit features are on, per person, never the values
         # (no weight, measurements or fit answers).
         "people": [

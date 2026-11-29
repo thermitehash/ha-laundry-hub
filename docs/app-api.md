@@ -326,6 +326,45 @@ Garment fields (wardrobe on): `skip_count`, `last_suggested`, `still_want`
 The AI only ever sees garment names and descriptions for combinations and listings: no
 photos, fit answers, weight or measurements.
 
+## Try-ons and returns (0.3.2, capability `tryons`)
+
+A try-on (`data.tryons[owner].items` / `tried_in_store`, and `tryon/list`):
+
+```json
+{"id": "01J…", "owner": "person.heather", "at": "…", "source": "card",
+ "card_id": "c1", "garment_id": null, "store": "Old Navy", "store_key": "old_navy",
+ "order_ref": "ON-99812", "name": "Wow Jeans", "brand": "Old Navy", "size": "M",
+ "price": 34.99, "currency": "USD", "photo": null, "product_url": null,
+ "outcome": "returning", "reasons": ["too_small"], "reason_labels": ["Too small"],
+ "note": null, "returned_at": null, "refund": null, "reminded_at": null}
+```
+
+- `source`: `card`, `garment` or `in_store`. `outcome`: `returning`, `returned`,
+  `refunded` (`refund: {amount, currency, at}`), `kept`, `not_bought`.
+- Reasons: `too_small`, `too_big`, `too_short`, `too_long`, `fit`, `quality`, `colour`,
+  `not_as_pictured`, `changed_mind`, `other` (max 5).
+- `tryon/list {owner?}` (read) → `{items, tried_in_store, count, waiting_refund, refunded,
+  overdue, size_notes}`. `size_notes`: `{brand: [{size, outcome, reasons, name}]}`.
+- `tryon/from_card {card_id, reasons?, note?}` (purchase) → `{tryon, card}`. The card is
+  archived.
+- `garment/returned {garment_id, reasons?, note?}` (own) → `{tryon, garment}`.
+  Lifecycle becomes `returned` (new value) and the tags are freed.
+- `tryon/update {tryon_id, outcome?, reasons?, note?, size?}`, `tryon/delete {tryon_id}`
+  (members: their own).
+- `tryon/add {owner?, store?, name?, brand?, size?, price?, currency?,
+  outcome: "not_bought"|"kept", reasons?, note?}` (read) → `{tryon, garment}`. `kept`
+  also creates an untagged garment.
+- `tryon/read_label {owner?, content_type, data}` (read; base64 photo) →
+  `{brand, name, size, price, material, care, tried_before, size_notes}`. Needs an AI Task
+  entity (`ai_not_configured`). The photo is deleted right after the read.
+
+Card and garment fields (wardrobe on): `tried_before` (`null` or
+`{tryon_id, at, size, outcome, reasons}`); cards add `tryon_id`, garments add `tryon`
+(`{id, outcome, reasons}`).
+
+Return and refund emails are matched by store and order number only: they never create
+cards.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

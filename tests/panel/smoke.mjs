@@ -226,7 +226,7 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   // Purchases inbox
   await click(page, '[data-act="togglePurchases"]'); await settle(page);
   t = await text(page);
-  if (!t.includes("Match to garment") || !t.includes("Not clothing") || !t.includes("Checked 12 min ago")) fail(`${tag}: purchases inbox`);
+  if (!t.includes("Match to garment") || !t.includes("Not clothing") || !/Checked 1[2-4] min ago/.test(t)) fail(`${tag}: purchases inbox`);
   await noHScroll(page, `${tag} purchases`);
   await shot(page, `${tag}-purchases`);
   if (!t.includes("Mark all matched garments from Blauer as uniform")) fail(`${tag}: uniform offer missing`);
@@ -457,6 +457,50 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="toggleFlag"][data-flag="archived"]'); await settle(page);
   await page.evaluate(() => { Object.assign(window.__payload.garments.find((x) => x.id === "g01"), { lifecycle: "active", listing: null }); window.__push({ changed: true }); });
   await page.waitForTimeout(400);
+
+  // v0.3.2: Tried & returned (totals, reasons, size notes, in-store add), a card's
+  // "Tried — returning" and "Tried before" badge, a garment's "Returned it".
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.tryons = { "person.heather": { count: 1, waiting_refund: 34.99, refunded: 0, overdue: 1, tried_in_store: [],
+      items: [{ id: "t1", owner: "person.heather", at: new Date().toISOString(), name: "Wow Jeans", store: "Old Navy", brand: "Old Navy", size: "M", price: 34.99, currency: "USD", outcome: "returning", reasons: ["too_small"], refund: null }],
+      size_notes: { "Old Navy": [{ size: "M", outcome: "returning", reasons: ["too_small"], name: "Wow Jeans" }] } } };
+    (p.purchases.cards || [])[0].tried_before = { tryon_id: "t1", size: "M", outcome: "returned", reasons: ["too_small"] };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
+  await click(page, '[data-act="toggleTryons"]'); await settle(page);
+  t = await text(page);
+  for (const s of ["Tried & returned", "Wow Jeans", "Waiting for refunds", "$34.99", "1 still returning after 14 days", "Size notes", "M: returning (too small)", "Tried in a store", "Read a label"]) if (!t.includes(s)) fail(`${tag} tryons: missing "${s}"`);
+  await noHScroll(page, `${tag} tryons`);
+  await shot(page, `${tag}-tryons`);
+  await click(page, '[data-act="tryonReason"][data-tryon="t1"][data-reason="too_short"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/tryon/update").pop());
+  if (!uc || uc.tryon_id !== "t1" || uc.reasons.join() !== "too_small,too_short") fail(`${tag}: tryon reasons ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="tryonOutcome"][data-tryon="t1"][data-outcome="returned"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/tryon/update").pop());
+  if (!uc || uc.outcome !== "returned") fail(`${tag}: tryon outcome ${JSON.stringify(uc)}`);
+  await sr(page, "const f = root.querySelector('form[data-submit=instoreAdd]'); f.querySelector('input[name=store]').value = 'Madewell'; f.querySelector('input[name=name]').value = 'Perfect jean'; f.querySelector('input[name=size]').value = '27'; f.querySelector('input[name=reason][value=too_short]').checked = true; f.requestSubmit(f.querySelector('button[value=not_bought]'));");
+  await page.waitForTimeout(200);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/tryon/add").pop());
+  if (!uc || uc.outcome !== "not_bought" || uc.size !== "27" || uc.reasons.join() !== "too_short") fail(`${tag}: in-store add ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="toggleTryons"]'); await settle(page);
+  await click(page, '[data-act="togglePurchases"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Tried before: size M, returned (too small)") || !t.includes("Tried — returning")) fail(`${tag}: card tried-before / returning`);
+  await click(page, '[data-act="triedReturning"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/tryon/from_card").pop());
+  if (!uc || !uc.card_id) fail(`${tag}: tried returning ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="togglePurchases"]'); await settle(page);
+  await click(page, '.gcard[data-id="g01"]'); await settle(page);
+  await click(page, '[data-act="returnedIt"][data-garment="g01"]'); await settle(page);
+  if (!dialogs.some((d) => d.startsWith("Mark Blue tee as returned?") || d.includes("as returned?"))) fail(`${tag}: returned confirm ${dialogs.slice(-1)}`);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/returned").pop());
+  if (!uc || uc.garment_id !== "g01") fail(`${tag}: garment returned ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="closeGarment"]'); await settle(page);
+  await page.evaluate(() => { window.__payload.tryons = {}; delete (window.__payload.purchases.cards || [])[0].tried_before; window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
   await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
 
   // Add: listening, then a live unknown tap fills the UID
@@ -509,7 +553,8 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   t = await text(page);
   for (const s of ["Stations", "Online", "Offline", "Not set up", "Wardrobe catalog"]) if (!t.includes(s)) fail(`${tag} settings: missing "${s}"`);
   const pe = await sr(page, "return root.querySelector('[data-section=purchase-emails]')?.textContent || ''");
-  for (const s of ["Connected", "Stores", "3", "Last check", "12 min ago", "New cards", "Last problem", "None", "Change in Configure", "1 email couldn't be read · Outdoor Research", "Retry unreadable emails", "Cleaned up: 31 marked not clothing (restorable), 2 health items removed, 10 duplicates grouped", "Archived cards and their photos are deleted 1 year after archiving."]) if (!pe.includes(s)) fail(`${tag} settings: purchase row missing "${s}"`);
+  if (!/1[2-4] min ago/.test(pe)) fail(`${tag} settings: last check time missing`);  // the run takes a while
+  for (const s of ["Connected", "Stores", "3", "Last check", "New cards", "Last problem", "None", "Change in Configure", "1 email couldn't be read · Outdoor Research", "Retry unreadable emails", "Cleaned up: 31 marked not clothing (restorable), 2 health items removed, 10 duplicates grouped", "Archived cards and their photos are deleted 1 year after archiving."]) if (!pe.includes(s)) fail(`${tag} settings: purchase row missing "${s}"`);
   await click(page, '[data-act="cleanupSeen"]'); await settle(page);
   if (!(await page.evaluate(() => window.__calls.some((c) => c.type === "laundry_hub/purchases/cleanup_seen")))) fail(`${tag}: cleanup_seen call`);
   // v0.2.7: the AI was unavailable after the retries: a note and "Reclassify old cards".

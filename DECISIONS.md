@@ -1,3 +1,35 @@
+# Decisions (v0.3.2)
+
+Choices made while building v0.3.2 without asking. Each line: decision, then reason.
+
+1. **Try-ons are their own records** (store key `tryons`, kept on save by older versions as an unknown top-level key). Fields:
+   - `{id, owner, at, source, card_id, garment_id, store, store_key, order_ref, name, brand, size, price, currency, photo, product_url, outcome, reasons, note, returned_at, refund, reminded_at}`.
+   - Outcomes: returning, returned, refunded, kept, not_bought.
+   - Reasons: too small/big/short/long, didn't fit right, quality, colour, not as pictured, changed my mind, other (max 5).
+2. **"Tried — returning" archives the card** (Restore still works) and links it with `tryon_id`. Making it twice returns the same try-on.
+3. **"Returned it" adds a new lifecycle `returned`** to the fixed list (additive). Like sold and donated, it frees the garment's tags and keeps its history.
+4. **Return and refund emails:**
+   - Recognised by the subject (whole words: return(ed/s), refund(ed/s), return label/request, exchange; refund wins). Generic IMAP accounts let these subjects through the order-keyword filter.
+   - The order number comes from the AI read of the email, else the subject.
+   - They match only cards, try-ons and garments of the same store with the same order number (the same reference comparison as grouping). With several items in the order, names in the email narrow it down.
+   - **They never create cards**, even if the AI calls the email an order.
+   - A matched card with a garment makes a "Returned it" on that garment; a card without one makes a returned try-on.
+   - A refund records the amount (the email's item total, shared between the matched items; else the price).
+5. **The reason is asked by notification** (the person's notify target, else the integration's) when an email marks something returned and no reason was given. The buttons are Too small / Too big / Changed my mind; the rest are in the panel.
+6. **Throw-away label photos:** a label/price-tag photo is resized and stripped like any photo, written as `scan-*.jpg`, shown to the AI through the media source only while the read runs, then deleted. Leftovers from a crash are swept at start-up. They never become garment photos.
+7. **The label read** asks for brand, name, size, price, material and care, copied as printed (empty or 0 when not shown). It needs an AI Task entity (`ai_not_configured` otherwise) and fits the schema budget.
+8. **In-store add:**
+   - "Left it there" records a `not_bought` try-on.
+   - "Bought it" records `kept` and creates an untagged garment: the name, the first wash bin and dry type, brand/size/price/store as a manual purchase. Tagging comes later, like any untagged garment.
+9. **"Tried before"** matches the same owner's earlier try-on (not kept) by product link, or by the same normalised name and brand. It's shown on purchase cards, garments and the in-store form, never for the item's own try-on.
+10. **Size notes** are per brand: newest first, size, outcome and reasons.
+11. **Fit prior:** an unrated garment whose brand and size were returned as too small (−1.5) or too big (+1.5), or kept (0), averaged, starts with that tightness. Confidence is 0.3, below a size chart's 0.4.
+12. **Totals:**
+    - "Waiting for refunds" sums the prices of returning and returned items.
+    - "Refunded" sums the refund amounts.
+    - The 14-day reminder goes once per try-on still marked returning, then it shows as overdue.
+13. **Members** see and change only their own try-ons (`tryon/update`, `tryon/delete` check the owner). A person with only try-ons still appears as a person.
+
 # Decisions (v0.3.1)
 
 Choices made while building v0.3.1 without asking. Each line: decision, then reason.

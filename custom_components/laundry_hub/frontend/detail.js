@@ -185,7 +185,7 @@ function quickActions(ctx, g) {
 }
 
 // v0.3.1: where the garment is in its life, and its sale listing.
-const LIFE = [["active", "Active"], ["stored", "Stored"], ["for_sale", "For sale"], ["sold", "Sold"], ["donated", "Donated"]];
+const LIFE = [["active", "Active"], ["stored", "Stored"], ["for_sale", "For sale"], ["sold", "Sold"], ["donated", "Donated"], ["returned", "Returned"]];
 function lifecycleSection(ctx, g) {
   const { lib } = ctx;
   if (!ctx.wardrobe) return "";
@@ -197,7 +197,9 @@ function lifecycleSection(ctx, g) {
     : g.lifecycle === "for_sale" ? `<button type="button" class="btn small" data-act="rewriteListing" data-garment="${g.id}">Write a listing</button>` : "";
   return `<div class="card stack" data-section="lifecycle"><strong>Status</strong>
     <div class="chips wrap">${LIFE.map(([v, label]) => `<button type="button" class="chip" data-act="setLifecycle" data-garment="${g.id}" data-value="${v}" aria-pressed="${(g.lifecycle || "active") === v}">${label}</button>`).join("")}</div>
-    ${["sold", "donated"].includes(g.lifecycle) ? `<span class="hint">Its tag was freed for another garment.</span>` : `<span class="hint">Sold or donated frees its tag.</span>`}
+    ${["sold", "donated", "returned"].includes(g.lifecycle) ? `<span class="hint">Its tag was freed for another garment.</span>` : `<span class="hint">Sold or donated frees its tag.</span>`}
+    ${g.lifecycle !== "returned" ? `<button type="button" class="btn small" style="align-self:flex-start" data-act="returnedIt" data-garment="${g.id}">Returned it</button>` : ""}
+    ${g.tried_before ? `<span class="tried" data-section="tried-before">${lib.esc(lib.triedText(g.tried_before))}</span>` : ""}
     ${listing}</div>`;
 }
 
@@ -309,8 +311,16 @@ export const actions = {
   async setLifecycle(ctx, el) {
     const g = ctx.garment(el.dataset.garment);
     const value = el.dataset.value;
-    if (g && ["sold", "donated"].includes(value) && g.tagged !== false && !window.confirm(`Mark ${g.name} as ${value}? Its tag is freed for another garment.`)) return;
+    if (g && ["sold", "donated", "returned"].includes(value) && g.tagged !== false && !window.confirm(`Mark ${g.name} as ${value}? Its tag is freed for another garment.`)) return;
     if (await ctx.ws("garment/lifecycle", { garment_id: el.dataset.garment, lifecycle: value })) { ctx.toast("Saved"); ctx.reload(); }
+  },
+  async returnedIt(ctx, el) {
+    const g = ctx.garment(el.dataset.garment);
+    if (!g || !window.confirm(`Mark ${g.name} as returned? It moves to Tried & returned${g.tagged !== false ? " and its tag is freed" : ""}.`)) return;
+    const res = await ctx.ws("garment/returned", { garment_id: g.id });
+    if (!res) return;
+    ctx.toast("Returned", false, { label: "Add a reason", run: () => { ctx.close(); ctx.state.filters.tryons = true; ctx.go("closet"); } });
+    ctx.reload();
   },
   async rewriteListing(ctx, el) {
     if (await ctx.ws("garment/listing", { garment_id: el.dataset.garment })) { ctx.toast("Listing written"); ctx.reload(); }

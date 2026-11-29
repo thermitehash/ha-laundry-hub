@@ -46,6 +46,7 @@ from .schedule import DAY_TYPES, DELIVERY, SOURCES as SCHEDULE_SOURCES, WEEKDAYS
 from .services import LOCATION_CHOICES
 from .suggest import CONTEXTS as SUGGEST_CONTEXTS
 from .taxonomy import DESCRIPTION_FIELDS, LIFECYCLES, WEAR_FOR
+from .tryons import OUTCOMES as TRYON_OUTCOMES, REASONS as TRYON_REASONS
 
 if TYPE_CHECKING:
     from .hub import LaundryHub
@@ -243,7 +244,7 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
              "by": link.get("by")}
             if link else None
         )  # fmt: skip
-    for key in ("owners", "suggestions", "stats"):  # v0.3.1: per person
+    for key in ("owners", "suggestions", "stats", "tryons"):  # v0.3.1+: per person
         data[key] = {
             k: v for k, v in (data.get(key) or {}).items() if k == caller.owner
         }
@@ -1717,6 +1718,201 @@ async def ws_stats(
     return hub.stats(_own_owner(hub, msg))
 
 
+# --- try-ons and returns (v0.3.2) ---------------------------------------------
+
+_REASONS = vol.All([vol.In(list(TRYON_REASONS))], vol.Length(max=5))
+_NOTE = vol.All(str, vol.Length(max=300))
+
+
+def _own_tryon(hub: LaundryHub, msg: _Msg) -> dict[str, Any]:
+    """A try-on the caller may change (members: their own)."""
+    rec = hub.tryons.get(msg["tryon_id"])
+    caller = caller_of(msg)
+    if not caller.is_admin and rec.get("owner") != caller.owner:
+        raise Forbidden("You can only change your own try-ons")
+    return rec
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/tryon/list", vol.Optional("owner"): _str}
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_tryon_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Tried & returned, with totals and size notes (members: their own)."""
+    return hub.tryons.summary(_own_owner(hub, msg))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/tryon/from_card",
+        vol.Required("card_id"): _str,
+        vol.Optional("reasons", default=list): _REASONS,
+        vol.Optional("note"): _NOTE,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.PURCHASE)
+async def ws_tryon_from_card(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Tried it, sending it back: a try-on from a purchase card (archived)."""
+    hub.wardrobe.require()
+    card = hub.purchases.get(msg["card_id"])
+    rec = hub.tryons.from_card(card, reasons=msg["reasons"], note=msg.get("note"))
+    return {"tryon": hub.tryons.view(rec), "card": hub.purchases.view(card)}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/returned",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("garment_id"): _str,
+        vol.Optional("reasons", default=list): _REASONS,
+        vol.Optional("note"): _NOTE,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_garment_returned(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Returned it: a try-on, and the garment leaves (its tag is freed)."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    rec = hub.tryons.from_garment(garment, reasons=msg["reasons"], note=msg.get("note"))
+    return {"tryon": hub.tryons.view(rec), "garment": hub.garment_view(garment)}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/tryon/update",
+        vol.Required("tryon_id"): _str,
+        vol.Optional("outcome"): vol.In(list(TRYON_OUTCOMES)),
+        vol.Optional("reasons"): _REASONS,
+        vol.Optional("note"): _NOTE,
+        vol.Optional("size"): vol.All(str, vol.Length(max=30)),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_tryon_update(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Change a try-on's outcome, reasons, note or size."""
+    rec = _own_tryon(hub, msg)
+    hub.tryons.update(
+        rec["id"],
+        outcome=msg.get("outcome"),
+        reasons=msg.get("reasons"),
+        note=msg.get("note"),
+        size=msg.get("size"),
+    )
+    return {"tryon": hub.tryons.view(rec)}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/tryon/delete", vol.Required("tryon_id"): _str}
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_tryon_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Remove a try-on record."""
+    rec = _own_tryon(hub, msg)
+    hub.tryons.delete(rec["id"])
+    return {"deleted": rec["id"]}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/tryon/add",
+        vol.Optional("owner"): _str,
+        vol.Optional("store"): vol.All(str, vol.Length(max=60)),
+        vol.Optional("name"): vol.All(str, vol.Length(max=120)),
+        vol.Optional("brand"): vol.All(str, vol.Length(max=60)),
+        vol.Optional("size"): vol.All(str, vol.Length(max=30)),
+        vol.Optional("price"): vol.Any(
+            None, vol.All(vol.Coerce(float), vol.Range(0, 100000))
+        ),
+        vol.Optional("currency"): vol.All(str, vol.Length(min=3, max=3)),
+        vol.Optional("outcome", default="not_bought"): vol.In(["not_bought", "kept"]),
+        vol.Optional("reasons", default=list): _REASONS,
+        vol.Optional("note"): _NOTE,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_tryon_add(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Tried in a store. "Bought it" (kept) also adds an untagged garment."""
+    owner = _own_owner(hub, msg)
+    fields: dict[str, Any] = {
+        k: (msg[k].strip() if isinstance(msg[k], str) else msg[k]) or None
+        for k in ("store", "name", "brand", "size", "price", "currency", "note")
+        if k in msg
+    }
+    garment_view = None
+    if msg["outcome"] == "kept":
+        garment = hub.quick_add_garment(owner, fields)
+        fields["garment_id"] = garment.id
+        garment_view = hub.garment_view(garment)
+    fields["currency"] = fields.get("currency") or hass.config.currency
+    rec = hub.tryons.in_store(
+        owner, outcome=msg["outcome"], reasons=msg["reasons"], **fields
+    )
+    return {"tryon": hub.tryons.view(rec), "garment": garment_view}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/tryon/read_label",
+        vol.Optional("owner"): _str,
+        vol.Required("content_type"): vol.In(list(PHOTO_TYPES)),
+        vol.Required("data"): str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_tryon_read_label(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Read a label or price tag photo (base64); the photo isn't kept."""
+    owner = _own_owner(hub, msg)
+    raw = hub.decode_upload(msg["content_type"], msg["data"])
+    label = await hub.tryons.async_read_label(raw)
+    label["tried_before"] = hub.tryons.tried_before(
+        owner, brand=label.get("brand"), name=label.get("name")
+    )
+    label["size_notes"] = hub.tryons.size_notes(owner).get(label.get("brand") or "", [])
+    return label
+
+
 # --- app API (v0.2.3) ---------------------------------------------------------
 
 
@@ -1801,7 +1997,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps = ["phone_tap", "changes", "if_rev", "untagged_garments", "wear_log"]
     caps.extend(["wear_tracking", "fit"])  # v0.3.0
     if hub.wardrobe.enabled:
-        caps.extend(["suggestions", "donate_sell"])  # v0.3.1
+        caps.extend(["suggestions", "donate_sell", "tryons"])  # v0.3.1, v0.3.2
     if app_access(hub) == ACCESS_HOUSEHOLD:
         caps.append("member_enroll")
     if hub.wardrobe.enabled:
@@ -2025,5 +2221,12 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_lifecycle,
         ws_listing,
         ws_stats,
+        ws_tryon_list,
+        ws_tryon_from_card,
+        ws_garment_returned,
+        ws_tryon_update,
+        ws_tryon_delete,
+        ws_tryon_add,
+        ws_tryon_read_label,
     ):
         websocket_api.async_register_command(hass, handler)

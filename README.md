@@ -122,6 +122,17 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 - With an AI Task entity, the AI only sees garment names and descriptions: never photos,
   fit, weight or measurements.
 
+## Try-ons and returns (v0.3.2)
+
+- **Tried — returning** on a purchase card, **Returned it** on a garment (its tag is
+  freed). Both go to **Closet → Tried & returned**, with reasons, totals (waiting for
+  refunds, refunded) and a reminder after 14 days.
+- **Return and refund emails** from your stores are matched by order number (they never
+  add cards); your phone asks why it went back.
+- **Tried in a store:** photograph the label and the AI fills in brand, size and price (the
+  photo is deleted right after). "Left it there", or "Bought it" to add it untagged.
+- **Size notes** per brand and a **Tried before** note on cards and garments.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is admin-only and built for phones first: a bottom tab bar on

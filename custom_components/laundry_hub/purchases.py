@@ -78,6 +78,7 @@ from .stores import (
     is_uniform_supplier,
     shop_id,
 )
+from .tryons import email_is_return
 
 if TYPE_CHECKING:
     from .hub import LaundryHub
@@ -243,6 +244,18 @@ def _purchase(
 
 
 _SIZE_LINE_CUTS = ("tall", "petite", "plus", "maternity")
+
+
+def _order_total(order: extract.Order | None) -> float | None:
+    """Sum of the item prices in an email (a refund's amount), or None."""
+    if order is None:
+        return None
+    prices = [
+        i.unit_price * max(1, i.quantity)
+        for i in order.items
+        if i.unit_price is not None
+    ]
+    return round(sum(prices), 2) if prices else None
 
 
 def cut_size_line(cut: Any) -> str | None:
@@ -608,8 +621,13 @@ class PurchaseInbox:
             if header.message_id and header.message_id in seen_set:
                 done.append(header.uid)
                 continue
-            if not box.account.is_gmail and not subject_matches(
-                header.subject, keywords or list(ORDER_KEYWORDS)
+            returning = email_is_return(header.subject)  # v0.3.2
+            if (
+                not box.account.is_gmail
+                and not returning
+                and not subject_matches(
+                    header.subject, keywords or list(ORDER_KEYWORDS)
+                )
             ):
                 done.append(header.uid)  # generic IMAP: subject filter is ours
                 continue
@@ -631,7 +649,20 @@ class PurchaseInbox:
                 continue  # one email never blocks the others
             (self.meta.get("failures") or {}).pop(key, None)
             summary["messages"] += 1
-            if order is not None and order.is_order and order.items:
+            if returning:
+                # v0.3.2: returns and refunds only ever match; never new cards.
+                matched = await self.hub.tryons.async_return_email(
+                    store_key=match[0],
+                    subject=header.subject,
+                    order_ref=order.order_ref if order is not None else None,
+                    amount=_order_total(order),
+                    currency=order.currency if order is not None else None,
+                    item_names=[i.name for i in order.items]
+                    if order is not None
+                    else [],
+                )
+                summary["returns"] = summary.get("returns", 0) + len(matched)
+            elif order is not None and order.is_order and order.items:
                 new, updated = await self._async_apply(order, match, header)
                 summary["new_cards"] += new
                 summary["updated_cards"] += updated
@@ -1363,6 +1394,11 @@ class PurchaseInbox:
         card["status"] = status
         card["status_changed"] = dt_util.utcnow().isoformat()
 
+    def set_status(self, card: dict[str, Any], status: str) -> None:
+        """Change a card's status (try-ons archive the card they came from)."""
+        self._set_status(card, status)
+        self.hub.catalog.schedule_save()
+
     def get(self, card_id: str) -> dict[str, Any]:
         """A card by id, or a validation error."""
         card = self.cards.get(card_id)
@@ -1830,6 +1866,16 @@ class PurchaseInbox:
         view["suggested_owner"] = self.suggested_owner(card)
         view["fit"] = cut_fit(card.get("cut"))
         view["size_cut"] = cut_size_line(card.get("cut"))
+        # v0.3.2: try-ons.
+        own = self.hub.tryons.for_card(card)
+        view["tryon_id"] = own["id"] if own else None
+        view["tried_before"] = self.hub.tryons.tried_before(
+            card.get("owner"),
+            brand=card.get("brand"),
+            name=card.get("name"),
+            product_url=card.get("product_url"),
+            exclude=own["id"] if own else None,
+        )
         return self.hub.revs.stamp("purchase", str(card.get("id")), view)
 
 

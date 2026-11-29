@@ -1,3 +1,26 @@
+# Laundry Hub build report: v0.3.2
+- Version: 0.3.2 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Phase 3 of the v0.3 brief. v0.3.1 was merged in PR #13 (`6978c32`).
+
+## Summary
+- **Try-on records** (outcome, reasons, note, refund) stored under `tryons`.
+- **"Tried — returning"** on cards (the card is archived); **"Returned it"** on garments (new lifecycle `returned`; the tag is freed).
+- **Return/refund emails** are matched by store + order number (from the AI read or the subject). They never create cards. A refund records the amount, and the reason is asked by notification.
+- **In-store quick add:** a label photo read by AI (a throw-away scan); "Left it there" or "Bought it" (an untagged garment).
+- **Size notes** per brand; a **"Tried before"** badge on cards, garments and the in-store form; a fit prior from returned sizes.
+- **Tried & returned list** with totals (waiting for refunds, refunded, overdue) and a one-time 14-day reminder.
+- **App API:** additive; capability `tryons`. New commands: `tryon/list`, `tryon/from_card`, `garment/returned`, `tryon/update`, `tryon/delete`, `tryon/add`, `tryon/read_label`.
+
+## Tests
+- `tests/test_v032.py` (10):
+  - card try-on and size notes; garment returned frees the tag;
+  - tried-before badge and fit prior; return-subject parsing;
+  - return/refund matching by store+order that never creates cards;
+  - the refund email end to end through IMAP with the reason notification;
+  - in-store label read (scan deleted) and quick add; label read needs AI;
+  - the 14-day reminder; member privacy.
+- The panel smoke covers Tried & returned, reasons, outcomes, in-store add, card "Tried — returning", the tried-before badge and garment "Returned it".
+
 # Laundry Hub build report: v0.3.1
 - Version: 0.3.1 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - Phase 2 of the v0.3 brief. v0.3.0 was merged in PR #12 (`11f5ce3`) and released as `v0.3.0`.

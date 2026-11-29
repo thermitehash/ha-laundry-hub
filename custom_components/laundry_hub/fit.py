@@ -182,7 +182,14 @@ class FitTracker:
         look = self._latest(garment, "look")
         if tight is None and length is None and look is None:
             start = self.chart_score(garment)
-            return (round(start), 0.4) if start is not None else (round(UNRATED), 0.2)
+            if start is not None:
+                return round(start), 0.4
+            # v0.3.2: earlier try-ons of this brand and size ("M was too small").
+            prior = self.hub.tryons.tightness_prior(garment)
+            if prior is not None:
+                t_score = _component(prior)
+                return round(WEIGHTS[0] * t_score + (1 - WEIGHTS[0]) * UNRATED), 0.3
+            return round(UNRATED), 0.2
         drift = self.drift_pct(garment, now)
         if tight is not None and drift is not None:
             # Gaining makes things tighter (more negative), losing looser.
