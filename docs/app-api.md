@@ -365,6 +365,58 @@ Card and garment fields (wardrobe on): `tried_before` (`null` or
 Return and refund emails are matched by store and order number only: they never create
 cards.
 
+## Smart add (0.3.4, capability `smart_add`)
+
+Adding by link, screenshot or photos. Members add for themselves (the owner is forced);
+admins pass `owner` or get the smart default (the person adding, or the size line's
+person). A preview is kept for 30 minutes and nothing is saved until `import/save`.
+
+- `import/preview {url, size?, owner?}` (read) → a preview:
+
+```json
+{"token": "01J…", "method": "store_data", "method_label": "Read from store data",
+ "name": "Ferrosi Pants", "brand": "Outdoor Research",
+ "size": {"label": "M", "system": "other"}, "sizes": ["S", "M", "L"], "size_needed": false,
+ "purchase": {"store": "shop.example.com", "price": 99.0, "currency": "USD",
+              "product_url": "https://shop.example.com/products/ferrosi-pants?variant=112",
+              "source": "url"},
+ "colors": [{"name": "black", "hex": "#1C1B19"}], "material": ["nylon"],
+ "care": "Machine wash cold. Tumble dry low.",
+ "styling_notes": "Cuffed at the ankle with a tucked tee",
+ "styled_with": ["fitted tee", "wide-leg trousers"],
+ "related_items": [{"name": "Ferrosi Hoodie", "url": "…", "image": "…", "price": 129.0,
+                    "currency": null, "kind": "similar", "owned_like": null}],
+ "duplicates": {"count": 3, "text": "You have 3 black trousers", "garment_ids": ["…"]},
+ "owner": "person.heather", "images": ["/api/laundry_hub/photos/pending/…/0?authSig=…"]}
+```
+
+  `method`: `store_data` (Shopify `.js`/`.json`, JSON-LD, Open Graph), `ai_text` (the
+  page's text read by AI), `ai_screenshot`, `ai_photo`. When the store blocks reading:
+  error `import_needs_screenshot`, so offer `import/screenshot`. Tracking parameters are
+  removed from every stored link.
+- `import/screenshot {content_type, data, url?, owner?}` (read; base64) → a preview.
+- `garment/from_photos {photos: [{content_type, data}] (1–3), owner?}` (read) → a preview
+  (`type`, `subtype` added). Only the first photo is kept.
+- `import/save {token, garment_id?, owner?, edits?, fields?, images?}` (read; own garment
+  when `garment_id` is given) → the garment. Without `garment_id` a new untagged garment
+  is created. `edits`: `name, brand, size, color, material, care, store, price` replace what
+  was read.
+- `garment/refresh_from_link {garment_id}` (own) → `{filled: [...], method, garment}`.
+  Re-reads `purchase.product_url`, fills only empty fields and never touches fields the
+  user edited. `no_link` if there's no link.
+- `garment/drafts {action: "list"|"create"|"keep"|"discard", photos?, garment_ids?,
+  owner?}` (read) → `{drafts}`. `create` turns up to 20 photos into drafts
+  (`lifecycle: "draft"`). Drafts are left out of `data.garments` and `changes` and listed in
+  `data.drafts`. `keep` makes them normal garments, `discard` deletes them.
+- `purchases/new_garment {card_id}` (purchase) → the garment. It's matched to the card (whose
+  size, colour, price and order date win) and, if the card has a product link, the link fills
+  in photos, material, care, styling and related items.
+
+Garment fields (wardrobe on): `care`, `styling_notes`, `styled_with`, `related_items`
+(each with `owned_like`), `styled_owned` (`[{descriptor, id, name}]`: "You already own
+wide-leg trousers"). Suggested outfits gain `styled: true` (and the note "Styled like the
+store photos") when they follow the store's styling.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

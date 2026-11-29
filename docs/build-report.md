@@ -1,3 +1,38 @@
+# Laundry Hub build report: v0.3.4
+- Version: 0.3.4 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Phase 5 (the last) of the v0.3 brief. v0.3.3 was merged in PR #15.
+
+## Summary
+- **Link import:**
+  - Order: Shopify `.js`/`.json` (variant from `?variant=` or a chosen size; the size list otherwise) → JSON-LD/OG → AI on the page's visible text → AI on a screenshot when the store blocks reading.
+  - An editable preview with the method shown; nothing saved until Save.
+  - The source URL is kept without tracking parameters. "Refresh from link" fills only empty fields and never user edits.
+- **Paste anywhere:** a clipboard prompt on Add; pasting a link into the Add link field starts the import.
+- **Purchase emails:** "New garment from this" matches the card and then reads its product link to fill the gaps (the card's size, colour, price and date win).
+- **Photo-first add** (front + label + care tag; the label photos are discarded) and **bulk add** of up to 20 photos as drafts, hidden until kept, with a Keep / Edit / Discard queue.
+- **Styling:**
+  - styling notes and styled_with from up to 6 model photos (discarded);
+  - related items (≤ 8) from JSON-LD isRelatedTo/isSimilarTo and Shopify recommendations;
+  - owned-match and duplicate checks;
+  - suggestions prefer styled_with pairings.
+- **Smart default owner.** The SSRF guard covers every new fetch path.
+- **App API:** additive; capability `smart_add`. New commands: `import/preview`, `import/screenshot`, `garment/from_photos`, `import/save`, `garment/refresh_from_link`, `garment/drafts`, `purchases/new_garment`.
+
+## Tests
+- `tests/test_v034.py` (12):
+  - utm stripping; Shopify parse with variant selection (and .json prices);
+  - JSON-LD related items and the gallery;
+  - a Shopify import end to end (styling via a fake AI with the scans deleted, related items, save with edits, owned match);
+  - the AI text fallback and screenshot read, and the blocked-store screenshot offer;
+  - the SSRF guard on the new paths;
+  - refresh never overwrites edits;
+  - email → auto-import merge;
+  - photo-first label read and the duplicate check;
+  - bulk drafts hidden until kept (data, changes, stats, members);
+  - owned match, duplicates and smart owner;
+  - suggestions prefer a styled_with match.
+- The schema budget covers the three new structures. The panel smoke covers the clipboard prompt, the preview and save with edits, the screenshot offer, the drafts queue, and the store page with refresh.
+
 # Laundry Hub build report: v0.3.3
 - Version: 0.3.3 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - Phase 4 of the v0.3 brief. v0.3.2 was merged in PR #14 (`34a69eb`).

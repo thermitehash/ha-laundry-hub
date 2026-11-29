@@ -199,7 +199,7 @@ async def ws_data(
         for s in hass.states.async_all("person")
     ]
     sign = _signer(hass, connection)
-    for garment in data["garments"]:
+    for garment in [*data["garments"], *data.get("drafts", [])]:
         _sign_garment(garment, sign)
     purchases = data.get("purchases") or {}
     for card in [
@@ -230,6 +230,9 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
         return data
     own = {g["id"] for g in data["garments"] if g.get("owner") == caller.owner}
     data["garments"] = [g for g in data["garments"] if g["id"] in own]
+    data["drafts"] = [
+        g for g in data.get("drafts") or [] if g.get("owner") == caller.owner
+    ]
     data["unknown_tags"] = [
         hub.revs.stamp("unknown_tag", str(t["uid"]), _member_tag(t))
         for t in member_unknown_tags(hub, caller)
@@ -1664,7 +1667,7 @@ async def ws_still_want(
         vol.Optional("if_rev"): _rev,
         vol.Optional("if_revs"): _revs,
         vol.Required("garment_id"): _str,
-        vol.Required("lifecycle"): vol.In(list(LIFECYCLES)),
+        vol.Required("lifecycle"): vol.In([x for x in LIFECYCLES if x != "draft"]),
     }
 )
 @websocket_api.async_response
@@ -1913,6 +1916,267 @@ async def ws_tryon_read_label(
     return label
 
 
+# --- the easiest possible adding (v0.3.4) ------------------------------------
+
+_PHOTO = vol.Schema(
+    {vol.Required("content_type"): vol.In(list(PHOTO_TYPES)), vol.Required("data"): str}
+)
+_EDITS = vol.Schema(
+    {
+        vol.Optional(k): vol.Any(None, vol.All(str, vol.Length(max=300)))
+        for k in ("name", "brand", "size", "color", "material", "care", "store")
+    }
+    | {
+        vol.Optional("price"): vol.Any(
+            None, vol.All(vol.Coerce(float), vol.Range(0, 100000))
+        )
+    }
+)
+
+
+def _add_owner(hub: LaundryHub, msg: _Msg, text: str | None = None) -> str | None:
+    """Who a new garment is for.
+
+    Members: always themselves. Admins: as asked, or the smart default (the
+    person adding, or the person the size line points to).
+    """
+    caller = caller_of(msg)
+    if not caller.is_admin:
+        if caller.owner is None:
+            raise Forbidden("Your Home Assistant user isn't linked to a person")
+        return caller.owner
+    if msg.get("owner"):
+        owner = hub.validate_owner(msg["owner"])
+        if owner is None:
+            raise hub_validation("invalid_owner", "Choose a person")
+        return owner
+    return hub.smart.default_owner(caller.owner, True, text)
+
+
+def _signed_preview(
+    hass: HomeAssistant, connection: Any, preview: dict[str, Any]
+) -> dict[str, Any]:
+    ttl = timedelta(minutes=30)
+    preview["images"] = [
+        async_sign_path(
+            hass,
+            f"{PHOTOS_URL}/pending/{preview['token']}/{index}",
+            ttl,
+            refresh_token_id=connection.refresh_token_id,
+        )
+        for index in range(preview.pop("image_count", 0))
+    ]
+    return preview
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/import/preview",
+        vol.Required("url"): vol.All(str, vol.Length(min=1, max=2000)),
+        vol.Optional("size"): vol.All(str, vol.Length(max=30)),
+        vol.Optional("owner"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_import_preview(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Read a product link: store data, then AI; nothing is saved until apply."""
+    hub.wardrobe.require()
+    product = await hub.smart.async_read_link(msg["url"], size=msg.get("size"))
+    owner = _add_owner(hub, msg, f"{product.name or ''} {product.size or ''}")
+    preview = await hub.smart.async_preview(product, owner=owner)
+    return _signed_preview(hass, connection, preview)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/import/screenshot",
+        vol.Required("content_type"): vol.In(list(PHOTO_TYPES)),
+        vol.Required("data"): str,
+        vol.Optional("url"): vol.All(str, vol.Length(max=2000)),
+        vol.Optional("owner"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_import_screenshot(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """The last resort: a screenshot of the product page, read by AI."""
+    hub.wardrobe.require()
+    raw = hub.decode_upload(msg["content_type"], msg["data"])
+    product = await hub.smart.async_read_screenshot(raw, msg.get("url"))
+    owner = _add_owner(hub, msg, product.name)
+    preview = await hub.smart.async_preview(product, owner=owner, with_styling=False)
+    return _signed_preview(hass, connection, preview)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/from_photos",
+        vol.Required("photos"): vol.All([_PHOTO], vol.Length(min=1, max=3)),
+        vol.Optional("owner"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_from_photos(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Photos first: the garment, its label, its care tag → a preview to apply."""
+    hub.wardrobe.require()
+    raws = [hub.decode_upload(p["content_type"], p["data"]) for p in msg["photos"]]
+    preview = await hub.smart.async_read_photos(raws, owner=_add_owner(hub, msg))
+    return _signed_preview(hass, connection, preview)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/import/save",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("token"): _str,
+        vol.Optional("garment_id"): _str,
+        vol.Optional("owner"): _str,
+        vol.Optional("edits"): _EDITS,
+        vol.Optional("fields"): [_str],
+        vol.Optional("images"): [vol.Coerce(int)],
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_import_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Apply a preview (with the user's edits) onto a garment, or as a new one."""
+    caller = caller_of(msg)
+    garment = None
+    if msg.get("garment_id"):
+        garment = hub.resolve_garment(msg["garment_id"])
+        if not can_see_garment(caller, garment):
+            raise Forbidden("You can only change your own garments")
+    owner = None if garment else _add_owner(hub, msg)
+    garment = await hub.smart.async_apply(
+        msg["token"],
+        garment=garment,
+        owner=owner,
+        edits=msg.get("edits"),
+        images=msg.get("images"),
+        fields=msg.get("fields"),
+    )
+    view = hub.garment_view(garment)
+    _sign_garment(view, _signer(hass, connection))
+    return view
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/refresh_from_link",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("garment_id"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_refresh_from_link(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Re-read the garment's link: fill empty fields, never the user's edits."""
+    hub.wardrobe.require()
+    garment = hub.resolve_garment(msg["garment_id"])
+    result = await hub.smart.async_refresh(garment)
+    view = hub.garment_view(garment)
+    _sign_garment(view, _signer(hass, connection))
+    return {**result, "garment": view}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/drafts",
+        vol.Required("action"): vol.In(["list", "create", "keep", "discard"]),
+        vol.Optional("photos"): vol.All([_PHOTO], vol.Length(min=1, max=20)),
+        vol.Optional("garment_ids"): vol.All([_str], vol.Length(min=1, max=20)),
+        vol.Optional("owner"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_drafts(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Bulk add: up to 20 photos become drafts, kept or discarded one by one."""
+    hub.wardrobe.require()
+    caller = caller_of(msg)
+    sign = _signer(hass, connection)
+    if msg["action"] == "create":
+        if not msg.get("photos"):
+            raise hub_validation("invalid_format", "Add photos")
+        raws = [hub.decode_upload(p["content_type"], p["data"]) for p in msg["photos"]]
+        await hub.smart.async_bulk_drafts(raws, owner=_add_owner(hub, msg))
+    elif msg["action"] in ("keep", "discard"):
+        for gid in msg.get("garment_ids") or []:
+            garment = hub.resolve_garment(gid)
+            if garment.lifecycle != "draft" or not can_see_garment(caller, garment):
+                raise Forbidden("That isn't one of your drafts")
+            if msg["action"] == "keep":
+                await hub.smart.async_keep(garment)
+            else:
+                await hub.smart.async_discard(garment)
+    owner = None if caller.is_admin else caller.owner
+    views = []
+    for garment in hub.smart.drafts(owner):
+        view = hub.garment_view(garment)
+        _sign_garment(view, sign)
+        views.append(view)
+    return {"drafts": views}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/purchases/new_garment",
+        vol.Required("card_id"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.PURCHASE)
+async def ws_purchases_new_garment(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """New garment from a card: its details, plus the link's photos, care, styling."""
+    hub.wardrobe.require()
+    card = hub.purchases.get(msg["card_id"])
+    caller = caller_of(msg)
+    owner = card.get("owner") or (None if caller.is_admin else caller.owner)
+    garment = await hub.smart.async_from_card(card, owner)
+    view = hub.garment_view(garment)
+    _sign_garment(view, _signer(hass, connection))
+    return view
+
+
 # --- app API (v0.2.3) ---------------------------------------------------------
 
 
@@ -1997,7 +2261,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps = ["phone_tap", "changes", "if_rev", "untagged_garments", "wear_log"]
     caps.extend(["wear_tracking", "fit"])  # v0.3.0
     if hub.wardrobe.enabled:
-        caps.extend(["suggestions", "donate_sell", "tryons"])  # v0.3.1, v0.3.2
+        caps.extend(["suggestions", "donate_sell", "tryons", "smart_add"])  # v0.3.1+
     if app_access(hub) == ACCESS_HOUSEHOLD:
         caps.append("member_enroll")
     if hub.wardrobe.enabled:
@@ -2042,6 +2306,8 @@ async def ws_changes(
                 {"id": gid, "kind": "garment", "rev": meta["rev"], "deleted": True}
             )
             continue
+        if garment.lifecycle == "draft":
+            continue  # v0.3.4: drafts appear once kept
         view = hub.garment_view(garment, synced=True)
         _sign_garment(view, sign)
         garments.append(view)
@@ -2228,5 +2494,12 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_tryon_delete,
         ws_tryon_add,
         ws_tryon_read_label,
+        ws_import_preview,
+        ws_import_screenshot,
+        ws_from_photos,
+        ws_import_save,
+        ws_refresh_from_link,
+        ws_drafts,
+        ws_purchases_new_garment,
     ):
         websocket_api.async_register_command(hass, handler)

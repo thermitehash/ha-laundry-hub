@@ -1,3 +1,37 @@
+# Decisions (v0.3.4)
+
+Choices made while building v0.3.4 without asking. Each line: decision, then reason.
+
+1. **Link reading order:**
+   1. Shopify `<product>.js`, then `.json` (any URL with `/products/<handle>`; not a Shopify store → skipped);
+   2. JSON-LD / Open Graph / Twitter (the v0.2 parser);
+   3. the page's visible text read by AI (scripts, styles and SVG left out; 12,000 characters at most; no cookies, ever);
+   4. a screenshot read by AI, offered when the page can't be fetched (blocked, timeout or unreachable → `import_needs_screenshot`).
+
+   `method` is `store_data`, `ai_text`, `ai_screenshot` or `ai_photo`, shown as "Read from store data" / "Read by AI…".
+2. **Size:** the URL's `?variant=` wins, then a size passed in (a card's size), otherwise `sizes` lists the page's sizes and `size_needed` asks for one. Shopify `.js` prices are in cents, `.json` prices in units; both handled.
+3. **New commands, old ones kept:** `import/preview` and `import/save` (apply with the user's edits; without `garment_id` it creates an untagged garment). The v0.2 `import_product_url` / `import/apply` (admin only) still work unchanged for older apps. Members may use the new ones for themselves (the owner is forced), as they can already create garments.
+4. **The editable preview** sends `edits` (name, brand, size, colour, material, care, store, price). They replace what was read before saving. Colour and material go through the fixed vocabulary as always.
+5. **Refresh from link** is on demand only (no polling). It fills only empty fields; anything the user edited (`provenance: user`) or that is already set is never touched. Photos are added only when the garment has none. The name is never changed.
+6. **"New garment from this"** is one server call (`purchases/new_garment`). The card is matched first (its size, colour, price, order date and store win), then the email's product link is read and only fills gaps (photos, material, care, styling, related). Finding a product page by name on the store's site isn't done (no reliable way across stores): it only runs when the email had a link.
+7. **Styling:**
+   - Up to 6 of the page's other product images and in-page `<img>` photos (logos, icons, sprites and placeholders skipped) are fetched through the SSRF guard, offered to the AI as throw-away scans, and deleted.
+   - Only the text is kept: `styling_notes` (notes + occasion + fit as worn, ≤ 400 characters) and `styled_with` (≤ 6 garment-type phrases, lower case).
+8. **Related items** (≤ 8): JSON-LD `isRelatedTo` → "Pairs with", `isSimilarTo` → "Similar", and Shopify's `/recommendations/products.json` → "Similar". "Complete the look" HTML widgets aren't scraped, because they differ per store and are usually rendered by scripts. Links are stored without tracking parameters; nothing is ever added to a cart.
+9. **Owned match:** a garment the person owns whose kind (subtype) appears in the descriptor ("wide-leg trousers" → their trousers), with colour and fit words as tie-breakers. **Duplicate check:** same subtype and the same first colour ("You have 3 navy cardigans").
+10. **Suggestions** add 0.25 to an outfit where one garment's `styled_with` names another's kind, and note "Styled like the store photos" (local and AI outfits).
+11. **Photos first:**
+    - 1–3 photos are read together (front, label, care tag) into brand, size, material, care, colour, type and kind.
+    - The first photo is kept as the garment's photo; the others are only read.
+    - Without an AI entity it still works: the photo and a name to fill in.
+12. **Bulk drafts:**
+    - Up to 20 photos, each read like a single photo-first add.
+    - Each becomes an untagged garment with lifecycle `draft`.
+    - Drafts are left out of `data.garments`, `changes`, counts, stats, suggestions and sensors. They're listed in `data.drafts` (members: their own) and reviewed with Keep / Edit (opens the garment) / Discard (deletes it and its photos).
+13. **Smart default owner:** members always themselves. For admins, a size line in the name or size (Kids, Girls, Boys, Toddler, Baby, Youth, Men's, Women's) picks the person most often assigned that line on purchase cards, otherwise the admin's own person. They can change it in the preview.
+14. **Clipboard:** the Add page asks the browser for the clipboard once when opened. If it holds a product link, "Use link from clipboard?" appears; without permission nothing happens. Pasting a link into the Add page's link field starts the import straight away (typing doesn't).
+15. **Tracking parameters stripped:** utm_*, fbclid, gclid, gclsrc, dclid, msclkid, mc_cid/mc_eid, _ga/_gl, igshid, yclid, twclid, ttclid, srsltid, ref, ref_src, spm, campaign_id, ad_id, cmpid, irclickid. Other parameters (`variant`, `color`) are kept.
+
 # Decisions (v0.3.3)
 
 Choices made while building v0.3.3 without asking. Each line: decision, then reason.

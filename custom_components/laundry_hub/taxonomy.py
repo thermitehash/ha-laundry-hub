@@ -96,7 +96,9 @@ SIZE_SYSTEMS: Final = (
     "other",
 )
 SIZE_CUTS: Final = ("regular", "petite", "tall", "plus", "maternity", "n/a")
-LIFECYCLES: Final = ("active", "stored", "for_sale", "sold", "donated", "returned")
+LIFECYCLES: Final = (
+    "active", "stored", "for_sale", "sold", "donated", "returned", "draft",
+)  # fmt: skip
 PURCHASE_SOURCES: Final = ("manual", "url", "email")
 
 MAX_COLORS: Final = 3

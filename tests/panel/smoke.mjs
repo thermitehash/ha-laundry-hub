@@ -332,6 +332,54 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="closeGarment"]'); await settle(page);
   await page.evaluate(() => { window.__payload.tryons = {}; delete (window.__payload.purchases.cards || [])[0].tried_before; window.__push({ changed: true }); });
   await page.waitForTimeout(400);
+
+  // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
+  // a screenshot when blocked, the drafts queue, and the garment's store page.
+  await page.evaluate(() => { window.__clip = "https://shop.example.com/products/ferrosi-pants?utm_source=ig"; });
+  await click(page, '[data-act="tab"][data-tab="add"]'); await page.waitForTimeout(300);
+  t = await text(page);
+  if (!t.includes("Use link from clipboard?") || !t.includes("shop.example.com")) fail(`${tag}: clipboard prompt`);
+  await click(page, '[data-act="useClipboard"]'); await page.waitForTimeout(250);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/import/preview").pop());
+  if (!uc || !uc.url.includes("ferrosi-pants")) fail(`${tag}: clipboard import ${JSON.stringify(uc)}`);
+  t = await text(page);
+  for (const s of ["Read from store data", "You have 2 black trousers", "From the store page", "Similar: Ferrosi Hoodie", "Styled like the store photos", "Add garment"]) if (!t.includes(s)) fail(`${tag} smart preview: missing "${s}"`);
+  await noHScroll(page, `${tag} smart preview`);
+  await shot(page, `${tag}-smart-preview`);
+  await sr(page, "const f = root.querySelector('form[data-submit=saveSmart]'); f.querySelector('input[name=name]').value = 'Black Ferrosi'; f.querySelector('input[name=size][value=M]').checked = true; f.requestSubmit();");
+  await page.waitForTimeout(300);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/import/save").pop());
+  if (!uc || uc.token !== "tok1" || uc.edits.name !== "Black Ferrosi" || uc.edits.size !== "M") fail(`${tag}: smart save ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="closeGarment"]').catch(() => {}); await settle(page);
+  await page.evaluate(() => { window.__clip = ""; });
+  await click(page, '[data-act="tab"][data-tab="add"]'); await settle(page);
+  await sr(page, "const i = root.querySelector('input[data-input=pasteLink]'); i.value = 'https://blocked.example.com/products/x'; i.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));");
+  await page.waitForTimeout(300);
+  t = await text(page);
+  if (!t.includes("Add a screenshot") || !t.includes("blocks automatic imports")) fail(`${tag}: screenshot offer`);
+  await page.evaluate(() => { window.__payload.drafts = [{ ...window.__payload.garments[1], id: "d1", name: "Draft sweater", lifecycle: "draft" }]; window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
+  t = await text(page);
+  if (!t.includes("Drafts to review · 1") || !t.includes("Draft sweater")) fail(`${tag}: drafts queue`);
+  await click(page, '[data-act="draftAction"][data-id="d1"][data-action="keep"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/drafts").pop());
+  if (!uc || uc.action !== "keep" || uc.garment_ids[0] !== "d1") fail(`${tag}: draft keep ${JSON.stringify(uc)}`);
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.drafts = [];
+    Object.assign(p.garments.find((g) => g.id === "g01"), { care: "Machine wash cold.", styling_notes: "Tucked into wide-leg trousers", styled_with: ["wide-leg trousers"],
+      styled_owned: [{ descriptor: "wide-leg trousers", id: "g02", name: "Red sweater" }], related_items: [{ name: "Linen Trousers", kind: "pairs_with", url: "https://shop.example.com/p/t", price: 98, currency: "USD", owned_like: null }] });
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
+  await click(page, '.gcard[data-id="g01"]'); await settle(page);
+  t = await text(page);
+  for (const s of ["From the store page", "Tucked into wide-leg trousers", "Pairs with", "Linen Trousers", "You already own wide-leg trousers", "Refresh from link", "Machine wash cold."]) if (!t.includes(s)) fail(`${tag} store page: missing "${s}"`);
+  await click(page, '[data-act="refreshLink"]'); await page.waitForTimeout(200);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/refresh_from_link").pop());
+  if (!uc || uc.garment_id !== "g01") fail(`${tag}: refresh ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="closeGarment"]'); await settle(page);
   await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
 
   // Add: listening, then a live unknown tap fills the UID

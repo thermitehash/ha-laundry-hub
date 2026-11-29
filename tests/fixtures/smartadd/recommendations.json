@@ -1,0 +1,4 @@
+{"products": [
+ {"id": 7002, "title": "Ferrosi Hoodie", "handle": "ferrosi-hoodie", "price": 12900, "featured_image": "//cdn.shop.example/hoodie.jpg"},
+ {"id": 7003, "title": "Wool Crew Socks", "handle": "wool-socks", "price": 2400, "featured_image": "//cdn.shop.example/socks.jpg"}
+]}

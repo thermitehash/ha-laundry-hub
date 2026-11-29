@@ -334,6 +334,15 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "tryon/delete": {"tryon_id": "nope"},
         "tryon/add": {"store": "Shop"},
         "tryon/read_label": {"content_type": "image/jpeg", "data": "AAAA"},
+        "import/preview": {"url": "https://example.com/p"},
+        "import/screenshot": {"content_type": "image/jpeg", "data": "AAAA"},
+        "garment/from_photos": {
+            "photos": [{"content_type": "image/jpeg", "data": "AAAA"}]
+        },
+        "import/save": {"token": "nope"},
+        "garment/refresh_from_link": {"garment_id": gid},
+        "garment/drafts": {"action": "list"},
+        "purchases/new_garment": {"card_id": "nope"},
         "garment/wear_undo": {"garment_id": gid, "wear_id": "w"},
         "garment/attach_tag": {"garment_id": gid},
         "garment/attach_cancel": {"garment_id": gid},
@@ -381,6 +390,9 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         # v0.3.2: their own try-ons and returns.
         "tryon/list", "tryon/from_card", "garment/returned", "tryon/update",
         "tryon/delete", "tryon/add", "tryon/read_label",
+        # v0.3.4: adding by link, screenshot or photos (for themselves); drafts.
+        "import/preview", "import/screenshot", "garment/from_photos", "import/save",
+        "garment/refresh_from_link", "garment/drafts", "purchases/new_garment",
     }  # fmt: skip
 
 
