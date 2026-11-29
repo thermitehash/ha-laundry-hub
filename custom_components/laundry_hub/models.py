@@ -73,6 +73,7 @@ _KNOWN_KEYS = frozenset(
         "lifecycle_changed", "sale_price", "wear_log", "out_since", "fit_feedback",
         "fit_score", "skip_count", "last_suggested", "state_source", "state_updated",
         "outing", "wash_count", "fit_state", "suggest_state", "listing",
+        "care", "styling_notes", "styled_with", "related_items",
     }
 )  # fmt: skip
 MAX_RECENT_TAPS = 10
@@ -133,6 +134,11 @@ class Garment:
     # snooze_until, still_want}; a sale listing {title, text, price, currency, method}.
     suggest_state: dict[str, Any] = field(default_factory=dict)
     listing: dict[str, Any] | None = None
+    # v0.3.4: care text, styling from the store's photos, related products.
+    care: str | None = None
+    styling_notes: str | None = None
+    styled_with: list[str] = field(default_factory=list)
+    related_items: list[dict[str, Any]] = field(default_factory=list)
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -187,6 +193,10 @@ class Garment:
             "wash_count": self.wash_count,
             "suggest_state": dict(self.suggest_state),
             "listing": self.listing,
+            "care": self.care,
+            "styling_notes": self.styling_notes,
+            "styled_with": list(self.styled_with),
+            "related_items": [dict(r) for r in self.related_items],
             "fit_state": dict(self.fit_state),
             "wear_log": list(self.wear_log),
             "out_since": _iso(self.out_since),
@@ -241,6 +251,14 @@ class Garment:
             wash_count=int(data.get("wash_count") or 0),
             suggest_state=dict(data.get("suggest_state") or {}),
             listing=_dict_or_none(data.get("listing")),
+            care=data.get("care") if isinstance(data.get("care"), str) else None,
+            styling_notes=data.get("styling_notes")
+            if isinstance(data.get("styling_notes"), str)
+            else None,
+            styled_with=[str(x) for x in data.get("styled_with") or [] if x],
+            related_items=[
+                r for r in data.get("related_items") or [] if isinstance(r, dict)
+            ],
             fit_state=dict(data.get("fit_state") or {}),
             wear_log=list(data.get("wear_log") or []),
             out_since=_dt(data.get("out_since")),

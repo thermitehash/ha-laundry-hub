@@ -133,6 +133,21 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   photo is deleted right after). "Left it there", or "Bought it" to add it untagged.
 - **Size notes** per brand and a **Tried before** note on cards and garments.
 
+## Easiest adding (v0.3.4)
+
+- **Paste a product link** in Add (or accept "Use link from clipboard?"). Shopify stores'
+  own data first (with the size from the link), then the page's product data, then the
+  page's text read by AI. A screenshot is the fallback when a store blocks reading. You get
+  an editable preview saying how it was read, and nothing is saved until you add it.
+- **From photos:** the garment and its label/care tag. The AI reads brand, size, material,
+  care and colour; only the garment photo is kept.
+- **Up to 20 photos** become drafts you keep, edit or discard one by one (hidden until
+  kept).
+- **New garment from this** on a purchase card also reads the email's product link.
+- **From the store page:** styling notes from the model photos, "Pairs with" / "Similar"
+  products, "You already own something like this" and "You have 3 navy cardigans".
+  **Refresh from link** fills in empty details only.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is built for phones first and matches the

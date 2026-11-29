@@ -125,6 +125,8 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
     window.__payload = payload;
     window.__failData = opts.failData || 0; // the first N data calls reject like a reconnect
     window.__slowData = 0;
+    // v0.3.4: a stub clipboard ("Use link from clipboard?").
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => window.__clip || "" } });
     const hass = {
       themes: { darkMode: Boolean(opts.dark) },
       callWS: async (msg) => {
@@ -141,6 +143,19 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
         if (msg.type === "laundry_hub/garment/wear") return { wear: { id: "w1", at: new Date().toISOString(), source: "manual" }, garment: payload.garments.find((g) => g.id === msg.garment_id) };
         if (msg.type === "laundry_hub/garment/wear_undo") return payload.garments.find((g) => g.id === msg.garment_id);
         if (msg.type === "laundry_hub/unknown/link_candidates") return { garments: payload.garments.filter((g) => g.tagged === false) };
+        // v0.3.4 smart add.
+        if (msg.type === "laundry_hub/import/preview" && msg.url.includes("blocked")) throw { code: "import_needs_screenshot", message: "This store blocks automatic imports. You can add a screenshot of the page instead." };
+        if (msg.type === "laundry_hub/import/preview" || msg.type === "laundry_hub/import/screenshot" || msg.type === "laundry_hub/garment/from_photos") {
+          return { token: "tok1", name: "Ferrosi Pants", brand: "Outdoor Research", size: null, sizes: ["S", "M", "L"], size_needed: true,
+            purchase: { store: "shop.example.com", price: 99, currency: "USD", product_url: "https://shop.example.com/products/ferrosi-pants" },
+            colors: [{ name: "black", hex: "#1C1B19" }], material: ["nylon"], care: "Machine wash cold.", method: msg.type === "laundry_hub/import/preview" ? "store_data" : "ai_screenshot",
+            method_label: msg.type === "laundry_hub/import/preview" ? "Read from store data" : "Read by AI from a screenshot", images: [], styling_notes: "Cuffed with a tucked tee", styled_with: ["fitted tee"],
+            related_items: [{ name: "Ferrosi Hoodie", kind: "similar", url: "https://shop.example.com/products/hoodie", owned_like: null }],
+            duplicates: { count: 2, text: "You have 2 black trousers", garment_ids: [] }, owner: "person.heather" };
+        }
+        if (msg.type === "laundry_hub/import/save" || msg.type === "laundry_hub/purchases/new_garment") return { ...payload.garments[0], id: "g01" };
+        if (msg.type === "laundry_hub/garment/refresh_from_link") return { filled: ["care", "photos"], garment: payload.garments[0] };
+        if (msg.type === "laundry_hub/garment/drafts") return { drafts: [] };
         return { moved: 1, updated: 1 };
       },
       fetchWithAuth: async () => ({ ok: true, json: async () => payload.garments[0] }),

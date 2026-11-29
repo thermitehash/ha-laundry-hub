@@ -154,7 +154,24 @@ function wardrobeSection(ctx, g) {
         <div class="kv"><span>Bought</span><span>${lib.esc([p.store, p.purchased_on, lib.money(p.price, p.currency)].filter(Boolean).join(" · ") || "—")}</span></div>
         <div class="kv"><span>Brand</span><span>${lib.esc(g.brand || "—")}</span></div>
         <div class="kv"><span>Size</span><span>${lib.esc(g.size ? [g.size.label, g.size.system, g.size.brand_size_note].filter(Boolean).join(" · ") : "—")}</span></div>
-        ${p.product_url ? `<div class="kv"><span>Link</span><span><a href="${lib.esc(p.product_url)}" target="_blank" rel="noopener noreferrer">Product page</a></span></div>` : ""}`}</div>`;
+        ${p.product_url ? `<div class="kv"><span>Link</span><span><a href="${lib.esc(p.product_url)}" target="_blank" rel="noopener noreferrer">Product page</a></span></div>
+          <button type="button" class="btn small" style="align-self:flex-start" data-act="refreshLink" data-garment="${g.id}" ${state.busy?.refresh ? "disabled" : ""}>${state.busy?.refresh ? "Reading…" : "Refresh from link"}</button>` : ""}
+        ${g.care ? `<div class="kv"><span>Care</span><span>${lib.esc(g.care)}</span></div>` : ""}`}</div>
+    ${storePage(ctx, g)}`;
+}
+
+// v0.3.4: how the store styles it, and its "Complete the look" products.
+function storePage(ctx, g) {
+  const { lib } = ctx;
+  const related = g.related_items || [];
+  if (!g.styling_notes && !related.length) return "";
+  const owned = (g.styled_owned || []).map((o) => `<span class="sub">You already own ${lib.esc(o.descriptor)}: <button type="button" class="link" data-act="openGarment" data-id="${o.id}">${lib.esc(o.name)}</button></span>`).join("");
+  return `<div class="card stack" data-section="store-page"><strong>From the store page</strong>
+    ${g.styling_notes ? `<span>${lib.esc(g.styling_notes)}</span>` : ""}
+    ${(g.styled_with || []).length ? `<div class="chips wrap">${g.styled_with.map((d) => `<span class="chip static small">${lib.esc(d)}</span>`).join("")}</div>` : ""}${owned}
+    ${related.map((r) => `<div class="row"><span class="chip static small">${r.kind === "pairs_with" ? "Pairs with" : "Similar"}</span>
+      <span style="flex:1">${r.url ? `<a href="${lib.esc(r.url)}" target="_blank" rel="noopener noreferrer">${lib.esc(r.name || "Product")}</a>` : lib.esc(r.name || "")}${r.price != null ? ` · ${lib.esc(lib.money(r.price, r.currency))}` : ""}</span>
+      ${r.owned_like ? `<span class="sub">You have: ${lib.esc(r.owned_like.name)}</span>` : ""}</div>`).join("")}</div>`;
 }
 
 // v0.2.8: tags are optional. Untagged garments get quick actions; any
@@ -316,6 +333,14 @@ export const actions = {
     const value = el.dataset.value;
     if (g && ["sold", "donated", "returned"].includes(value) && g.tagged !== false && !window.confirm(`Mark ${g.name} as ${value}? Its tag is freed for another garment.`)) return;
     if (await ctx.ws("garment/lifecycle", { garment_id: el.dataset.garment, lifecycle: value })) { ctx.toast("Saved"); ctx.reload(); }
+  },
+  async refreshLink(ctx, el) {
+    ctx.state.busy = { ...(ctx.state.busy || {}), refresh: true };
+    ctx.render();
+    const res = await ctx.ws("garment/refresh_from_link", { garment_id: el.dataset.garment });
+    ctx.state.busy = { ...(ctx.state.busy || {}), refresh: false };
+    if (res) ctx.toast(res.filled?.length ? `Filled in: ${res.filled.join(", ")}` : "Nothing new on the page");
+    ctx.reload();
   },
   async returnedIt(ctx, el) {
     const g = ctx.garment(el.dataset.garment);

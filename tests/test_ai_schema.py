@@ -25,6 +25,7 @@ from custom_components.laundry_hub import (
     mailbox,
 )
 from custom_components.laundry_hub.const import AI_STRUCTURE_BUDGET
+from custom_components.laundry_hub.smartadd import SmartAdd
 from custom_components.laundry_hub.suggest import Suggester
 from custom_components.laundry_hub.tryons import TryOns
 
@@ -43,6 +44,9 @@ def all_structures() -> dict[str, probatio.Schema]:
     out["suggest.outfits"] = Suggester.structure([f"c{n}" for n in range(1, 16)])
     out["suggest.listing"] = Suggester.listing_structure()
     out["tryons.label"] = TryOns.label_structure()  # v0.3.2
+    out["smartadd.product"] = SmartAdd.product_structure()  # v0.3.4
+    out["smartadd.photo"] = SmartAdd.photo_structure()
+    out["smartadd.styling"] = SmartAdd.styling_structure()
     return out
 
 

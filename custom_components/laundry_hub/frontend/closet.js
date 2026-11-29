@@ -755,9 +755,10 @@ export const actions = {
     // "New garment from this": an untagged garment filled from the card.
     const card = (ctx.data.purchases?.cards || []).find((c) => c.id === el.dataset.card);
     if (!card) return;
-    const res = await ctx.ws("garment/create", { name: card.name, wash_bin: ctx.data.wash_bins[0]?.id, dry_type: ctx.data.dry_types[0]?.id, owner: card.owner || null });
+    // v0.3.4: one call; with a product link it also adds photos, care and styling.
+    ctx.toast(card.product_url ? "Adding, and reading the product page…" : "Adding…");
+    const res = await ctx.ws("purchases/new_garment", { card_id: card.id });
     if (!res) return;
-    await ctx.ws("purchases/match", { card_id: card.id, garment_id: res.id, units: 1 });
     ctx.toast(`${res.name} added without a tag`);
     ctx.state.filters.purchases = false;
     await ctx.reload();

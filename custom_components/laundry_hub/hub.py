@@ -78,6 +78,7 @@ from .purchases import PurchaseInbox, rank_cards
 from .revs import RevTracker
 from .scans import Scans
 from .schedule import Schedules, parse_hhmm
+from .smartadd import DRAFT, SmartAdd
 from .statemachine import Decision, InvalidTap, TapInput, decide, is_missing
 from .store import Catalog, CatalogError
 from .suggest import KEEP_SNOOZE, Suggester
@@ -264,6 +265,7 @@ class LaundryHub:
         self.suggest = Suggester(self)
         self.scans = Scans(hass)  # v0.3.2
         self.tryons = TryOns(self)
+        self.smart = SmartAdd(self)  # v0.3.4
         self._daily_done: str | None = None
         self.revs = RevTracker(self)
 
@@ -1621,8 +1623,10 @@ class LaundryHub:
             raise validation_error(err.key, str(err)) from err
         return raw
 
-    def quick_add_garment(self, owner: str | None, fields: dict[str, Any]) -> Garment:
-        """Bought in a store (v0.3.2): an untagged garment from a few details."""
+    def quick_add_garment(
+        self, owner: str | None, fields: dict[str, Any], *, bought: bool = True
+    ) -> Garment:
+        """An untagged garment from a few details (v0.3.2 in-store, v0.3.4 adds)."""
         bins = self.zones_of(SUBENTRY_WASH_BIN)
         dries = self.zones_of(SUBENTRY_DRY_TYPE)
         name = fields.get("name") or " ".join(
@@ -1635,7 +1639,7 @@ class LaundryHub:
             wash_bin=bins[0].id if bins else None,
             dry_type=dries[0].id if dries else None,
         )
-        if self.wardrobe.enabled:
+        if self.wardrobe.enabled and bought:
             garment.brand = fields.get("brand")
             if fields.get("size"):
                 garment.size = {"label": fields["size"], "system": None, "cut": None,
@@ -1856,6 +1860,32 @@ class LaundryHub:
                 if garment.lifecycle_changed
                 else None
             )
+            # v0.3.4: care, styling from the store's photos, related products.
+            data["care"] = garment.care
+            data["styling_notes"] = garment.styling_notes
+            data["styled_with"] = list(garment.styled_with)
+            data["related_items"] = [
+                {
+                    **item,
+                    "owned_like": (
+                        {"id": owned.id, "name": owned.name}
+                        if (
+                            owned := self.smart.owned_like(
+                                str(item.get("name") or ""), garment.owner
+                            )
+                        )
+                        and owned.id != garment.id
+                        else None
+                    ),
+                }
+                for item in garment.related_items
+            ]
+            data["styled_owned"] = [
+                {"descriptor": d, "id": owned.id, "name": owned.name}
+                for d in garment.styled_with
+                if (owned := self.smart.owned_like(d, garment.owner))
+                and owned.id != garment.id
+            ]
             # v0.3.2: its own try-on, and an earlier one of the same thing.
             own = self.tryons.for_garment(garment)
             data["tryon"] = (
@@ -1896,9 +1926,16 @@ class LaundryHub:
         return {
             "rev": self.revs.rev,
             "link": self.link_status(),
+            # v0.3.4: drafts are invisible here until kept (see "drafts").
             "garments": [
                 self.garment_view(g, now, synced=True)
                 for g in self.catalog.garments.values()
+                if g.lifecycle != DRAFT
+            ],
+            "drafts": [
+                self.garment_view(g, now, synced=True)
+                for g in self.catalog.garments.values()
+                if g.lifecycle == DRAFT
             ],
             "wash_bins": [self.zone_view(z) for z in self.zones_of(SUBENTRY_WASH_BIN)],
             "dry_types": [self.zone_view(z) for z in self.zones_of(SUBENTRY_DRY_TYPE)],

@@ -41,6 +41,105 @@ function stepsBar(step, total) {
     <span class="sub">Step ${Math.min(step, total)} of ${total}</span>`;
 }
 
+// v0.3.4: the easiest adding: paste a link (or take it from the clipboard),
+// a screenshot when a store blocks reading, photos first, or up to 20 photos
+// as drafts reviewed one by one.
+const LINK = /^https?:\/\/[^\s/]+\.[^\s/]+\/\S+$/i;
+const b64 = (file) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(",")[1]); r.readAsDataURL(file); });
+
+async function photoPayload(ctx, files, max) {
+  const out = [];
+  for (const file of [...files].slice(0, max)) {
+    const small = await ctx.lib.downscaleIfHuge(file);
+    out.push({ content_type: small.type || "image/jpeg", data: await b64(small) });
+  }
+  return out;
+}
+
+function smartAdd(ctx) {
+  const { lib, state } = ctx;
+  const add = state.add;
+  if (!ctx.wardrobe) return "";
+  if (add.smart) return smartPreview(ctx);
+  const clip = add.clip ? `<div class="card row wrap" data-section="clipboard"><span style="flex:1">Use link from clipboard? <strong>${lib.esc(new URL(add.clip).hostname)}</strong></span>
+      <button type="button" class="btn small primary" data-act="useClipboard">Use link</button><button type="button" class="link" data-act="ignoreClipboard">No</button></div>` : "";
+  const shot = add.needShot ? `<div class="card stack" data-section="need-screenshot"><span>${lib.esc(add.needShot.message)}</span>
+      <label class="btn" style="align-self:flex-start">${lib.ICON.image}Add a screenshot<input class="sr-only" type="file" accept="image/*" data-change="importShot"></label></div>` : "";
+  return `${clip}<div class="card stack" data-section="smart-add"><strong>Or add from a link or photos</strong>
+      <label class="field">Product link<input class="input" type="url" inputmode="url" placeholder="Paste a link to the product" data-input="pasteLink" data-keep="pasteLink" ${add.smartBusy ? "disabled" : ""}></label>
+      ${add.smartBusy ? `<span class="hint">${lib.esc(add.smartBusy)}</span>` : ""}
+      <div class="row wrap"><label class="btn">${lib.ICON.camera}From photos<input class="sr-only" type="file" accept="image/*" multiple data-change="fromPhotos"></label>
+        <label class="btn">${lib.ICON.image}Add up to 20 photos<input class="sr-only" type="file" accept="image/*" multiple data-change="bulkPhotos"></label></div>
+      <span class="hint" style="margin:0">Photos of the garment and its label or care tag: the AI reads the brand, size, material and care. Label photos are read, then deleted.</span></div>
+    ${shot}${draftsQueue(ctx)}`;
+}
+
+function smartPreview(ctx) {
+  const { lib, data } = ctx;
+  const p = ctx.state.add.smart;
+  const v = (x) => lib.esc(x ?? "");
+  const colors = (p.colors || []).map((c) => c.name).join(", ");
+  const sizes = (p.sizes || []).length ? `<div class="chips wrap" role="group" aria-label="Size">${p.sizes.map((s) => `<label class="chip small"><input type="radio" name="size" value="${v(s)}" hidden ${p.size?.label === s ? "checked" : ""}>${v(s)}</label>`).join("")}</div>` : "";
+  const related = (p.related_items || []).length ? `<div class="stack" data-section="related"><span class="sub">From the store page</span>${p.related_items.map((r) => `<div class="row"><span style="flex:1">${r.kind === "pairs_with" ? "Pairs with" : "Similar"}: ${v(r.name)}</span>${r.owned_like ? `<span class="sub">You already own something like this: ${v(r.owned_like.name)}</span>` : ""}</div>`).join("")}</div>` : "";
+  const people = data.persons || [];
+  return `<form class="card stack" data-submit="saveSmart" data-section="smart-preview">
+    <div class="row"><strong style="flex:1">${v(p.purchase?.store || "New garment")}</strong><span class="status-chip">${v(p.method_label)}</span></div>
+    ${p.duplicates ? `<span class="tried" data-section="duplicates">${v(p.duplicates.text)}</span>` : ""}
+    ${(p.images || []).length ? `<div class="preview-imgs">${p.images.map((url, i) => `<label><img src="${lib.esc(url)}" alt="Photo ${i + 1}"><input type="checkbox" name="image" value="${i}" checked aria-label="Use photo ${i + 1}"></label>`).join("")}</div>` : ""}
+    <label class="field">Name<input class="input" name="name" value="${v(p.name)}" required></label>
+    <div class="row wrap"><label class="field" style="flex:1 1 140px">Brand<input class="input" name="brand" value="${v(p.brand)}"></label>
+      <label class="field" style="flex:1 1 90px">Size<input class="input" name="size_text" value="${v(p.size?.label)}" placeholder="${p.size_needed ? "Pick a size" : ""}"></label></div>
+    ${sizes}
+    <div class="row wrap"><label class="field" style="flex:1 1 140px">Colour<input class="input" name="color" value="${v(colors)}"></label>
+      <label class="field" style="flex:1 1 140px">Material<input class="input" name="material" value="${v((p.material || []).join(", "))}"></label></div>
+    <label class="field">Care<input class="input" name="care" value="${v(p.care)}"></label>
+    <div class="row wrap"><label class="field" style="flex:1 1 140px">Store<input class="input" name="store" value="${v(p.purchase?.store)}"></label>
+      <label class="field" style="flex:1 1 90px">Price<input class="input" name="price" type="number" step="0.01" min="0" value="${v(p.purchase?.price)}"></label></div>
+    ${p.styling_notes ? `<span class="sub" data-section="styling">Styled like the store photos: ${v(p.styling_notes)}</span>` : ""}
+    ${related}
+    ${people.length > 1 ? `<label class="field">For<select class="input" name="owner">${people.map((x) => `<option value="${v(x.entity_id)}" ${x.entity_id === p.owner ? "selected" : ""}>${v(x.name)}</option>`).join("")}</select></label>` : ""}
+    <div class="row"><button type="button" class="btn" data-act="cancelSmart">Cancel</button><span class="spacer"></span><button class="btn primary">Add garment</button></div></form>`;
+}
+
+function draftsQueue(ctx) {
+  const { lib, data } = ctx;
+  const drafts = data.drafts || [];
+  if (!drafts.length) return "";
+  const d = drafts[0];
+  const url = lib.coverThumb(d);
+  return `<div class="card stack" data-section="drafts"><div class="row"><strong style="flex:1">Drafts to review · ${drafts.length}</strong></div>
+    <div class="row">${url ? `<img src="${lib.esc(url)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:12px">` : ""}
+      <div class="stack" style="gap:2px;flex:1"><strong>${lib.esc(d.name)}</strong><span class="sub">${lib.esc([d.brand, d.size?.label, (d.description?.colors || []).map((c) => c.name).join(", ")].filter(Boolean).join(" · "))}</span></div></div>
+    <div class="row wrap"><button type="button" class="btn primary" data-act="draftAction" data-id="${d.id}" data-action="keep">Keep</button>
+      <button type="button" class="btn" data-act="openGarment" data-id="${d.id}">Edit</button>
+      <button type="button" class="btn" data-act="draftAction" data-id="${d.id}" data-action="discard">Discard</button></div></div>`;
+}
+
+async function smartCall(ctx, type, payload) {
+  // Called directly so "import_needs_screenshot" can offer a screenshot.
+  try {
+    return await ctx.hass.callWS({ type: `laundry_hub/${type}`, ...payload });
+  } catch (err) {
+    console.error(`Laundry Hub: laundry_hub/${type} failed`, err);
+    if (err && err.code === "import_needs_screenshot") {
+      ctx.state.add.needShot = { url: payload.url, message: ctx.lib.errorText(err) };
+      return null;
+    }
+    ctx.toast(ctx.lib.errorText(err), true);
+    return null;
+  }
+}
+
+export async function checkClipboard(ctx) {
+  const add = ctx.state.add;
+  if (add.clipChecked || !ctx.wardrobe) return;
+  add.clipChecked = true;
+  try {
+    const text = (await navigator.clipboard?.readText?.())?.trim();
+    if (text && LINK.test(text)) { add.clip = text; ctx.render(); }
+  } catch (_e) { /* no permission: nothing to offer */ }
+}
+
 function stepTag(ctx) {
   const { lib, data, state } = ctx;
   const add = state.add;
@@ -63,7 +162,8 @@ function stepTag(ctx) {
     ${recent.length ? `<h2 class="section-label">Seen recently</h2><div class="stack">${recent.map((t) => `<div class="row wrap">
       <button type="button" class="chip tall" data-act="useUid" data-uid="${lib.esc(t.uid)}" data-station="${lib.esc(t.station)}">
         …${lib.esc(t.uid.slice(-6))} · ${lib.esc(lib.stationLabel(t.station))} · ${lib.esc(lib.timeAgo(t.last_seen))}</button>
-      ${untagged(ctx).length ? `<button type="button" class="btn small" data-act="openSheet" data-kind="linkTag" data-field="${lib.esc(t.uid)}">Link to an untagged garment…</button>` : ""}</div>`).join("")}</div>` : ""}`;
+      ${untagged(ctx).length ? `<button type="button" class="btn small" data-act="openSheet" data-kind="linkTag" data-field="${lib.esc(t.uid)}">Link to an untagged garment…</button>` : ""}</div>`).join("")}</div>` : ""}
+    ${smartAdd(ctx)}`;
 }
 
 export const untagged = (ctx) => (ctx.data.garments || []).filter((g) => g.tagged === false);
@@ -216,6 +316,7 @@ function stepSaved(ctx) {
 
 export function render(ctx) {
   const add = ctx.state.add;
+  if (add.step === 1 && !add.clipChecked) setTimeout(() => checkClipboard(ctx), 0);
   const total = ctx.wardrobe ? 4 : 3;
   const shown = !ctx.wardrobe && add.step === 4 ? 3 : add.step;
   const body = add.step === 1 ? stepTag(ctx) : add.step === 2 ? (add.askOrder ? stepOrder(ctx) : stepBasics(ctx)) : add.step === 3 ? stepWardrobe(ctx) : stepSaved(ctx);
@@ -282,6 +383,76 @@ export const actions = {
     await ctx.upload(el.dataset.garment, files);
   },
   showImport(ctx) { ctx.state.add.importOpen = true; ctx.render(); },
+  async pasteLink(ctx, el, ev) {
+    const url = el.value.trim();
+    if (!LINK.test(url) || (ev && ev.inputType && ev.inputType !== "insertFromPaste")) return;
+    await actions.startLink(ctx, { dataset: { url } });
+  },
+  useClipboard: (ctx) => actions.startLink(ctx, { dataset: { url: ctx.state.add.clip } }),
+  ignoreClipboard(ctx) { ctx.state.add.clip = null; ctx.render(); },
+  async startLink(ctx, el) {
+    const add = ctx.state.add;
+    Object.assign(add, { clip: null, needShot: null, smartBusy: "Reading the product page…" });
+    ctx.render();
+    const res = await smartCall(ctx, "import/preview", { url: el.dataset.url });
+    add.smartBusy = null;
+    add.smart = res;
+    ctx.render();
+  },
+  async importShot(ctx, input) {
+    const add = ctx.state.add;
+    if (!input.files?.length) return;
+    add.smartBusy = "Reading the screenshot…";
+    ctx.render();
+    const [photo] = await photoPayload(ctx, input.files, 1);
+    const res = await smartCall(ctx, "import/screenshot", { ...photo, ...(add.needShot?.url ? { url: add.needShot.url } : {}) });
+    Object.assign(add, { smartBusy: null, smart: res, needShot: res ? null : add.needShot });
+    ctx.render();
+  },
+  async fromPhotos(ctx, input) {
+    const add = ctx.state.add;
+    if (!input.files?.length) return;
+    add.smartBusy = "Reading your photos…";
+    ctx.render();
+    const photos = await photoPayload(ctx, input.files, 3);
+    const res = await smartCall(ctx, "garment/from_photos", { photos });
+    Object.assign(add, { smartBusy: null, smart: res });
+    ctx.render();
+  },
+  async bulkPhotos(ctx, input) {
+    const add = ctx.state.add;
+    if (!input.files?.length) return;
+    if (input.files.length > 20) ctx.toast("Only the first 20 photos are added");
+    add.smartBusy = `Adding ${Math.min(20, input.files.length)} drafts…`;
+    ctx.render();
+    const photos = await photoPayload(ctx, input.files, 20);
+    const res = await smartCall(ctx, "garment/drafts", { action: "create", photos });
+    add.smartBusy = null;
+    if (res) ctx.toast(`${res.drafts.length} drafts to review`);
+    ctx.reload();
+  },
+  async draftAction(ctx, el) {
+    const res = await ctx.ws("garment/drafts", { action: el.dataset.action, garment_ids: [el.dataset.id] });
+    if (res) { ctx.toast(el.dataset.action === "keep" ? "Kept" : "Discarded"); ctx.reload(); }
+  },
+  cancelSmart(ctx) { ctx.state.add.smart = null; ctx.render(); },
+  async saveSmart(ctx, form) {
+    const add = ctx.state.add;
+    const p = add.smart;
+    const fd = new FormData(form);
+    const text = (n) => (fd.get(n) ?? "").toString().trim();
+    const edits = { name: text("name"), brand: text("brand") || null, size: (fd.get("size") || text("size_text") || "").toString() || null,
+      color: text("color") || null, material: text("material") || null, care: text("care") || null, store: text("store") || null };
+    if (text("price")) edits.price = Number(text("price"));
+    const payload = { token: p.token, edits, images: fd.getAll("image").map(Number) };
+    if (fd.get("owner")) payload.owner = fd.get("owner");
+    const res = await ctx.ws("import/save", payload);
+    if (!res) return;
+    add.smart = null;
+    ctx.toast(`${res.name} added without a tag`);
+    await ctx.reload();
+    ctx.open(res.id);
+  },
   cancelImport(ctx) { Object.assign(ctx.state.add, { importOpen: false, preview: null }); ctx.render(); },
   async importUrl(ctx, form) {
     const add = ctx.state.add;

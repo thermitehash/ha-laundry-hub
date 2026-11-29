@@ -78,6 +78,24 @@ def slot_of(garment: Garment) -> str | None:
     return None
 
 
+STYLED_BONUS = 0.25  # v0.3.4: a pairing the store's photos show
+
+
+def styled_like_store(items: list[Garment]) -> bool:
+    """One garment's ``styled_with`` ("wide-leg trousers") names another's kind."""
+    for a in items:
+        for descriptor in a.styled_with:
+            words = set(descriptor.replace("-", " ").lower().split())
+            for b in items:
+                if b is a:
+                    continue
+                sub = str((b.description or {}).get("subtype") or "")
+                sub_words = set(sub.replace("-", " ").split())
+                if sub_words and sub_words <= words | {w.rstrip("s") for w in words}:
+                    return True
+    return False
+
+
 def outfit_id(ids: list[str]) -> str:
     """Stable id for a set of garments (respond/skip refer to it)."""
     return hashlib.sha1("|".join(sorted(ids)).encode()).hexdigest()[:12]
@@ -306,7 +324,14 @@ class Suggester:
             if not anchored and anchor is not None and slot_of(anchor) == "outer":
                 anchored = bases
             bases = anchored
-        bases.sort(key=lambda b: -sum(plan.scores[g.id] for g in b) / len(b))
+        bases.sort(
+            key=lambda b: (
+                -(
+                    sum(plan.scores[g.id] for g in b) / len(b)
+                    + (STYLED_BONUS if styled_like_store(b) else 0)
+                )
+            )
+        )
         outfits: list[dict[str, Any]] = []
         used: set[str] = set()
         for base in bases:
@@ -346,13 +371,19 @@ class Suggester:
             if outer is not None:
                 items.append(outer)
         ids = [g.id for g in items]
+        styled = styled_like_store(items)
         return {
             "id": outfit_id(ids),
             "garment_ids": ids,
             "source": source,
             "wildcard": wildcard,
-            "note": note,
-            "score": round(sum(plan.scores.get(i, 0) for i in ids) / len(ids), 3),
+            "note": note or ("Styled like the store photos" if styled else None),
+            "styled": styled,
+            "score": round(
+                sum(plan.scores.get(i, 0) for i in ids) / len(ids)
+                + (STYLED_BONUS if styled else 0),
+                3,
+            ),
         }
 
     def _wildcard(
@@ -471,15 +502,20 @@ class Suggester:
                 continue
             ids = [g.id for g in picked]
             note = str(data.get(f"reason_{n}") or "").strip()[:120] or None
+            styled = styled_like_store(picked)
             outfits.append(
                 {
                     "id": outfit_id(ids),
                     "garment_ids": ids,
                     "source": "ai",
                     "wildcard": False,
-                    "note": note,
+                    "note": note
+                    or ("Styled like the store photos" if styled else None),
+                    "styled": styled,
                     "score": round(
-                        sum(plan.scores.get(i, 0) for i in ids) / len(ids), 3
+                        sum(plan.scores.get(i, 0) for i in ids) / len(ids)
+                        + (STYLED_BONUS if styled else 0),
+                        3,
                     ),
                 }
             )
