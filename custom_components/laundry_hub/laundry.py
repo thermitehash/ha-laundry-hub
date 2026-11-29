@@ -632,6 +632,13 @@ class Laundry:
             **stored,
         }
         cfg["roles"] = appliance.dedupe_roles(cfg.get("roles") or {})  # v0.3.13
+        # v0.3.14: a timestamp saved as Time remaining (or a non-timestamp as
+        # Completion time) is dropped; Time remaining is then calculated.
+        for role in appliance.TYPED_ROLES:
+            eid = cfg["roles"].get(role)
+            st = self.hub.hass.states.get(eid) if eid else None
+            if st is not None and not appliance.fits_role(role, dict(st.attributes)):
+                cfg["roles"][role] = None
         # v0.3.11: the old 5 W default (saved with every config) false-triggers
         # on an idling circuit; only a value someone set by hand is kept.
         if cfg.get("power_threshold") == 5.0 and not cfg.get("threshold_set"):
@@ -655,6 +662,24 @@ class Laundry:
                         "invalid_role", f"Unknown role {role}", role=role
                     )
                 roles[role] = eid or None
+            # v0.3.14: Time remaining takes a duration, Completion time a timestamp.
+            for role in appliance.TYPED_ROLES:
+                eid = roles.get(role)
+                st = self.hub.hass.states.get(eid) if eid else None
+                if st is not None and not appliance.fits_role(
+                    role, dict(st.attributes)
+                ):
+                    raise validation_error(
+                        "invalid_role_entity",
+                        (
+                            "Time remaining needs a duration sensor "
+                            "(minutes, seconds or hours)"
+                        )
+                        if role == "time_remaining"
+                        else "Completion time needs a timestamp sensor",
+                        role=role,
+                        entity=eid,
+                    )
             # v0.3.13: one entity, one role (unless the pair may share).
             for role, eid in roles.items():
                 for other, oeid in roles.items():
@@ -727,12 +752,7 @@ class Laundry:
             # v0.3.12: the picker's list (power mode only; members don't get it).
             "power_candidates": self.power_sensors() if cfg["mode"] == "power" else [],
             # v0.3.11: admins only (members' views say False).
-            "remote_start_allowed": bool(
-                cfg.get("remote_start")
-                and cfg["mode"] == "device"
-                and not cfg.get("status_only")
-                and not cfg.get("fallback")
-            ),
+            "remote_start_allowed": self.remote_start_allowed(cfg),
             "offline_text": OFFLINE_TEXT if cfg.get("fallback") else None,
             "redetect": self._redetect if cfg.get("fallback") else None,
         }
@@ -798,7 +818,7 @@ class Laundry:
 
     @staticmethod
     def roles_summary(roles: dict[str, str | None]) -> dict[str, Any]:
-        """v0.3.13: "14 of 19 roles filled · 5 not available on this washer"."""
+        """v0.3.14: e.g. 14 of 19 roles filled · 1 calculated · 4 not available."""
         filled = [r for r in appliance.ROLES if roles.get(r)]
         derived = [
             {"role": r, "from": src, "label": appliance.ROLE_LABELS[r],
@@ -818,13 +838,10 @@ class Laundry:
             "roles_total": total,
             "roles_derived": derived,
             "roles_missing": missing,
-            "roles_text": (
-                f"{len(filled)} of {total} roles filled"
-                + (
-                    f" · {total - len(filled)} not available on this washer"
-                    if len(filled) < total
-                    else ""
-                )
+            "roles_text": " · ".join(
+                [f"{len(filled)} of {total} roles filled"]
+                + ([f"{len(derived)} calculated"] if derived else [])
+                + ([f"{len(missing)} not available"] if missing else [])
             ),
         }
 
@@ -1180,6 +1197,19 @@ class Laundry:
             if self.load["phase"] == "washing":
                 await self._wash_done(notify=False)
             await self._finish()
+        self._save()
+        return self.view() or {}
+
+    def dry_set_by_hand(self) -> dict[str, Any]:
+        """v0.3.14: "Done, I set it": hide the by-hand banner for this load."""
+        from .hub import validation_error  # noqa: PLC0415
+
+        load = self.load
+        if not load or not (load.get("dry") or {}).get("by_hand"):
+            raise validation_error(
+                "nothing_to_set", "This load has no drying to set by hand"
+            )
+        load["dry"]["hand_done"] = True
         self._save()
         return self.view() or {}
 
@@ -1816,17 +1846,48 @@ class Laundry:
         paused = "pause" in str(self._role_state("machine_state") or "").lower()
         return bool(running) and not paused
 
+    def remote_start_allowed(self, cfg: dict[str, Any] | None = None) -> bool:
+        """Remote start is on for a linked washer that takes commands (admins only)."""
+        cfg = cfg or self.config()
+        return bool(
+            cfg.get("remote_start")
+            and cfg["mode"] == "device"
+            and not cfg.get("status_only")
+            and not cfg.get("fallback")
+        )
+
+    async def _is_admin(self, owner: str | None) -> bool:
+        """Whether the person's Home Assistant user is an admin."""
+        st = self.hub.hass.states.get(owner) if owner else None
+        user_id = st.attributes.get("user_id") if st else None
+        user = await self.hub.hass.auth.async_get_user(user_id) if user_id else None
+        return bool(user and user.is_admin)
+
     def can_resume(self) -> bool:
-        """Resume is offered while the washer is paused."""
+        """Resume is offered while the washer is paused.
+
+        v0.3.14: resuming starts the machine remotely, so it follows the
+        remote-start rule (remote start on; admins only, see the websocket
+        views). Pause stays open to everyone: stopping is safe.
+        """
+        if not self.remote_start_allowed():
+            return False
         control = self._control()
         if control is None or not self._option(control[1], ("run", "start", "resume")):
             return False
         return "pause" in str(self._role_state("machine_state") or "").lower()
 
-    async def async_pause(self, *, resume: bool = False, notify: bool = False) -> None:
+    async def async_pause(
+        self, *, resume: bool = False, notify: bool = False, admin: bool = True
+    ) -> None:
         """Pause (or resume) the washer. Never automatic: a person asked."""
         from .hub import validation_error  # noqa: PLC0415
 
+        if resume and not admin:
+            raise validation_error(
+                "remote_start_admin",
+                "Only an admin can resume the washer (it starts the machine remotely)",
+            )
         allowed = self.can_resume() if resume else self.can_pause()
         control = self._control()
         if not allowed or control is None:
@@ -1853,11 +1914,21 @@ class Laundry:
         self._save()
         target = self._target(self.load.get("by") if self.load else None)
         if notify and target and not resume:
+            # v0.3.14: the Resume button only where resuming is allowed.
+            by = self.load.get("by") if self.load else None
+            can = self.remote_start_allowed() and await self._is_admin(by)
             await self.hub.async_notify(
                 target,
                 "Laundry Hub",
-                "Washer paused. Take out the air-dry garments, then resume.",
-                actions=[{"action": f"{ACTION_PREFIX}|resume", "title": "Resume"}],
+                "Washer paused. Take out the air-dry garments, then resume."
+                if can
+                else (
+                    "Washer paused. Take out the air-dry garments, "
+                    "then resume it on the washer."
+                ),
+                actions=[{"action": f"{ACTION_PREFIX}|resume", "title": "Resume"}]
+                if can
+                else None,
                 url=f"/{PANEL_URL}",
             )
 
@@ -1879,7 +1950,10 @@ class Laundry:
         from homeassistant.exceptions import HomeAssistantError  # noqa: PLC0415
 
         try:
-            await self.async_pause(resume=which == "resume", notify=True)
+            admin = True
+            if which == "resume":  # v0.3.14: the load's starter must be an admin
+                admin = await self._is_admin(self.load.get("by") if self.load else None)
+            await self.async_pause(resume=which == "resume", notify=True, admin=admin)
         except HomeAssistantError as err:
             _LOGGER.debug("Washer %s ignored: %s", which, err)
 

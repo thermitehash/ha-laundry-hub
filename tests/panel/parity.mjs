@@ -2,7 +2,7 @@
 // Saves docs/screenshots/panel-mobile/<iOS screenshot name>.png and checks that the
 // tab bar and the raised Scan button sit in exactly the same place on every view.
 // Run: node tests/panel/parity.mjs   (CI: the "panel" job). See docs/parity.md.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { chromium, here, failures, fail, setup, sr, click, settle, noHScroll } from "./harness.mjs";
 
@@ -10,7 +10,12 @@ const OUT = path.join(here, "../../docs/screenshots/panel-mobile");
 mkdirSync(OUT, { recursive: true });
 
 async function snap(page, name) {
-  await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: false });
+  const file = path.join(OUT, `${name}.png`);
+  await page.screenshot({ path: file, fullPage: false });
+  // v0.3.14: every screenshot is exactly 390×844 (the PNG header's size).
+  const png = readFileSync(file);
+  const [w, h] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+  if (w !== 390 || h !== 844) fail(`${name}: screenshot is ${w}×${h}, not 390×844`);
 }
 
 async function bar(page) {
@@ -111,6 +116,33 @@ for (const theme of ["light", "dark"]) {
   await tab("closet");
   await click(page, '[data-act="toggleTryons"]'); await settle(page);
   await view(`33-tried-returned-${theme}`, "tried-returned");
+
+  // v0.3.14 (owed from v0.3.13): Find washer, the roles form and drying set
+  // by hand, with Heather's SmartThings washer linked.
+  await tab("settings");
+  await click(page, '[data-act="findWasher"]'); await settle(page);
+  await view(`34-find-washer-${theme}`, "find-washer");
+  await click(page, '[data-act="closeSheet"]'); await settle(page);
+  await push(page, () => {
+    window.__payload.washer = Object.assign(window.__payload.washer || {}, { mode: "device", device_id: "dev1", device_name: "Washer", profile_name: "Samsung SmartThings", combo: true,
+      roles_text: "14 of 19 roles filled · 1 calculated · 4 not available",
+      roles: { machine_state: "sensor.washer_washer_machine_state", job_state: "sensor.washer_job_state", completion_time: "sensor.washer_washer_completion_time", start: "select.washer" },
+      role_labels: { machine_state: "Machine state", job_state: "Job / phase", completion_time: "Completion time", time_remaining: "Time remaining", extra_rinse: "Extra rinse", dry_heat: "Dryer heat", dry_level: "Dryness level", dry_time: "Dry time", start: "Start (remote start)" },
+      roles_derived: [{ role: "time_remaining", from: "completion_time", label: "Time remaining", text: "Calculated from Completion time" }],
+      roles_missing: ["Extra rinse", "Dryer heat", "Dryness level", "Dry time"] });
+  });
+  await click(page, '[data-act="detectWasher"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-section=washer-link]').scrollIntoView()");
+  await view(`35-washer-roles-${theme}`, "washer-roles");
+  await click(page, '[data-act="detectWasher"]'); await settle(page);
+  await push(page, () => {
+    window.__payload.load = { name: "Darks", phase: "washing", mode: "device", combo: true, wash_ends: new Date(Date.now() + 3600e3).toISOString(),
+      dry: { label: "Low, Less dry", by_hand: true, hand_text: "Set drying on the washer: Low · Less dry · 60 min" }, machine: [{ id: "g02", name: "Red sweater" }], take_out: [] };
+  });
+  await tab("home");
+  await sr(page, "root.querySelector('[data-section=dry-by-hand]')?.scrollIntoView({ block: 'center' })");
+  await view(`36-dry-by-hand-${theme}`, "dry-by-hand");
+  await push(page, () => { window.__payload.load = null; });
 
   // The tab bar and Scan button never move.
   const first = positions.home;

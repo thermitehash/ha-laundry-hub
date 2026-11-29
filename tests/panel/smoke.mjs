@@ -674,10 +674,10 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="toggleOtherWashers"]'); await settle(page);
   if (!(await text(page)).includes("Fridge")) fail(`${tag}: other devices expand`);
   await click(page, '[data-act="pickWasher"][data-device="dev1"]'); await settle(page);
-  await page.evaluate(() => { Object.assign(window.__payload.washer, { roles_text: "14 of 19 roles filled · 5 not available on this washer", roles: { job_state: "sensor.washer_job_state", completion_time: "sensor.washer_washer_completion_time", start: "select.washer" }, role_labels: { job_state: "Job / phase", completion_time: "Completion time", time_remaining: "Time remaining", extra_rinse: "Extra rinse", start: "Start (remote start)" } }); window.__push({ changed: true }); });
+  await page.evaluate(() => { Object.assign(window.__payload.washer, { roles_text: "14 of 19 roles filled · 1 calculated · 4 not available", roles: { job_state: "sensor.washer_job_state", completion_time: "sensor.washer_washer_completion_time", start: "select.washer" }, role_labels: { job_state: "Job / phase", completion_time: "Completion time", time_remaining: "Time remaining", extra_rinse: "Extra rinse", start: "Start (remote start)" } }); window.__push({ changed: true }); });
   await page.waitForTimeout(400);
   t = await text(page);
-  if (!t.includes("14 of 19 roles filled · 5 not available on this washer") || t.includes("Filled from Washer")) fail(`${tag}: roles summary / collapsed`);
+  if (!t.includes("14 of 19 roles filled · 1 calculated · 4 not available") || t.includes("Filled from Washer")) fail(`${tag}: roles summary / collapsed`);
   await click(page, '[data-act="detectWasher"]'); await settle(page);
   t = await text(page);
   for (const s of ["Calculated from Completion time", "Not exposed by this washer: Extra rinse", "Washer · Start", "sensor.washer_washer_completion_time"]) if (!t.includes(s)) fail(`${tag} roles form: missing "${s}"`);
@@ -711,8 +711,18 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
   if (!(await text(page)).includes("Set drying on the washer: Low · Less dry · 60 min (this washer can't take drying settings)")) fail(`${tag}: dry by hand`);
   await shot(page, `${tag}-dry-by-hand`);
+  // v0.3.14: "Done, I set it" hides the banner for this load.
+  await click(page, '[data-act="drySet"]'); await settle(page);
+  if (!(await page.evaluate(() => window.__calls.some((c) => c.type === "laundry_hub/load/dry_set")))) fail(`${tag}: dry_set not sent`);
+  if ((await text(page)).includes("Set drying on the washer")) fail(`${tag}: by-hand banner still shown after Done`);
   await page.evaluate(() => { window.__payload.load = null; window.__push({ changed: true }); });
   await page.waitForTimeout(300);
+
+  // v0.3.14: Settings → About links the privacy policy.
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  const priv = await sr(page, "const a = root.querySelector('[data-section=about] a[href$=\"PRIVACY.md\"]'); return a ? [a.textContent, a.target, a.rel] : null;");
+  if (!priv || priv[0] !== "Privacy policy" || priv[1] !== "_blank" || !priv[2].includes("noopener")) fail(`${tag}: About privacy link ${JSON.stringify(priv)}`);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
 
   // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
   // a screenshot when blocked, the drafts queue, and the garment's store page.

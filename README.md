@@ -1,45 +1,65 @@
 # Laundry Hub
 
-Home Assistant integration (HACS) plus ESPHome tap-station firmware for NFC garment
-tracking and laundry sorting lights. Tap a tagged garment on a station and Laundry Hub
-works out where it goes next. The matching wash bin or dry zone lights up on a WLED strip,
-and the station's LED confirms the tap.
+Track every garment with an NFC tag and let Home Assistant sort the laundry. Tap a garment
+on a tap station (or your iPhone) and Laundry Hub works out where it goes next. The right
+wash bin or drying spot lights up, and your washer is followed through the load.
 
-> **Status: v0.2.4, unverified on hardware.** Everything is built and tested against fakes
-> (see [`docs/build-report.md`](docs/build-report.md)). Stations, readers, tags and WLED
-> have not been tested on real hardware yet.
+<img src="docs/screenshots/panel-mobile/1-home-light.png" alt="Laundry Hub's Home screen on a phone: wash a bin, closets and drying" width="300">
 
-## How it works
+> **Status: v0.3.14, not yet tested on real hardware.** Everything is built and tested against
+> fakes (see [`docs/build-report.md`](docs/build-report.md)). Stations, readers, tags and WLED
+> haven't been tested on real hardware yet.
 
-| Tap at…            | Garment was…                         | Result                                   | Light            |
-|--------------------|--------------------------------------|------------------------------------------|------------------|
-| Laundry (auto)     | new or put away                      | → **in wash**                            | its wash bin     |
-| Laundry (auto)     | in wash, last laundry tap ≥ 5 min ago | → **drying**                            | its dry type     |
-| Laundry (auto)     | in wash, last laundry tap < 5 min ago | no change (repeat)                      | its wash bin again |
-| Laundry (auto)     | drying (any time)                    | no change, stays drying                  | its dry type again |
-| Laundry (sort)     | anything (use this to rewash)        | → **in wash**                            | its wash bin     |
-| Laundry (dry)      | anything                             | → **drying**                             | its dry type     |
-| Closet 1 / 2       | anything                             | → **put away** in that closet            | –                |
-| Any                | unknown tag                          | recorded, enrollment notification sent   | –                |
+## Requirements
 
-Station LED: green = known, blue = unknown, red = error, white = moved to a closet,
-amber = Home Assistant did not answer. Garments not seen for *missing after* days
-(default 14) are listed as **missing**. They are never deleted automatically.
+- **Home Assistant 2026.10 or newer** (the minimum in [`hacs.json`](hacs.json); developed
+  against 2026.10 and 2026.11).
+- **NFC tags** on your garments, and optionally **tap stations** (ESP32 + NFC reader running
+  ESPHome) for the laundry room and closets. Hardware, wiring and flashing:
+  [`esphome/README.md`](esphome/README.md). An iPhone can stand in for a station.
+- **Optional:** a WLED strip for the bin lights ([`docs/wled.md`](docs/wled.md)), and a washer
+  integration (SmartThings, Home Connect, LG ThinQ, GE Home, Miele, Whirlpool) or a power
+  sensor (smart plug, CT clamp or SPAN circuit) to follow loads. Manual mode works without
+  either.
+- **Optional:** an AI Task entity for photo descriptions, Smart add and care suggestions.
 
-Every laundry-station tap, repeats included, restarts the 5-minute window.
+## Install
 
-## Installation (HACS)
+**1. The integration (HACS)**
+
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=thermitehash&repository=ha-laundry-hub&category=integration)
 
 1. HACS → ⋮ → **Custom repositories** → add `https://github.com/thermitehash/ha-laundry-hub`
-   as type **Integration**.
+   as type **Integration** (or use the button above).
 2. Install **Laundry Hub**, then restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Laundry Hub**.
 
-Requires Home Assistant **2026.10** or newer (developed against 2026.10/2026.11).
-
 Manual install: copy `custom_components/laundry_hub` into `/config/custom_components/`.
 
+**2. The iPhone app (optional)**
+
+- iPhone app: TestFlight link (coming). The App Store listing follows at 1.0.
+- Sign in with your Home Assistant address. To let other people in your household use it, set
+  **App access** to *Household* (see [App access](#app-access-iphone-app)).
+
 ## Setup
+
+First run, in order:
+
+1. **Wash bins and dry types:** five bins (Darks, Lights & whites, Colors, Reds, Delicates)
+   and three dry types (Dryer, Hang rod, Lay flat) are created for you. Rename, recolour, give
+   each a light, or add your own (details below).
+2. **Stations:** flash the tap stations ([`esphome/README.md`](esphome/README.md)), then pick
+   each one's ESPHome device under **Configure** so its LED confirms taps.
+3. **People:** each garment has an owner, a person in Home Assistant. Set notify targets and
+   day plans per person in the panel's **Settings → People**.
+4. **Washer:** in the panel's **Settings → Washer**, press **Find washer** to link it, or
+   choose a power sensor or Manual mode.
+5. **Tag your clothes:** tap a new tag on any station (or your iPhone) and name the garment
+   when Laundry Hub asks.
+
+### Settings in detail
+
 
 Everything is configured in the UI.
 
@@ -70,6 +90,25 @@ Deleting a bin or dry type that garments still use is blocked, with an error tha
 number of garments. Move them first with **Laundry Hub panel → Garments → Bulk reassign**.
 If an in-use entry is deleted through the generic subentry menu (which cannot be blocked),
 Laundry Hub restores it immediately and raises a repair issue that explains what to do.
+
+## How it works
+
+| Tap at…            | Garment was…                         | Result                                   | Light            |
+|--------------------|--------------------------------------|------------------------------------------|------------------|
+| Laundry (auto)     | new or put away                      | → **in wash**                            | its wash bin     |
+| Laundry (auto)     | in wash, last laundry tap ≥ 5 min ago | → **drying**                            | its dry type     |
+| Laundry (auto)     | in wash, last laundry tap < 5 min ago | no change (repeat)                      | its wash bin again |
+| Laundry (auto)     | drying (any time)                    | no change, stays drying                  | its dry type again |
+| Laundry (sort)     | anything (use this to rewash)        | → **in wash**                            | its wash bin     |
+| Laundry (dry)      | anything                             | → **drying**                             | its dry type     |
+| Closet 1 / 2       | anything                             | → **put away** in that closet            | –                |
+| Any                | unknown tag                          | recorded, enrollment notification sent   | –                |
+
+Station LED: green = known, blue = unknown, red = error, white = moved to a closet,
+amber = Home Assistant did not answer. Garments not seen for *missing after* days
+(default 14) are listed as **missing**. They are never deleted automatically.
+
+Every laundry-station tap, repeats included, restarts the 5-minute window.
 
 ## Garments without a tag (0.2.8)
 
@@ -183,12 +222,16 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   - Pick your washer and its entities are found automatically: SmartThings, Home Connect, LG ThinQ, GE Home and
     Miele; Whirlpool is status only. Any role can be changed by hand.
   - Starting a load can put the bin's settings on the washer. Remote start is opt-in.
+  - Each entity has one job. Time remaining takes only a duration sensor; with none, it's calculated from the
+    completion time. A washer-dryer that can't take drying settings shows them to set on the machine, with
+    **Done, I set it** to hide the reminder for that load.
   - No integration? Use a smart plug's power sensor, or Manual mode (Start load / Load done with a timer).
 
 ## Pause, offline washer, clean laundry (v0.3.9)
 
 - **Pause washer / Resume** on the take-out notification and the Wash a bin screen, only when the washer is linked
-  and its remote control is on. It never pauses by itself.
+  and its remote control is on. It never pauses by itself. Since v0.3.14 Resume counts as a remote start: it shows
+  only for admins with "Start it remotely" on. Anyone can pause.
 - **If the washer goes offline** (for example when a cloud integration ends) for 10 minutes, Laundry Hub switches to
   Manual quietly. Every setting is shown as written steps, with a "Washer not connected" banner, and Re-detect is
   offered when a new integration or power sensor appears.
@@ -426,7 +469,31 @@ actions:
 | 0–4 | Darks, Lights & whites, Colors, Reds, Delicates | 0–24, 24–48, 48–72, 72–96, 96–120 |
 | 5–7 | Dryer, Hang rod, Lay flat | 120–138, 138–156, 156–174 |
 
-## Data and privacy
+## Compatibility
+
+The iPhone app and the server agree on a version through `api_info` and `hello` (see
+[`docs/app-api.md`](docs/app-api.md#compatibility-026)).
+
+| | Server (this integration) | iPhone app |
+|---|---|---|
+| API version | Speaks `api_version` 1 (`api_versions_supported: [1]`) | Speaks `api_version` 1 |
+| Oldest accepted | `min_client` 1: any app build | Needs Laundry Hub 0.2.6 or later (the `hello` handshake); 0.3.14 recommended |
+| New features | Announced in `capabilities` | Shows a feature only when the server announces it |
+
+| App build | Needs server | Notes |
+|---|---|---|
+| 1 and later (TestFlight) | 0.2.6 or later | Older servers lack features the app hides; update for the washer, loads and Smart add |
+
+If the app says the server is too old, update Laundry Hub in HACS. If the server says the app
+is too old, update the app.
+
+## Privacy
+
+No data leaves your Home Assistant except to services you configure. The developer collects
+nothing. The full policy, covering this integration and the iPhone app:
+[`PRIVACY.md`](PRIVACY.md). It's also linked from the panel's **Settings → About**.
+
+### Where data is stored
 
 The catalog is stored locally in `/config/.storage/laundry_hub` (format v3.3): versioned, written
 atomically and debounced. Purchase cards are kept there too. Photos (garments and cards) live in
@@ -443,6 +510,27 @@ own garments.
 `/config/.storage/laundry_hub.v2.backup`. To roll back: stop Home Assistant, install v0.1.2,
 replace `/config/.storage/laundry_hub` with the backup file (rename it), then start Home Assistant.
 Changes made under v0.2 are not in the backup.
+
+## Support
+
+Ask questions and report bugs in [GitHub Issues](https://github.com/thermitehash/ha-laundry-hub/issues).
+Please include:
+
+- the Laundry Hub version (panel **Settings → About**), the Home Assistant version, and the
+  iPhone app build if it's involved;
+- what you did, what you expected, and what happened;
+- debug logs: add this to `configuration.yaml`, restart, reproduce the problem, then copy the
+  `custom_components.laundry_hub` lines from **Settings → System → Logs**:
+
+  ```yaml
+  logger:
+    logs:
+      custom_components.laundry_hub: debug
+  ```
+
+- diagnostics (**Settings → Devices & services → Laundry Hub → ⋮ → Download diagnostics**).
+  Names, tags, photos, purchases and credentials are redacted, but read the file before
+  posting it.
 
 ## Troubleshooting
 
@@ -470,10 +558,14 @@ Changes made under v0.2 are not in the backup.
 - Purchase emails: the store list is best effort, and extraction quality depends on your AI
   Task provider. Links are only kept if they appear exactly in the email.
 
-## Removal
+## Uninstall
 
-Delete the integration under **Settings → Devices & services → Laundry Hub**, remove it
-in HACS, and optionally delete `/config/.storage/laundry_hub` and `/config/laundry_hub/`.
+1. Delete the integration under **Settings → Devices & services → Laundry Hub**, then remove
+   it in HACS.
+2. Optionally delete `/config/.storage/laundry_hub` and `/config/laundry_hub/` (photos) to
+   remove every file.
+3. Delete the iPhone app. That removes its local data and sign-in; you can also revoke its
+   token in your Home Assistant profile (**Security → Long-lived access tokens / sessions**).
 
 ## Releases and versions
 
@@ -496,3 +588,7 @@ ruff check . && mypy --strict && yamllint .
 mutmut run && mutmut export-cicd-stats && python script/mutation_gate.py
 make -C esphome/tap-station/tests
 ```
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).

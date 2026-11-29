@@ -1,3 +1,28 @@
+# Decisions (v0.3.14)
+
+Heather's answers to the v0.3.13 review, plus fixes from the iOS app review. Choices made without asking. Each line: decision, then reason.
+
+1. **Roles summary:** "14 of 19 roles filled · 1 calculated · 4 not available". The "on this washer" tail is dropped to keep it on one phone line. Parts with a count of 0 are left out.
+2. **Typed time roles:**
+   - Time remaining needs device class `duration` or a unit of min, s or h, and is never a timestamp. Completion time needs a timestamp.
+   - The rule's units check accepts device class duration in place of a unit; a timestamp class rules the entity out even when it's named "remaining" and in minutes.
+   - The same check runs when settings are read (a wrong kind is dropped, so Time remaining shows as calculated) and when roles are saved (`invalid_role_entity`). The kind check runs before the duplicate check, because it explains more.
+   - Heather's fixture still doesn't reproduce the duplicate: its Completion time sensor has no unit, so the old matcher never scored it for Time remaining. The likeliest remaining source is a pick in the role picker, which lists every entity of the device; saving now refuses that.
+   - An entity with no state at the moment isn't judged, so an unavailable washer doesn't lose its roles.
+3. **Rewrite on save:** every washer save writes the cleaned roles (no duplicates, no wrong kinds). Nothing is rewritten at startup.
+4. **Done, I set it:** `load/dry_set` (tap policy, so members running a load can use it) sets `dry.hand_done` on the load. The plan screen before starting still shows the steps.
+5. **Resume:**
+   - `can_resume` needs the remote-start rule (remote start on, device mode, not status-only, not in fallback), and members' views always say false.
+   - The websocket refuses a member's resume with `remote_start_admin`.
+   - A notification has no caller, so its Resume button is offered only when the load's starter is an admin, and the action checks that again.
+7. **Privacy and README (iOS distribution):**
+   - PRIVACY.md lives at the repo root, so its GitHub URL can be the App Store privacy policy URL.
+   - It names the fit guardrail (weight, measurements and fit scores never leave Home Assistant) and the optional purchase-email account, because both are real data paths.
+   - Settings → About is a new card: the version, "Privacy policy" and "Help and bug reports", each opening in a new tab.
+   - The README's new sections come first; the feature sections are kept as they were. Removal became Uninstall (with the app), and Data and privacy became Privacy, keeping the storage details.
+   - The compatibility table says app builds need server 0.2.6 or later (the `hello` handshake), because the app's real minimum isn't in this repo. Heather updates it as builds ship.
+6. **Clean counts:** `data.clean_to_put_away = {total, by_person}`. Members get only their own count, and `total` is their own, following "members see only their own data". The sensor keeps its attributes and now uses the same count.
+
 # Decisions (v0.3.13)
 
 Heather checked v0.3.12 on her phone: Find washer works and linked her SmartThings washer. These are the fixes from that check. Choices made without asking. Each line: decision, then reason.

@@ -84,7 +84,7 @@ async def test_one_entity_per_role_and_time_remaining_calculated(
         "Dry time",
     ]
     assert (
-        found["roles_text"] == "14 of 19 roles filled · 5 not available on this washer"
+        found["roles_text"] == "14 of 19 roles filled · 1 calculated · 4 not available"
     )
     labels = {e["entity_id"]: e["name"] for e in found["entities"]}
     assert labels["select.washer"] == "Washer · Start"  # no name of its own
@@ -96,8 +96,7 @@ async def test_one_entity_per_role_and_time_remaining_calculated(
         "sensor.washer_washer_completion_time"
     )
     assert hub.laundry.config()["roles"]["time_remaining"] is None
-    res = await client("washer/config",
-                       roles={"time_remaining": "sensor.washer_washer_completion_time"})  # fmt: skip
+    res = await client("washer/config", roles={"soil": "select.washer_spin_level"})
     assert res["error"]["code"] == "duplicate_role"
     # Machine state and job may share one entity (some brands report both there).
     ok = await client(
