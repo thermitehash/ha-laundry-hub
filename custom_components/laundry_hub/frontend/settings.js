@@ -323,7 +323,10 @@ export function render(ctx) {
         <h2 class="section-label">Care rules</h2><div class="card stack" data-section="care-rules">${(data.care_rules || []).length ? data.care_rules.map((r) => `<div class="row"><span style="flex:1">${lib.esc(r.text)}</span><span class="sub">${r.uses}×</span>
           ${data.role !== "member" ? `<button type="button" class="link" data-act="deleteCareRule" data-rule="${lib.esc(r.id)}">Delete</button>` : ""}</div>`).join("")
           : `<span class="hint" style="margin:0">When you change a suggested wash bin or dry type, Laundry Hub remembers it for similar garments. Those rules show up here.</span>`}</div>
-        <p class="hint">Laundry Hub ${lib.esc(data.version || "")}</p>
+        <h2 class="section-label">About</h2><div class="card stack" data-section="about">
+          <span>Laundry Hub ${lib.esc(data.version || "")}</span>
+          <a class="link" href="https://github.com/thermitehash/ha-laundry-hub/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy policy</a>
+          <a class="link" href="https://github.com/thermitehash/ha-laundry-hub/issues" target="_blank" rel="noopener noreferrer">Help and bug reports</a></div>
       </section>
     </div>`;
 }

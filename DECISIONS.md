@@ -15,6 +15,12 @@ Heather's answers to the v0.3.13 review, plus fixes from the iOS app review. Cho
    - `can_resume` needs the remote-start rule (remote start on, device mode, not status-only, not in fallback), and members' views always say false.
    - The websocket refuses a member's resume with `remote_start_admin`.
    - A notification has no caller, so its Resume button is offered only when the load's starter is an admin, and the action checks that again.
+7. **Privacy and README (iOS distribution):**
+   - PRIVACY.md lives at the repo root, so its GitHub URL can be the App Store privacy policy URL.
+   - It names the fit guardrail (weight, measurements and fit scores never leave Home Assistant) and the optional purchase-email account, because both are real data paths.
+   - Settings → About is a new card: the version, "Privacy policy" and "Help and bug reports", each opening in a new tab.
+   - The README's new sections come first; the feature sections are kept as they were. Removal became Uninstall (with the app), and Data and privacy became Privacy, keeping the storage details.
+   - The compatibility table says app builds need server 0.2.6 or later (the `hello` handshake), because the app's real minimum isn't in this repo. Heather updates it as builds ship.
 6. **Clean counts:** `data.clean_to_put_away = {total, by_person}`. Members get only their own count, and `total` is their own, following "members see only their own data". The sensor keeps its attributes and now uses the same count.
 
 # Decisions (v0.3.13)

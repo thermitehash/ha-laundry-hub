@@ -9,12 +9,13 @@
 - **Done, I set it:** `load/dry_set` hides the by-hand banner for that load.
 - **Resume:** follows the remote-start rule (admins only); pause stays open to everyone.
 - **Clean counts:** `data.clean_to_put_away {total, by_person}`; the sensor stays.
+- **Privacy and README:** `PRIVACY.md` for the integration and the iPhone app; Settings → About links it; the README gains What it does, Requirements, Install (TestFlight placeholder), Setup, Compatibility, Privacy, Support, Uninstall and License.
 - **Screenshots:** Find washer, Roles and the by-hand banner at 390×844, light and dark (`docs/screenshots/panel-mobile/34–36`); the parity check now fails any screenshot that isn't exactly 390×844.
 
 ## Tests
 - `tests/test_v0314.py` (6): the summary text and missing list; Time remaining with Heather's SmartThings entity set (left empty, derived; a timestamp refused even when named "remaining" and in minutes; a duration accepted by class or unit); wrong kinds dropped, refused, and rewritten with duplicates on save; Done, I set it; resume for admins only with pause for everyone, and the notification without Resume; clean counts for admin and member, with the sensor unchanged.
 - `tests/test_v039.py` pause test now turns remote start on before resuming; `tests/test_v0313.py` uses a setting-role duplicate.
-- Panel smoke: "Done, I set it" sends `load/dry_set` and hides the banner. Parity: three new screens in both themes, with a size check.
+- Panel smoke: "Done, I set it" sends `load/dry_set` and hides the banner; Settings → About links PRIVACY.md in a new tab. Parity: three new screens in both themes, with a size check.
 
 # Laundry Hub build report: v0.3.13
 - Version: 0.3.13 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub

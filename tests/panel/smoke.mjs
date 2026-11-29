@@ -718,6 +718,12 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.evaluate(() => { window.__payload.load = null; window.__push({ changed: true }); });
   await page.waitForTimeout(300);
 
+  // v0.3.14: Settings → About links the privacy policy.
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  const priv = await sr(page, "const a = root.querySelector('[data-section=about] a[href$=\"PRIVACY.md\"]'); return a ? [a.textContent, a.target, a.rel] : null;");
+  if (!priv || priv[0] !== "Privacy policy" || priv[1] !== "_blank" || !priv[2].includes("noopener")) fail(`${tag}: About privacy link ${JSON.stringify(priv)}`);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+
   // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
   // a screenshot when blocked, the drafts queue, and the garment's store page.
   await page.evaluate(() => { window.__clip = "https://shop.example.com/products/ferrosi-pants?utm_source=ig"; });
