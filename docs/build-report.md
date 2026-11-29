@@ -12,6 +12,11 @@
   - Re-detect for new washers or power sensors.
 - **"Clean (to put away)"** tile and `sensor.laundry_hub_clean_to_put_away`.
 - **"(suggested)"** in the laundry notifications and the Wash a bin lists.
+- **Appended to v0.3.9:**
+  - Try-on from an unassigned card ("Whose was this?", `tryon_assign`).
+  - Stats sensors for every garment owner, live add and remove.
+  - The station's amber "check" blink for unconfirmed care (firmware 0.3.9; older stations unchanged).
+  - `owner` in `owner/settings`.
 - **API (additive):** `load/pause {resume?}`; plan `instructions`/`offline`; load and washer `can_pause`/`can_resume`/`paused`; washer `fallback`/`offline_text`/`redetect`; capabilities `washer_pause`, `washer_fallback`, `clean_to_put_away`.
 
 ## Tests
@@ -21,6 +26,11 @@
   - Pause and Resume only with remote control: the notification button, then the Resume follow-up.
   - The Clean tile and sensor (count, names, per person; closet tap; member filtering).
   - "(suggested)" in the plan and notifications.
+- Appended (4):
+  - Unassigned card → returning assigns the owner and creates the try-on; member restriction; assigned cards unchanged; `owner_needed`.
+  - Stats sensors with no setup: per owner, uniforms excluded, added live, removed with the person.
+  - The station sends `check` only to 0.3.9 firmware, and only for unconfirmed care.
+  - `owner/settings` has `owner`.
 - The panel smoke test covers: the Clean tile, the offline banner and steps, Pause/Resume, and Re-detect.
 
 # Laundry Hub build report: v0.3.8

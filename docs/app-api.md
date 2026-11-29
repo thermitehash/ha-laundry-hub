@@ -551,6 +551,13 @@ one-line `summary`.
   - Re-detect with `washer/config {device_id}` or `washer/config {mode: "power", power_entity}`. Any change to mode, device or roles clears `fallback`.
 - `load/plan` gains `instructions` (written steps: cycle, temperature, spin, soil, detergent, softener, options, dry, notes) and `offline`.
 - Garment refs' `suggested` is now true while any of the garment's care is unconfirmed (it was the dry type only).
+- **Try-on from an unassigned card (`tryon_assign`):** `tryon/from_card {card_id, owner?, reasons?, note?}`.
+  - If the card has no owner, it's assigned first: to `owner` (admins), or to the acting person.
+  - Members may only use themselves (`unauthorized`). An admin who isn't a household person must pass `owner` (`owner_needed`).
+  - Assigned cards keep their owner.
+  - `data.me` is the acting person's id (or `null`): preselect it in "Whose was this?".
+- `owner/settings` and each `data.owners[...]` include `owner` (the person id the settings belong to).
+- Stats sensors exist for every person who owns a garment: `sensor.laundry_hub_<slug>_worn_90d_pct`, `_unworn_90d`. `data.unowned_garments` counts active garments without an owner.
 - **Clean, not put away:** garments with `state: "put_away"` and `location: "laundry"`. `sensor.laundry_hub_clean_to_put_away` gives the count, with attributes `garments` (names), `by_person` and `truncated`.
 
 ## Commands

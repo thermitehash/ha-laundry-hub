@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
+import re
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
@@ -27,6 +28,7 @@ from . import taxonomy
 from .access import Caller, Forbidden, can_see_garment
 from .care import TO_CONFIRM, CareAdvisor
 from .const import (
+    CHECK_FIRMWARE,
     CLOSET_STATIONS,
     CONF_COLOR,
     CONF_FEEDBACK_TIMEOUT,
@@ -45,6 +47,7 @@ from .const import (
     EVENT_PILE,
     EVENT_UNKNOWN,
     EVENT_WEARING,
+    FEEDBACK_CHECK,
     FEEDBACK_ERROR,
     FEEDBACK_KNOWN,
     FEEDBACK_UNKNOWN,
@@ -593,6 +596,28 @@ class LaundryHub:
                 except HomeAssistantError as err:
                     _LOGGER.debug("Pile action ignored: %s", err)
 
+    def stat_owners(self) -> list[str]:
+        """v0.3.9: people with a stats sensor: own a garment and still exist."""
+        return sorted(
+            {
+                g.owner
+                for g in self.catalog.garments.values()
+                if g.owner and g.lifecycle != DRAFT
+            }
+            - self._known_gone_owners()
+        )
+
+    def _known_gone_owners(self) -> set[str]:
+        """Person entities that were removed from Home Assistant."""
+        return {
+            g.owner
+            for g in self.catalog.garments.values()
+            if g.owner
+            and g.owner.startswith("person.")
+            and self.hass.states.get(g.owner) is None
+            and self.hass.is_running
+        }
+
     def clean_to_put_away(self) -> list[Garment]:
         """v0.3.9: clean after a load (put away, location laundry), not in a closet."""
         return [
@@ -766,7 +791,19 @@ class LaundryHub:
         except Exception:
             _LOGGER.exception("Unexpected error handling tap %s at %s", uid, station)
             result = TapResult(uid, station, FEEDBACK_ERROR, EVENT_UNKNOWN)
-        self._send_feedback(station, result.feedback)
+        feedback = result.feedback
+        garment = self.catalog.garments.get(result.garment_id or "")
+        if (
+            feedback == FEEDBACK_KNOWN
+            and garment is not None
+            and garment.care_status == TO_CONFIRM
+            and result.decision is not None
+            and result.decision.new_state == STATE_IN_WASH
+            and self.station_supports_check(station)
+        ):
+            # v0.3.9: "check me" at the station, with the phone's "— right?".
+            feedback = FEEDBACK_CHECK
+        self._send_feedback(station, feedback)
         return result
 
     async def _process_tap(
@@ -1415,6 +1452,17 @@ class LaundryHub:
             return None
         return f"{str(name).replace('-', '_')}_feedback"
 
+    def station_supports_check(self, station: str) -> bool:
+        """The station's firmware knows the "check" pattern (0.3.9 or newer)."""
+        device_id = (self.options.get(CONF_STATION_DEVICES) or {}).get(station)
+        device = dr.async_get(self.hass).async_get(device_id) if device_id else None
+        found = re.search(
+            r"(\d+)\.(\d+)\.(\d+)", str(getattr(device, "sw_version", "") or "")
+        )
+        if found is None:
+            return False
+        return tuple(int(x) for x in found.groups()) >= CHECK_FIRMWARE
+
     def _send_feedback(self, station: str, result: str) -> None:
         service = self.feedback_service(station)
         if service is None:
@@ -2055,6 +2103,12 @@ class LaundryHub:
             "stats": {owner: self.stats(owner) for owner in self.all_owners()},
             "weather": self.suggest.weather_info(),  # v0.3.6: for Settings
             "care_rules": self.care.rules_view(),  # v0.3.7
+            # v0.3.9: stats sensors need an owner on the garment.
+            "unowned_garments": sum(
+                1
+                for g in self.catalog.garments.values()
+                if not g.owner and g.lifecycle == "active"
+            ),
             # v0.3.8: the washer link and the load in progress.
             "washer": self.laundry.config_view(),
             "load": self.laundry.view(),
@@ -2198,6 +2252,7 @@ class LaundryHub:
         )  # fmt: skip
         view = {k: v for k, v in settings.items() if k not in hidden}
         view["schedule"] = self.schedule.config(owner)
+        view["owner"] = owner  # v0.3.9: whose settings these are
         return view
 
     def station_health(self) -> list[dict[str, Any]]:

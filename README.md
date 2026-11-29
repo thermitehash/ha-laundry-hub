@@ -193,7 +193,10 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   Manual quietly. Every setting is shown as written steps, with a "Washer not connected" banner, and Re-detect is
   offered when a new integration or power sensor appears.
 - **Clean (to put away):** a Home tile and `sensor.laundry_hub_clean_to_put_away` for machine-dried garments.
-- Garments with unconfirmed care say "(suggested)" in laundry notifications and lists.
+- Garments with unconfirmed care say "(suggested)" in laundry notifications and lists. With firmware 0.3.9 the
+  laundry station blinks amber three times for them.
+- "Tried — returning" works on unassigned purchase cards ("Whose was this?").
+- Stats sensors are created for every person who owns a garment, with no other setup.
 
 ## Laundry Hub panel
 

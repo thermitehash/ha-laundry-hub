@@ -200,6 +200,7 @@ export function render(ctx) {
       <section>
         <h2 class="section-label">Stations</h2><div class="card">${stations}</div>
         <h2 class="section-label">Wardrobe</h2><div class="card stack">
+          ${data.unowned_garments ? `<span class="hint" style="margin:0" data-section="stats-note">Stats sensors (worn in 90 days, unworn) are made for each person who owns a garment. ${data.unowned_garments} garment${data.unowned_garments === 1 ? " has" : "s have"} no owner yet: choose one in Closet → Select → Owner.</span>` : ""}
           <div class="kv"><span>Wardrobe catalog</span><span>${w.enabled ? "On" : "Off"}</span></div>
           ${w.enabled ? `<div class="kv"><span>AI descriptions</span><span>${w.ai_entity ? lib.esc(w.ai_entity) : "Not set"}</span></div>
             <p class="hint" style="margin:0">When describing a garment, its photos and details are sent to the AI provider you chose.</p>`

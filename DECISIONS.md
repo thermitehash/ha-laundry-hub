@@ -33,6 +33,21 @@ Choices made while building v0.3.9 without asking. Each line: decision, then rea
    - against each take-out line;
    - in a count of machine-dry garments with care still suggested;
    - on the Wash a bin and load lists.
+7. **Try-on from an unassigned card** (appended):
+   - `tryon/from_card` takes `owner`. With no owner on the card, it's assigned to `owner` (admins) or the acting person, then the try-on is made.
+   - An admin who isn't a household person and gives no owner gets `owner_needed`.
+   - Members may act on an unassigned card only for this command and only for themselves (`unauthorized` otherwise), so a member can't claim cards for others.
+   - Assigned cards keep their owner; `owner` is ignored.
+   - `data.me` tells the panel and app who the acting person is, for preselection. Capability `tryon_assign`.
+8. **Stats sensors** (appended):
+   - They're made for every person who owns a non-draft garment. They're no longer tied to owner settings or try-ons, and need nothing else set up.
+   - They're added on the next change and removed when the person entity is removed or owns no garments any more. Stale registry entries are pruned at start.
+   - On Heather's install (v0.3.5) her Home Assistant shows the count sensors but no per-person ones, all counts at 0, and no Laundry Hub errors. The likely reason is that her garments have no owner yet, which no setting can fix, so Settings → Wardrobe now says "N garments have no owner yet".
+9. **Station "check":**
+   - A new feedback result, `check`: bright amber, three blinks. It's sent for a laundry tap that puts a garment whose care is `to_confirm` into the wash.
+   - It's only sent to stations whose device reports firmware 0.3.9 or newer (`sw_version`). Older stations get `known`, because their firmware would show unknown results as red errors. The phone's "— right?" goes out as before.
+10. **`owner/settings`** (and `data.owners[*]`) gain `owner`.
+
 
 # Decisions (v0.3.8)
 

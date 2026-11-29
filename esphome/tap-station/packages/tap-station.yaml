@@ -48,7 +48,7 @@ api:
   encryption:
     key: !secret api_encryption_key
   actions:
-    # Home Assistant: esphome.<device_name>_feedback  {result: known|unknown|error|moved}
+    # Home Assistant: esphome.<device_name>_feedback  {result: known|unknown|error|moved|check}
     - action: feedback
       variables:
         result: string
@@ -180,20 +180,43 @@ script:
     parameters:
       result: string
     then:
-      - lambda: |-
-          float r = 1.0f, g = 0.0f, b = 0.0f;  // error (and anything unexpected)
-          if (result == "known") { r = 0.0f; g = 1.0f; }
-          else if (result == "unknown") { r = 0.0f; b = 1.0f; }
-          else if (result == "moved") { g = 1.0f; b = 1.0f; }  // r stays 1: white
-          else if (result == "timeout") { g = 0.45f; }
-          else if (result != "error") ESP_LOGW("tap", "Unknown feedback result '%s'", result.c_str());
-          auto call = id(status_led).turn_on();
-          call.set_rgb(r, g, b);
-          call.set_brightness(result == "timeout" ? 0.4f : 0.6f);
-          call.set_transition_length(0);
-          call.perform();
-      - delay: !lambda 'return result == "timeout" ? 400 : 1500;'
-      - script.execute: show_idle
+      - if:
+          # v0.3.9 "check": known, but its care is still a suggestion
+          # (bright amber, three blinks); the phone asks "— right?".
+          condition:
+            lambda: 'return result == "check";'
+          then:
+            - repeat:
+                count: 3
+                then:
+                  - light.turn_on:
+                      id: status_led
+                      red: 100%
+                      green: 65%
+                      blue: 0%
+                      brightness: 70%
+                      transition_length: 0s
+                  - delay: 250ms
+                  - light.turn_off:
+                      id: status_led
+                      transition_length: 0s
+                  - delay: 200ms
+            - script.execute: show_idle
+          else:
+            - lambda: |-
+                float r = 1.0f, g = 0.0f, b = 0.0f;  // error (and anything unexpected)
+                if (result == "known") { r = 0.0f; g = 1.0f; }
+                else if (result == "unknown") { r = 0.0f; b = 1.0f; }
+                else if (result == "moved") { g = 1.0f; b = 1.0f; }  // r stays 1: white
+                else if (result == "timeout") { g = 0.45f; }
+                else if (result != "error") ESP_LOGW("tap", "Unknown feedback result '%s'", result.c_str());
+                auto call = id(status_led).turn_on();
+                call.set_rgb(r, g, b);
+                call.set_brightness(result == "timeout" ? 0.4f : 0.6f);
+                call.set_transition_length(0);
+                call.perform();
+            - delay: !lambda 'return result == "timeout" ? 400 : 1500;'
+            - script.execute: show_idle
 
   # Idle LED shows the tap mode: auto = off, sort = dim purple, dry = dim teal.
   - id: show_idle

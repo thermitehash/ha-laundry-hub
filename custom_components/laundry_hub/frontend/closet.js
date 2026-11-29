@@ -490,6 +490,18 @@ function assignSheet(ctx) {
       <span class="avatar">${lib.esc(lib.initials(p.name))}</span><span style="flex:1;text-align:left">${lib.esc(p.name)}</span>${card?.suggested_owner === p.entity_id ? `<span class="sub">Suggested</span>` : ""}</button>`).join("")}</div>`;
 }
 
+// v0.3.9: "Tried — returning" on an unassigned card: whose was it?
+function tryonWhoSheet(ctx) {
+  const { lib, data, state } = ctx;
+  const card = [...(data.purchases?.cards || []), ...(data.purchases?.archived || [])].find((c) => c.id === state.sheet.field);
+  if (!card) return `<p>That purchase is gone.</p>`;
+  const people = [...(data.persons || [])].sort((a, b) => (b.entity_id === data.me) - (a.entity_id === data.me));
+  return `<div class="sheet-head"><h2>Whose was this?</h2><button type="button" class="icon-btn plain" data-act="closeSheet" aria-label="Close">${lib.ICON.close}</button></div>
+    <p class="sub" style="margin:0 0 8px">${lib.esc(card.name)}: tried and going back.</p>
+    <div class="stack" data-section="tryon-who">${people.map((p) => `<button type="button" class="pick-row" data-act="triedReturning" data-card="${lib.esc(card.id)}" data-owner="${lib.esc(p.entity_id)}" aria-pressed="${state.sheet.picked === p.entity_id}">
+      <span class="avatar">${lib.esc(lib.initials(p.name))}</span><span style="flex:1;text-align:left">${lib.esc(p.name)}</span>${p.entity_id === data.me ? '<span class="sub">You</span>' : ""}</button>`).join("")}</div>`;
+}
+
 function mergeSheet(ctx) {
   const { lib, data, state } = ctx;
   const card = (data.purchases?.cards || []).find((c) => c.id === state.sheet.field);
@@ -552,6 +564,7 @@ export function renderSheet(ctx) {
   else if (sheet.kind === "setfield") inner = setFieldSheet(ctx);
   else if (sheet.kind === "matchPurchase") inner = matchSheet(ctx);
   else if (sheet.kind === "assignPurchase") inner = assignSheet(ctx);
+  else if (sheet.kind === "tryonWho") inner = tryonWhoSheet(ctx);
   else if (sheet.kind === "linkTag") inner = linkTagSheet(ctx);
   else if (sheet.kind === "moveTag") inner = moveTagSheet(ctx);
   else if (sheet.kind === "mergePurchase") inner = mergeSheet(ctx);
@@ -635,7 +648,16 @@ export const actions = {
   },
   tryonWho: (ctx, el) => ctx.update({ tryonOwner: el.dataset.owner }),
   async triedReturning(ctx, el) {
-    const res = await ctx.ws("tryon/from_card", { card_id: el.dataset.card });
+    // v0.3.9: an unassigned card asks "Whose was this?" (the acting person first).
+    const card = [...(ctx.data.purchases?.cards || []), ...(ctx.data.purchases?.archived || [])].find((c) => c.id === el.dataset.card);
+    if (card && !card.owner && ctx.data.role !== "member" && !el.dataset.owner) {
+      ctx.update({ sheet: { kind: "tryonWho", field: card.id, picked: ctx.data.me || null } });
+      return;
+    }
+    const payload = { card_id: el.dataset.card };
+    if (el.dataset.owner) payload.owner = el.dataset.owner;
+    ctx.state.sheet = null;
+    const res = await ctx.ws("tryon/from_card", payload);
     if (!res) return;
     ctx.toast("Added to Tried & returned", false, { label: "Add a reason", run: () => { ctx.state.filters.purchases = false; ctx.state.filters.tryons = true; ctx.render(); } });
     ctx.reload();

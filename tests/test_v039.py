@@ -250,3 +250,117 @@ async def test_suggested_in_notifications_and_the_plan(hass: HomeAssistant) -> N
     await hub.async_handle_tap("laundry", other.uids[0], "auto")
     await hass.async_block_till_done()
     assert sent[-1]["message"] == "Red tee: Reds · Dryer (suggested) — right?"
+
+
+# --- appended to v0.3.9 ------------------------------------------------------------
+
+
+async def test_tryon_from_an_unassigned_card_assigns_the_owner(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    from .test_v026 import stored_card
+
+    hub = await setup(hass, app_access="household")
+    for cid in ("c1", "c2", "c3", "c4"):
+        hub.catalog.purchases[cid] = stored_card(cid, f"Jeans {cid}", "lands_end")
+    hub.catalog.purchases["c4"]["owner"] = SAM
+    user = await hass.auth.async_create_user("Alex Kid", group_ids=["system-users"])
+    refresh = await hass.auth.async_create_refresh_token(user, CLIENT_ID)
+    hass.states.async_set(ALEX, "home", {"user_id": user.id})
+    admin, kid = await clients(
+        hass, hass_ws_client, (user, hass.auth.async_create_access_token(refresh))
+    )
+    info = (await admin("api_info"))["result"]
+    assert "tryon_assign" in info["capabilities"]
+    # Admin (not a household person): must say whose it was.
+    res = await admin("tryon/from_card", card_id="c1")
+    assert res["error"]["code"] == "owner_needed"
+    assert hub.catalog.purchases["c1"].get("owner") is None and not hub.catalog.tryons
+    res = (await admin("tryon/from_card", card_id="c1", owner=SAM))["result"]
+    assert res["tryon"]["owner"] == SAM and res["card"]["owner"] == SAM
+    assert res["tryon"]["outcome"] == "returning"
+    # A member: assigned to themselves, never to someone else.
+    res = (await kid("tryon/from_card", card_id="c2"))["result"]
+    assert (
+        res["tryon"]["owner"] == ALEX and hub.catalog.purchases["c2"]["owner"] == ALEX
+    )
+    res = await kid("tryon/from_card", card_id="c3", owner=SAM)
+    assert res["error"]["code"] == "unauthorized"
+    assert hub.catalog.purchases["c3"].get("owner") is None
+    # An assigned card keeps its owner.
+    res = (await admin("tryon/from_card", card_id="c4", owner=ALEX))["result"]
+    assert res["tryon"]["owner"] == SAM and hub.catalog.purchases["c4"]["owner"] == SAM
+    assert (await kid("tryon/from_card", card_id="c4"))["error"][
+        "code"
+    ] == "unauthorized"
+
+
+async def test_stats_sensors_for_every_owner_without_any_setup(
+    hass: HomeAssistant,
+) -> None:
+    from .test_v031 import make
+
+    hub = await setup(hass)  # no suggestions, schedules or fit set up
+    make(hub, "Tee", "top")
+    make(hub, "Uniform shirt", "top", uniform=True)
+    hub.notify_changed()
+    await hass.async_block_till_done()
+    worn = hass.states.get("sensor.laundry_hub_sam_worn_90d_pct")
+    unworn = hass.states.get("sensor.laundry_hub_sam_unworn_90d")
+    assert worn is not None and unworn is not None
+    assert unworn.state == "1"  # the uniform isn't counted
+    assert hass.states.get("sensor.laundry_hub_alex_unworn_90d") is None
+    # Alex's first garment adds Alex's sensors, no restart.
+    make(hub, "Hoodie", "top", owner=ALEX)
+    hub.notify_changed()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.laundry_hub_alex_worn_90d_pct") is not None
+    assert hass.states.get("sensor.laundry_hub_alex_unworn_90d") is not None
+    # Alex is removed from Home Assistant: the sensors go.
+    hass.states.async_remove(ALEX)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.laundry_hub_alex_unworn_90d") is None
+    assert hass.states.get("sensor.laundry_hub_sam_unworn_90d") is not None
+    # Garments without an owner are counted for the Settings note.
+    make(hub, "Mystery scarf", "accessory").owner = None
+    assert hub.snapshot()["unowned_garments"] == 1
+
+
+async def test_station_shows_check_for_unconfirmed_care(hass: HomeAssistant) -> None:
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    from .conftest import add_esphome_station
+    from .test_v031 import make
+
+    _, laundry = add_esphome_station(hass, "laundry-room")
+    feedback = async_mock_service(hass, "esphome", "laundry_room_feedback")
+    hub = await setup(hass, station_devices={"laundry": laundry})
+    sure = make(hub, "Black tee", "top")
+    unsure = make(hub, "Red tee", "top")
+    hub.care.apply(unsure, hub.care.local({"colors": ["red"]}), accept=False)
+    # Old firmware: plain "known" (no reflash needed, nothing breaks).
+    await hub.async_handle_tap("laundry", unsure.uids[0], "auto")
+    await hass.async_block_till_done()
+    assert feedback[-1].data["result"] == "known"
+    unsure.state, unsure.location = "put_away", "closet_1"
+    dr.async_get(hass).async_update_device(
+        laundry, sw_version="0.3.9 (ESPHome 2025.11.2)"
+    )
+    await hub.async_handle_tap("laundry", unsure.uids[0], "auto")
+    await hass.async_block_till_done()
+    assert feedback[-1].data["result"] == "check"
+    await hub.async_handle_tap("laundry", sure.uids[0], "auto")
+    await hass.async_block_till_done()
+    assert feedback[-1].data["result"] == "known"
+
+
+async def test_owner_settings_say_whose_they_are(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    await setup(hass)
+    client = Client(await hass_ws_client(hass))
+    res = (await client("owner/settings", owner=SAM, show_fit_scores=False))["result"]
+    assert res["owner"] == SAM
+    data = (await client("data"))["result"]
+    assert all(v["owner"] == k for k, v in data["owners"].items())

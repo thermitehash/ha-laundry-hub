@@ -70,6 +70,7 @@ export function data(wardrobe) {
       occasions: ["work", "casual"], wear_for: ["any", "work", "off_duty", "occasion", "athletic"], size_systems: ["letter", "numeric", "other"],
       size_cuts: ["regular", "petite", "n/a"], lifecycles: ["active"], description_fields: [], review_fields: [], review_confidence: 0.7,
     } : null,
+    me: "person.heather",
     persons: [{ entity_id: "person.heather", name: "Heather" }, { entity_id: "person.sam", name: "Sam" }],
     purchases: wardrobe ? {
       connected: true, provider: "gmail", stores: 3, last_check: iso(12), last_error: null, new_cards: 2,

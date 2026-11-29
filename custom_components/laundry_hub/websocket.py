@@ -226,6 +226,7 @@ def _member_tag(tag: dict[str, Any]) -> dict[str, Any]:
 def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[str, Any]:
     """A member sees only their own owner's garments (and matched cards)."""
     data["role"] = caller.role
+    data["me"] = caller.owner  # v0.3.9: the acting person (preselected in pickers)
     if caller.is_admin:
         return data
     own = {g["id"] for g in data["garments"] if g.get("owner") == caller.owner}
@@ -1824,6 +1825,8 @@ async def ws_tryon_list(
     {
         vol.Required("type"): f"{DOMAIN}/tryon/from_card",
         vol.Required("card_id"): _str,
+        # v0.3.9: whose it was, for an unassigned card (admins; members: self).
+        vol.Optional("owner"): _opt_str,
         vol.Optional("reasons", default=list): _REASONS,
         vol.Optional("note"): _NOTE,
     }
@@ -1839,6 +1842,18 @@ async def ws_tryon_from_card(
     """Tried it, sending it back: a try-on from a purchase card (archived)."""
     hub.wardrobe.require()
     card = hub.purchases.get(msg["card_id"])
+    if not card.get("owner") and hub.tryons.for_card(card) is None:
+        caller = caller_of(msg)
+        wanted = msg.get("owner") or caller.owner
+        if not caller.is_admin and wanted != caller.owner:
+            raise Forbidden("You can only say a purchase was yours")
+        if not wanted:
+            from .hub import validation_error  # noqa: PLC0415
+
+            raise validation_error(
+                "owner_needed", "Whose was this? Choose the person it was for"
+            )
+        hub.purchases.assign([card["id"]], wanted)
     rec = hub.tryons.from_card(card, reasons=msg["reasons"], note=msg.get("note"))
     return {"tryon": hub.tryons.view(rec), "card": hub.purchases.view(card)}
 
@@ -2708,6 +2723,8 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps.extend(["wear_tracking", "fit", "care_suggest"])  # v0.3.0, v0.3.7
     caps.extend(["care_fields", "wash_settings", "washer_link", "loads"])  # v0.3.8
     caps.extend(["washer_pause", "washer_fallback", "clean_to_put_away"])  # v0.3.9
+    if hub.wardrobe.enabled:
+        caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
         caps.extend(["suggestions", "donate_sell", "tryons", "smart_add"])  # v0.3.1+
     if app_access(hub) == ACCESS_HOUSEHOLD:

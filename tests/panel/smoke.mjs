@@ -323,8 +323,12 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   t = await text(page);
   if (!t.includes("Tried before: size M, returned (too small)") || !t.includes("Tried — returning")) fail(`${tag}: card tried-before / returning`);
   await click(page, '[data-act="triedReturning"]'); await settle(page);
+  // v0.3.9: an unassigned card asks "Whose was this?", the acting person first.
+  t = await text(page);
+  if (!t.includes("Whose was this?") || !t.includes("You")) fail(`${tag}: tryon whose`);
+  await click(page, '[data-section="tryon-who"] [data-owner="person.heather"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/tryon/from_card").pop());
-  if (!uc || !uc.card_id) fail(`${tag}: tried returning ${JSON.stringify(uc)}`);
+  if (!uc || !uc.card_id || uc.owner !== "person.heather") fail(`${tag}: tried returning ${JSON.stringify(uc)}`);
   await click(page, '[data-act="togglePurchases"]'); await settle(page);
   await click(page, '.gcard[data-id="g01"]'); await settle(page);
   await click(page, '[data-act="returnedIt"][data-garment="g01"]'); await settle(page);
