@@ -21,6 +21,7 @@ from .const import (
     STATE_IN_WASH,
     STATE_NEW,
     STATE_PUT_AWAY,
+    STATE_WEARING,
     STATION_LAUNDRY,
     STATIONS,
     STORAGE_KEY,
@@ -119,6 +120,10 @@ def sanitize_garment(garment: Garment) -> list[str]:
     if garment.state not in STORED_STATES:
         fixes.append(f"state {garment.state!r} -> new")
         garment.state, garment.location = STATE_NEW, None
+    elif garment.state == STATE_WEARING:
+        if garment.location is not None and garment.location not in CLOSET_STATIONS:
+            fixes.append(f"wearing at {garment.location!r} -> out")
+            garment.location = None
     elif untagged_unknown:
         pass  # v0.2.8: an untagged garment's location is honestly unknown
     elif garment.state == STATE_PUT_AWAY and garment.location not in CLOSET_STATIONS:
@@ -489,13 +494,32 @@ class Catalog:
         self.schedule_save()
 
     def owner_settings(self, owner: str) -> dict[str, Any]:
-        """Per-owner settings (work label; v0.3 fields reserved)."""
-        settings = self.owners.get(owner) or {}
-        return {
-            "work_label": settings.get("work_label") or "Work",
-            "body_profile": settings.get("body_profile"),  # reserved (v0.3)
-            "schedule": settings.get("schedule"),  # reserved (v0.3)
+        """Per-owner settings with defaults (v0.3.0 adds fit and the pile reminder).
+
+        Weight, measurements and fit data stay here: never sent anywhere.
+        """
+        settings = dict(self.owners.get(owner) or {})
+        defaults: dict[str, Any] = {
+            "work_label": "Work",
+            "body_profile": None,
+            "schedule": None,
+            "notify": None,  # notify service or entity for this person
+            "fit_enabled": False,  # opt-in, off by default
+            "child": False,  # no weight triggers; "Still fits?" every 3 months
+            "show_fit_scores": False,
+            "weight_entity": None,
+            "measurements": {},
+            "fit_paused_until": None,
+            "fit_asks": [],
+            "weight_samples": [],
+            "pile_reminder": {"enabled": False, "time": "20:00", "last_sent": None},
         }
+        for key, value in defaults.items():
+            if settings.get(key) is None:
+                settings[key] = value
+        if not settings.get("work_label"):
+            settings["work_label"] = "Work"
+        return settings
 
     def set_owner_settings(self, owner: str, **changes: Any) -> dict[str, Any]:
         """Update per-owner settings."""

@@ -90,6 +90,22 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 - An unknown tag's notification and the Add page's *Seen recently* list also offer
   **Link to an untagged garment…**.
 
+## Wears and fit (v0.3.0)
+
+- **Wears from taps:** tap a garment at the closet it hangs in when you take it out ("Wearing").
+  Into the hamper, or still out after 4 hours = one wear; back in the closet within 4 hours =
+  no wear. A garment grabbed without a tap and tapped at the laundry still counts.
+- **Pile stations:** in Configure, mark a closet station as a bedside pile ("Out, could wear
+  again"): at most one wear a day and three before it's washed.
+- **Stats** on every garment: wears, last worn, washes and cost per wear.
+- **Fit checks** (Settings → Wear & fit, per person, off by default): an occasional
+  "How's the fit?" when something is taken out, at most once a day and three times a week,
+  with Skip and Pause 30 days. Children get "Still fits?" every 3 months. Scores stay hidden
+  unless you turn on **Show fit scores**.
+- **Privacy:** weight, body measurements and fit answers stay in Home Assistant. They're
+  never sent to the AI provider, never in notifications, and are redacted from diagnostics.
+  Family members only see their own.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is admin-only and built for phones first: a bottom tab bar on

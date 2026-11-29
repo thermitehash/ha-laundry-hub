@@ -315,6 +315,12 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "hello": {"client_api_versions": [1], "client_build": 1},
         "garment/manual_state": {"garment_id": gid, "action": "to_laundry"},
         "garment/wear": {"garment_id": gid},
+        "fit/answer": {"garment_id": gid, "tightness": 0},
+        "fit/skip": {"garment_id": gid},
+        "fit/retire_dismiss": {"garment_id": gid},
+        "fit/pause": {},
+        "owner/settings": {"fit_enabled": True},
+        "garment/pile_action": {"garment_id": gid, "action": "closet"},
         "garment/wear_undo": {"garment_id": gid, "wear_id": "w"},
         "garment/attach_tag": {"garment_id": gid},
         "garment/attach_cancel": {"garment_id": gid},
@@ -352,6 +358,10 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         "garment/manual_state", "garment/wear", "garment/wear_undo",
         "garment/attach_tag", "garment/attach_cancel",
         "garment/remove_tag", "unknown/link_candidates",
+        # v0.3.0: fit answers and wear actions on their own garments; their own
+        # fit/pile settings.
+        "fit/answer", "fit/skip", "fit/retire_dismiss", "fit/pause",
+        "owner/settings", "garment/pile_action",
     }  # fmt: skip
 
 
@@ -487,6 +497,9 @@ async def test_phone_tap_unknown_and_known(
         "put_away:closet_2",
         f"in_wash:{mine.wash_bin}",
         f"drying:{mine.dry_type}",
+        "wore",
+        "wearing",
+        "out",
     ]
     msg = await kid("tap", uid=theirs.uids[0], source="phone")
     assert msg["error"]["code"] == "unauthorized"

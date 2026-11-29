@@ -169,7 +169,8 @@ versions only add fields or sources, never migrate:
 
 - `id`: a ULID, the handle for undo and (later) edits.
 - `at`: when it was worn (ISO 8601, UTC).
-- `source`: `manual` ("Wore it") now; `station` arrives in v0.3, with `station`.
+- `source`: `manual` ("Wore it"), or `station` (0.3.0) with `station`: the closet, pile
+  or laundry station that logged it (`laundry` for an untapped grab).
 - Unknown keys must be ignored; entries without `at` are skipped by the server.
 
 Commands:
@@ -178,6 +179,81 @@ Commands:
 - `garment/wear_undo {garment_id, wear_id}` (own) → the garment. Only `manual` entries;
   anything else → `unknown_wear`. The panel offers Undo on its toast for 10 s; the server
   itself has no time limit.
+
+## Outings, the pile and fit (0.3.0, capabilities `wear_tracking`, `fit`)
+
+### States and outings
+
+`state` may now be `wearing`: taken out of the closet. Clients that don't know it should
+show it as "Out". New garment fields (additive):
+
+- `out`: `null`, or `{since, pile, wear_logged}` while `state` is `wearing`. `pile: true`
+  means "out, could wear again" (on a pile station, or the phone's `out` action).
+  `location` is the pile station's id while it's on the pile, otherwise `null`.
+- `wash_count`: times it went into the wash. `cost_per_wear`: purchase price / wears
+  (`null` without a price or a wear).
+
+How wears are logged (one per outing, never two):
+
+- A tap at the closet it's put away in starts an outing (`wearing`). A second tap within 60 s
+  of putting it away is just a repeat.
+- Back at a closet within 4 h: no wear (tried on, packed).
+- A laundry tap while out, or still out after 4 h: one `station` wear, dated when it left.
+- A laundry tap of a garment that's still "in the closet": an untapped grab, one wear.
+- "Wore it" during an outing *is* that outing's wear: a second call answers the same entry
+  with `"already": true`.
+- Pile stations (`station_roles` option, e.g. `{"closet_2": "pile"}`): at most one wear a day
+  and three per out period.
+
+### Phone actions
+
+`tap … action` also accepts `wore` (log a wear now), `wearing` (taken out) and `out` (out,
+could wear again; logs the wear if it came straight from the closet). The answer's
+`event_type` is `wore`, `wearing` or `pile`.
+
+### Fit
+
+Garment fields (additive):
+
+- `fit_question`: `null` or `{asked_at, kind, reason, stage, text, length_label}`.
+  `stage` is `tightness` (5 steps), `details` (optional length and look & feel) or
+  `still_fits` (children's yes/no). Show `text` as is: it's neutral and never mentions
+  weight.
+- `fit_hints`: e.g. `["shrinkage"]`. `retire_suggested`: two extreme ratings in a row; a
+  suggestion only, nothing happens on its own. `length_label`: `inseam`, `hem`, `sleeves`
+  or `length`.
+- `fit`: `{score, confidence}` **only** when that person turned on "Show fit scores".
+
+Commands:
+
+- `fit/answer {garment_id, tightness?, length?, look?, still_fits?}` (own). `tightness`
+  and `length` are -2..2 (0 = just right; negative = tight/short), `look` is 1..5.
+  Returns `{hints, retire_suggested, follow_up, garment}`. `follow_up: true` means show
+  the details card.
+- `fit/skip {garment_id}` (own), `fit/retire_dismiss {garment_id}` (own).
+- `fit/pause {owner?}` (read; members: their own) → `{paused_until, owner}`. 30 days.
+- `owner/settings {owner?, fit_enabled?, child?, show_fit_scores?, weight_entity?,
+  measurements?, notify?, pile_reminder?}` (read; members: their own person only) → the
+  person's settings. `measurements` keys: `chest`, `waist`, `hips`, `inseam`, `height`
+  (cm). `pile_reminder` is `{enabled, time: "HH:MM"}`. Turning `child` on clears
+  `weight_entity`.
+- `garment/pile_action {garment_id, action: "closet"|"laundry"}` (own): an out garment back
+  to its closet or to the laundry; `not_out` if it isn't out.
+
+Questions are asked at the tap-out moment: after the first wear, when the 14-day weight
+average drifts 3 % or more, or 6 months after the last answer (children: "Still fits?"
+every 3 months, never weight). At most 1 a day and 3 a week per person, opt-in, with Skip
+and Pause. **Privacy:** weight, measurements and fit answers never leave Home Assistant:
+not sent to the AI provider, not in notifications, redacted from diagnostics. Members only
+ever see their own person's settings.
+
+### Attach sessions
+
+One link session at a time. `garment/attach_tag` without `uid` while someone else's session
+is open → `link_busy` ("Alex is linking a tag — try again in 90s", placeholders `name` and
+`seconds`). The same person restarting their own session is fine. The answer and `data.link`
+include `by` (the starter's name); members see someone else's session with `garment_id:
+null`.
 
 ## Commands
 
@@ -300,8 +376,7 @@ A phone acting as a tap station. `uid` is the tag's hex UID; separators are igno
     - `put_away:closet_2`
     - `in_wash:<the garment's wash bin id>`
     - `drying:<the garment's dry type id>`
-
-    v0.3 will add `wearing` and `out`.
+    - `wore`, `wearing`, `out` (0.3.0; see "Outings, the pile and fit")
 - **With `action`** (one of `available_actions`): applied through the same state machine as a
   station tap.
   - `put_away` acts as that closet station.

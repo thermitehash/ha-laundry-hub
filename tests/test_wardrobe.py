@@ -487,11 +487,12 @@ async def test_station_health_owner_settings_recent_taps(
     assert (await ws.receive_json())["error"]["code"] == "invalid_owner"
     await ws.send_json_auto_id({"type": "laundry_hub/data"})
     data = (await ws.receive_json())["result"]
-    assert data["owners"]["person.alex"] == {
-        "work_label": "School",
-        "body_profile": None,
-        "schedule": None,
-    }
+    owner = data["owners"]["person.alex"]
+    assert owner["work_label"] == "School"
+    # v0.3.0: per-owner fit and reminder settings, off by default; internal
+    # weight samples and ask times are never sent.
+    assert owner["fit_enabled"] is False and owner["show_fit_scores"] is False
+    assert "weight_samples" not in owner and "fit_asks" not in owner
     assert data["version"] == VERSION
     assert data["station_health"][0]["station"] == "laundry"
 

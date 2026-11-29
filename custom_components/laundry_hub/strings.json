@@ -15,7 +15,8 @@
           "wardrobe_enabled": "Wardrobe catalog",
           "ai_task_entity": "AI Task entity for descriptions",
           "follow_ha_theme": "Follow HA theme colour",
-          "app_access": "App access"
+          "app_access": "App access",
+          "pile_stations": "Pile stations"
         },
         "data_description": {
           "laundry_device": "ESPHome device of the laundry room tap station (optional until the hardware is flashed).",
@@ -28,7 +29,8 @@
           "wardrobe_enabled": "Adds purchase details, photos and AI descriptions per garment. When describing, photos and descriptions are sent to the chosen AI provider.",
           "ai_task_entity": "Optional. Used to describe garments from their photos.",
           "follow_ha_theme": "Use your Home Assistant theme's primary colour instead of Laundry Hub's teal.",
-          "app_access": "Admins only (default) or the whole household. Members only see their own garments."
+          "app_access": "Admins only (default) or the whole household. Members only see their own garments.",
+          "pile_stations": "A closet station used as a bedside pile: tapping there means \"out, could wear again\" (at most one wear a day)."
         }
       }
     },
@@ -72,7 +74,8 @@
           "wardrobe_enabled": "Wardrobe catalog",
           "ai_task_entity": "AI Task entity for descriptions",
           "follow_ha_theme": "Follow HA theme colour",
-          "app_access": "App access"
+          "app_access": "App access",
+          "pile_stations": "Pile stations"
         },
         "data_description": {
           "laundry_device": "ESPHome device of the laundry room tap station (optional until the hardware is flashed).",
@@ -85,7 +88,8 @@
           "wardrobe_enabled": "Adds purchase details, photos and AI descriptions per garment. When describing, photos and descriptions are sent to the chosen AI provider.",
           "ai_task_entity": "Optional. Used to describe garments from their photos.",
           "follow_ha_theme": "Use your Home Assistant theme's primary colour instead of Laundry Hub's teal.",
-          "app_access": "Who may use Laundry Hub from the iPhone app (and the API). Admins only keeps today's behaviour. Household also lets other HA users see and tap their own garments; you choose who is who next."
+          "app_access": "Who may use Laundry Hub from the iPhone app (and the API). Admins only keeps today's behaviour. Household also lets other HA users see and tap their own garments; you choose who is who next.",
+          "pile_stations": "A closet station used as a bedside pile: tapping there means \"out, could wear again\" (at most one wear a day)."
         }
       },
       "email_account": {
@@ -483,6 +487,15 @@
     },
     "unknown_wear": {
       "message": "That wear isn't in the log."
+    },
+    "invalid_format": {
+      "message": "Give card_id or card_ids."
+    },
+    "link_busy": {
+      "message": "{name} is linking a tag — try again in {seconds}s."
+    },
+    "not_out": {
+      "message": "{name} isn't out."
     }
   },
   "issues": {
@@ -738,6 +751,12 @@
       "options": {
         "admins": "Admins only",
         "household": "Household (members see their own garments)"
+      }
+    },
+    "pile_stations": {
+      "options": {
+        "closet_1": "Closet 1",
+        "closet_2": "Closet 2"
       }
     }
   }

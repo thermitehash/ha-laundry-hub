@@ -81,12 +81,16 @@ export function render(ctx) {
     hint: "Nothing drying",
   }).replace("</button>", `${drying.length && oldest ? `<span class="hint">Oldest: ${lib.esc(lib.timeAgo(oldest))}</span>` : ""}</button>`);
 
-  // "Out" tile is reserved for v0.3: only rendered when out_since data exists.
-  const out = garments.filter((g) => g.out_since);
-  const outTile = out.length ? tileBtn(ctx, { name: "Out", count: out.length, items: out, filters: {} }) : "";
+  // v0.3.0: out of the closet (wearing, or on the pile).
+  const out = garments.filter((g) => g.state === "wearing");
+  const outTile = out.length ? tileBtn(ctx, { name: "Out", count: out.length, items: out, filters: { location: ["wearing"] } }) : "";
+  // One fit question at a time (the oldest), answered right here.
+  const asking = garments.filter((g) => g.fit_question).sort((a, b) => String(a.fit_question.asked_at).localeCompare(String(b.fit_question.asked_at)));
+  const fit = asking.length ? ctx.mods.detail.fitCard(ctx, asking[0]) : "";
+  const retire = garments.filter((g) => g.retire_suggested).slice(0, 1).map((g) => ctx.mods.detail.retireCard(ctx, g)).join("");
 
   return `${head}
-    <div class="stack">${purchases}${attention}</div>
+    <div class="stack">${purchases}${attention}${fit}${retire}</div>
     <div class="two-col">
       <section><h2 class="section-label">Closets</h2><div class="tiles">${closets}${outTile}</div>
         <h2 class="section-label">Drying</h2><div class="tiles">${dryTile}</div></section>

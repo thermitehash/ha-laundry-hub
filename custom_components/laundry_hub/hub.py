@@ -41,7 +41,9 @@ from .const import (
     DEFAULT_FLASH_DURATION,
     DEFAULT_MISSING_AFTER,
     DOMAIN,
+    EVENT_PILE,
     EVENT_UNKNOWN,
+    EVENT_WEARING,
     FEEDBACK_ERROR,
     FEEDBACK_KNOWN,
     FEEDBACK_UNKNOWN,
@@ -52,12 +54,14 @@ from .const import (
     MODE_SORT,
     MODES,
     PANEL_URL,
+    PHOTOS_URL,
     SIGNAL_TAP,
     SIGNAL_UPDATE,
     STATE_DRYING,
     STATE_IN_WASH,
     STATE_NEW,
     STATE_PUT_AWAY,
+    STATE_WEARING,
     STATION_LAUNDRY,
     STATIONS,
     SUBENTRY_DRY_TYPE,
@@ -66,14 +70,16 @@ from .const import (
     VERSION,
     ZONE_TYPES,
 )
+from .fit import FitTracker
 from .lights import FlashController
 from .models import Garment, InvalidUid, Zone, garment_problems, normalize_uid
-from .photos import PhotoError, decode_photo
+from .photos import PhotoError, decode_photo, thumb_name
 from .purchases import PurchaseInbox, rank_cards
 from .revs import RevTracker
 from .statemachine import Decision, InvalidTap, TapInput, decide, is_missing
 from .store import Catalog, CatalogError
 from .wardrobe import Wardrobe
+from .wear import WEAR_AFTER, WearTracker
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,6 +89,7 @@ BASE_VIEW_KEYS = (
     "location", "last_seen", "last_laundry_tap", "created", "recent_taps", "lifecycle",
 )  # fmt: skip
 MISSING_REFRESH = timedelta(hours=1)
+OUTING_CHECK = timedelta(minutes=15)  # "out 4 h without a closet return = worn"
 LOCATIONS = (*CLOSET_STATIONS, STATE_IN_WASH, STATE_DRYING)
 LINK_WINDOW = timedelta(minutes=2)  # "Attach tag": the next unknown tap links
 # How much a manually set state is trusted as it ages (v0.2.8). Station taps
@@ -104,6 +111,15 @@ RECENTLY_WORN_FACTOR = 0.7
 def wear_entries(garment: Garment) -> list[dict[str, Any]]:
     """The garment's wear log entries (anything malformed is skipped)."""
     return [w for w in garment.wear_log if isinstance(w, dict) and w.get("at")]
+
+
+def cost_per_wear(garment: Garment) -> float | None:
+    """Purchase price / wears (None without a price or a wear)."""
+    price = (garment.purchase or {}).get("price")
+    wears = len(wear_entries(garment))
+    if not isinstance(price, (int, float)) or isinstance(price, bool) or not wears:
+        return None
+    return round(float(price) / wears, 2)
 
 
 def last_worn(garment: Garment) -> str | None:
@@ -232,10 +248,13 @@ class LaundryHub:
         self._unsubs: list[Callable[[], None]] = []
         self._notified: dict[str, datetime] = {}
         self._link: LinkSession | None = None
+        self._user_names: dict[str, str] = {}
         self._wear_undo: dict[str, datetime | None] = {}
         self.zone_snapshot: dict[str, ConfigSubentry] = dict(entry.subentries)
         self.wardrobe = Wardrobe(self)
         self.purchases = PurchaseInbox(self)
+        self.wear = WearTracker(self)
+        self.fit = FitTracker(self)
         self.revs = RevTracker(self)
 
     # --- settings ------------------------------------------------------
@@ -315,6 +334,14 @@ class LaundryHub:
         self._unsubs.append(
             async_track_time_interval(self.hass, self._refresh_missing, MISSING_REFRESH)
         )
+        self._unsubs.append(
+            async_track_time_interval(self.hass, self._check_outings, OUTING_CHECK)
+        )
+        self._unsubs.append(
+            self.hass.bus.async_listen(
+                "mobile_app_notification_action", self._notification_action
+            )
+        )
         await self.purchases.async_setup()
 
     async def async_unload(self) -> None:
@@ -357,11 +384,170 @@ class LaundryHub:
             self.catalog.schedule_save()
 
     @callback
+    def _check_outings(self, now: datetime) -> None:
+        now = dt_util.as_utc(now)
+        self.wear.check_outings(now)
+        self.fit.sample_weights(now)
+        self.entry.async_create_background_task(
+            self.hass, self.async_pile_reminders(now), "laundry_hub pile reminders"
+        )
+
+    async def async_notify(
+        self,
+        target: str,
+        title: str,
+        message: str,
+        *,
+        actions: list[dict[str, Any]] | None = None,
+        url: str | None = None,
+        image: str | None = None,
+    ) -> None:
+        """Send a notification to a notify entity or a notify service (mobile app).
+
+        Never include weight, measurements or fit scores in ``message``.
+        """
+        try:
+            if target.startswith("notify.") and self.hass.states.get(target):
+                await self.hass.services.async_call(
+                    "notify",
+                    "send_message",
+                    {"entity_id": target, "title": title, "message": message},
+                    blocking=True,
+                )
+                return
+            service = target.removeprefix("notify.")
+            if not self.hass.services.has_service("notify", service):
+                _LOGGER.warning("Notify target %s not found", target)
+                return
+            data: dict[str, Any] = {}
+            if actions:
+                data["actions"] = actions
+            if url:
+                data.update(url=url, clickAction=url)
+            if image:
+                data["image"] = image
+            payload: dict[str, Any] = {"title": title, "message": message}
+            if data:
+                payload["data"] = data
+            await self.hass.services.async_call(
+                "notify", service, payload, blocking=True
+            )
+        except (HomeAssistantError, ValueError) as err:
+            _LOGGER.warning("Notification failed: %s", err)
+
+    @callback
+    def _notification_action(self, event: Event) -> None:
+        """Buttons on our notifications (mobile app): fit answers, pile actions."""
+        action = str(event.data.get("action") or "")
+        if self.fit.handle_action(action):
+            return
+        parts = action.split("|")
+        if len(parts) == 3 and parts[0] == "LH_PILE":
+            garment = self.catalog.garments.get(parts[1])
+            if garment is not None:
+                try:
+                    self.pile_action(garment, parts[2])
+                except HomeAssistantError as err:
+                    _LOGGER.debug("Pile action ignored: %s", err)
+
+    def pile_action(self, garment: Garment, action: str) -> Garment:
+        """From the pile (reminder or panel): ``closet`` or ``laundry``."""
+        if garment.state != STATE_WEARING:
+            raise validation_error(
+                "not_out", f"{garment.name} isn't out", name=garment.name
+            )
+        now = dt_util.utcnow()
+        if action == "laundry":
+            self.wear.outing_wear(garment, station=None)
+            target = STATE_IN_WASH
+            location = STATION_LAUNDRY if garment.tagged else None
+        elif action == "closet":
+            since = dt_util.parse_datetime(
+                str((garment.outing or {}).get("since") or "")
+            )
+            if since is not None and now - since >= WEAR_AFTER:
+                self.wear.outing_wear(garment, station=None)
+            closet = (garment.outing or {}).get("from")
+            target = STATE_PUT_AWAY
+            location = (
+                closet if garment.tagged and closet in CLOSET_STATIONS
+                else (CLOSET_STATIONS[0] if garment.tagged else None)
+            )  # fmt: skip
+        else:
+            raise validation_error("invalid_action", f"{action} isn't a pile action")
+        garment.state, garment.location = target, location
+        self.wear.after_state_change(garment, target, True)
+        garment.state_source = "manual"
+        garment.state_updated = now
+        self.catalog.record_garment_tap(
+            garment,
+            {"time": now.isoformat(), "station": "manual", "event": target,
+             "mode": "manual", "repeat": False},
+        )  # fmt: skip
+        self.catalog.schedule_save()
+        self.notify_changed()
+        return garment
+
+    async def async_pile_reminders(self, now: datetime) -> None:
+        """Daily per person: "6 items out, oldest 9 days" with buttons (opt-in)."""
+        local = dt_util.as_local(now)
+        for owner in list(self.catalog.owners):
+            settings = self.catalog.owner_settings(owner)
+            reminder = dict(settings.get("pile_reminder") or {})
+            if not reminder.get("enabled") or not settings.get("notify"):
+                continue
+            hour, _, minute = str(reminder.get("time") or "20:00").partition(":")
+            due = local.replace(
+                hour=int(hour), minute=int(minute or 0), second=0, microsecond=0
+            )
+            today = local.date().isoformat()
+            if local < due or reminder.get("last_sent") == today:
+                continue
+            summary = self.wear.summary(owner)
+            reminder["last_sent"] = today
+            self.catalog.set_owner_settings(owner, pile_reminder=reminder)
+            if not summary["count"]:
+                continue
+            items = summary["garments"]
+            count, days = summary["count"], summary["oldest_days"]
+            message = (
+                f"{count} item{'s' if count != 1 else ''} out, "
+                f"oldest {days} day{'s' if days != 1 else ''}: "
+                + ", ".join(g.name for g in items[:5])
+            )
+            actions = []
+            for garment in items[:3]:
+                actions += [
+                    {
+                        "action": f"LH_PILE|{garment.id}|closet",
+                        "title": f"{garment.name}: back to closet",
+                    },
+                    {
+                        "action": f"LH_PILE|{garment.id}|laundry",
+                        "title": f"{garment.name}: to laundry",
+                    },
+                ]
+            cover = next((g.photo for g in items if g.photo), None)
+            await self.async_notify(
+                str(settings["notify"]),
+                "Laundry Hub",
+                message,
+                actions=actions,
+                url=f"/{PANEL_URL}?tab=closet",
+                image=f"{PHOTOS_URL}/{thumb_name(cover)}" if cover else None,
+            )
+
+    @callback
     def _refresh_missing(self, _now: datetime) -> None:
         self.revs.sync()  # "missing" is derived from time: revs follow it
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
 
     @callback
+    def fit_changed(self, garment: Garment) -> None:
+        """A fit answer/skip/dismiss changed this garment: save and tell."""
+        self.catalog.schedule_save()
+        self.notify_changed()
+
     def notify_changed(self) -> None:
         """Tell entities and panel subscribers the catalog changed.
 
@@ -451,6 +637,12 @@ class LaundryHub:
                 return linked
             return self._unknown_tap(origin or station, uid, now)
 
+        event = self.wear.on_tap(garment, station, now, origin)
+        if event is not None:
+            return self._wear_tap_done(
+                garment, uid, station, event, now, origin=origin, mode=mode
+            )
+
         try:
             decision = decide(
                 TapInput(
@@ -468,7 +660,7 @@ class LaundryHub:
 
         garment.state = decision.new_state
         garment.location = decision.location
-        garment.out_since = None  # back in the laundry cycle: no longer "worn"
+        self.wear.after_state_change(garment, decision.new_state, decision.changed)
         garment.state_source = "tap"
         garment.state_updated = now
         garment.last_seen = now
@@ -532,6 +724,78 @@ class LaundryHub:
             uid, station, feedback, decision.event_type, garment.id, decision
         )
 
+    def _phone_wear(
+        self, garment: Garment, action: str, now: datetime, origin: str
+    ) -> str:
+        """Phone wear actions (v0.3.0): ``wore``, ``wearing``, ``out``."""
+        if action == "wore":
+            self.record_wear(garment, at=now)
+            return "wore"
+        self.wear.phone_out(garment, now, pile=action == "out")
+        garment.state_source = "tap"
+        garment.state_updated = now
+        self.catalog.record_garment_tap(
+            garment,
+            {"time": now.isoformat(), "station": origin,
+             "event": EVENT_WEARING if action == "wearing" else EVENT_PILE,
+             "mode": "phone", "repeat": False},
+        )  # fmt: skip
+        self.catalog.schedule_save()
+        self.notify_changed()
+        if action == "wearing":
+            self.fit.maybe_ask(garment, now)
+        return EVENT_WEARING if action == "wearing" else EVENT_PILE
+
+    def _wear_tap_done(
+        self,
+        garment: Garment,
+        uid: str,
+        station: str,
+        event: str,
+        now: datetime,
+        *,
+        origin: str | None,
+        mode: str,
+    ) -> TapResult:
+        """Finish an "out" or pile tap (v0.3.0): history, events, fit question."""
+        garment.state_source = "tap"
+        garment.state_updated = now
+        garment.last_seen = now
+        garment.last_seen_station = station
+        if origin is None:
+            self.catalog.record_station_tap(station, now)
+        self.catalog.record_garment_tap(
+            garment,
+            {
+                "time": now.isoformat(),
+                "station": origin or station,
+                "event": event,
+                "mode": mode,
+                "repeat": False,
+            },
+        )
+        self.catalog.schedule_save()
+        self.notify_changed()
+        async_dispatcher_send(
+            self.hass,
+            SIGNAL_TAP,
+            event,
+            {
+                "garment_id": garment.id,
+                "name": garment.name,
+                "owner": garment.owner,
+                "uid": uid,
+                "station": origin or station,
+                "mode": mode,
+                "zone": None,
+                "repeat": False,
+                "time": now.isoformat(),
+            },
+        )
+        if event == EVENT_WEARING:
+            self.fit.maybe_ask(garment, now)
+        return TapResult(uid, station, FEEDBACK_KNOWN, event, garment.id)
+
     def _unknown_tap(
         self, station: str, uid: str, now: datetime, tapped_by: str | None = None
     ) -> TapResult:
@@ -562,11 +826,18 @@ class LaundryHub:
 
     @staticmethod
     def available_actions(garment: Garment) -> list[str]:
-        """What a phone tap can do with this garment (more in v0.3)."""
+        """What a phone tap can do with this garment.
+
+        v0.3.0 adds ``wore`` (log a wear now), ``wearing`` (taken out) and
+        ``out`` (out, could wear again: the pile).
+        """
         return [
             *(f"put_away:{closet}" for closet in CLOSET_STATIONS),
             f"in_wash:{garment.wash_bin}",
             f"drying:{garment.dry_type}",
+            "wore",
+            "wearing",
+            "out",
         ]
 
     async def async_phone_tap(
@@ -635,6 +906,19 @@ class LaundryHub:
                 f"{action} isn't possible for this garment",
                 action=action,
             )
+        if action in ("wore", "wearing", "out"):
+            async with self._tap_lock:
+                event = self._phone_wear(garment, action, now, origin)
+            return {
+                "known": True,
+                "uid": uid,
+                "applied": action,
+                "event_type": event,
+                "repeat": False,
+                "garment": self.garment_view(garment),
+                "available_actions": self.available_actions(garment),
+                "rev": self.revs.rev,
+            }
         kind, _, target = action.partition(":")
         if kind == "put_away":
             station, mode = target, MODE_AUTO
@@ -707,18 +991,32 @@ class LaundryHub:
         Worn lasts until the garment's laundry state next changes.
         """
         when = at or dt_util.utcnow()
+        outing = garment.outing
+        if outing is not None and outing.get("wear_id"):
+            # Never two wears for one outing (v0.3.0).
+            existing = next(
+                (w for w in wear_entries(garment) if w.get("id") == outing["wear_id"]),
+                None,
+            )
+            if existing is not None:
+                return {**existing, "already": True}
         entry: dict[str, Any] = {
             "id": ulid_now(),
             "at": when.isoformat(),
             "source": source,
         }
+        self._wear_undo[entry["id"]] = garment.out_since
         if station:
             entry["station"] = station
-        self._wear_undo[entry["id"]] = garment.out_since
         garment.wear_log = [*garment.wear_log, entry][-MAX_WEAR_LOG:]
-        garment.out_since = when
+        if outing is not None:
+            outing["wear_id"] = entry["id"]
+        else:
+            garment.out_since = when
         self.catalog.schedule_save()
         self.notify_changed()
+        if source == "manual":
+            self.fit.maybe_ask(garment, when)
         return entry
 
     def undo_wear(self, garment: Garment, wear_id: str) -> Garment:
@@ -727,7 +1025,10 @@ class LaundryHub:
         if entry is None or entry.get("source") != "manual":
             raise validation_error("unknown_wear", "That wear isn't in the log")
         garment.wear_log = [w for w in garment.wear_log if w is not entry]
-        if wear_id in self._wear_undo:
+        if garment.outing is not None and garment.outing.get("wear_id") == wear_id:
+            garment.outing["wear_id"] = None
+            self._wear_undo.pop(wear_id, None)
+        elif wear_id in self._wear_undo:
             garment.out_since = self._wear_undo.pop(wear_id)
         elif garment.out_since and garment.out_since.isoformat() == entry["at"]:
             garment.out_since = None
@@ -742,10 +1043,42 @@ class LaundryHub:
 
         One session at a time; a new one replaces the old. Returns the expiry.
         """
-        expires = dt_util.utcnow() + LINK_WINDOW
+        now = dt_util.utcnow()
+        current = self._link
+        if (
+            current is not None
+            and now <= current.expires
+            and (current.garment_id != garment.id or current.user_id != user_id)
+        ):
+            # v0.3.0: one session at a time; never replace someone else's.
+            seconds = max(1, int((current.expires - now).total_seconds()))
+            name = self._user_name(current.user_id)
+            raise validation_error(
+                "link_busy",
+                f"{name} is linking a tag — try again in {seconds}s",
+                name=name,
+                seconds=seconds,
+            )
+        expires = now + LINK_WINDOW
         self._link = LinkSession(garment.id, replace, expires, user_id)
         self.notify_changed()
         return expires
+
+    def remember_user_name(self, user_id: str | None, name: str | None) -> None:
+        """Cache an HA user's display name (filled by the websocket layer)."""
+        if user_id and name:
+            self._user_names[user_id] = name
+
+    def _user_name(self, user_id: str | None) -> str:
+        """A person's display name for "waiting for <name>"."""
+        if user_id:
+            for state in self.hass.states.async_all("person"):
+                if state.attributes.get("user_id") == user_id:
+                    return str(state.name)
+            user = self._user_names.get(user_id)
+            if user:
+                return user
+        return "Someone"
 
     def cancel_link(self) -> None:
         """Stop waiting for a tap."""
@@ -761,6 +1094,7 @@ class LaundryHub:
             "garment_id": session.garment_id,
             "replace": session.replace,
             "expires": session.expires.isoformat(),
+            "by": self._user_name(session.user_id),  # "waiting for <name>" (v0.3.0)
         }
 
     def _link_pending(
@@ -1341,6 +1675,22 @@ class LaundryHub:
         data["worn_since"] = (
             garment.out_since.isoformat() if garment.out_since else None
         )
+        # v0.3.0: wear stats, the current outing and fit (no score unless the
+        # owner turned "Show fit scores" on; never raw answers or weight).
+        moment = now or dt_util.utcnow()
+        data["cost_per_wear"] = cost_per_wear(garment)
+        data["wash_count"] = garment.wash_count
+        outing = garment.outing
+        data["out"] = (
+            {
+                "since": outing.get("since"),
+                "pile": bool(outing.get("pile")),
+                "wear_logged": bool(outing.get("wear_id")),
+            }
+            if garment.state == STATE_WEARING and outing
+            else None
+        )
+        data.update(self.fit.view(garment, moment))
         data.update(self.wardrobe.view(garment))
         return self.revs.stamp("garment", garment.id, data)
 
@@ -1388,7 +1738,7 @@ class LaundryHub:
             "version": VERSION,
             "station_health": self.station_health(),
             "owners": {
-                owner: self.catalog.owner_settings(owner)
+                owner: self.owner_view(owner)
                 for owner in sorted(
                     {g.owner for g in self.catalog.garments.values() if g.owner}
                     | set(self.catalog.owners)
@@ -1417,6 +1767,13 @@ class LaundryHub:
                 if self.wardrobe.enabled
                 else None
             ),
+        }
+
+    def owner_view(self, owner: str) -> dict[str, Any]:
+        """Owner settings for views: internal samples and ask times left out."""
+        settings = self.catalog.owner_settings(owner)
+        return {
+            k: v for k, v in settings.items() if k not in ("weight_samples", "fit_asks")
         }
 
     def station_health(self) -> list[dict[str, Any]]:

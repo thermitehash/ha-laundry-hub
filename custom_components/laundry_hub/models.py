@@ -13,6 +13,7 @@ from .const import (
     STATE_IN_WASH,
     STATE_NEW,
     STATE_PUT_AWAY,
+    STATE_WEARING,
     STATION_LAUNDRY,
     STATIONS,
     STORED_STATES,
@@ -71,6 +72,7 @@ _KNOWN_KEYS = frozenset(
         "description_updated", "wear_for", "uniform", "recent_taps", "lifecycle",
         "lifecycle_changed", "sale_price", "wear_log", "out_since", "fit_feedback",
         "fit_score", "skip_count", "last_suggested", "state_source", "state_updated",
+        "outing", "wash_count", "fit_state",
     }
 )  # fmt: skip
 MAX_RECENT_TAPS = 10
@@ -114,6 +116,12 @@ class Garment:
     # Untagged garments only ever change by hand.
     state_source: str | None = None
     state_updated: datetime | None = None
+    # v0.3.0: the current time out of the closet ({since, from, wear_id,
+    # pile, pile_wears, pile_days}), washes counted, and fit bookkeeping
+    # ({asked_at, still_fits_at, retire_suggested, hints}).
+    outing: dict[str, Any] | None = None
+    wash_count: int = 0
+    fit_state: dict[str, Any] = field(default_factory=dict)
     # Reserved for v0.3 (stored, never used or shown in v0.2)
     wear_log: list[Any] = field(default_factory=list)
     out_since: datetime | None = None
@@ -171,6 +179,9 @@ class Garment:
             "sale_price": self.sale_price,
             "state_source": self.state_source,
             "state_updated": _iso(self.state_updated),
+            "outing": dict(self.outing) if self.outing else None,
+            "wash_count": self.wash_count,
+            "fit_state": dict(self.fit_state),
             "wear_log": list(self.wear_log),
             "out_since": _iso(self.out_since),
             "fit_feedback": list(self.fit_feedback),
@@ -220,6 +231,9 @@ class Garment:
             sale_price=data.get("sale_price"),
             state_source=data.get("state_source"),
             state_updated=_dt(data.get("state_updated")),
+            outing=_dict_or_none(data.get("outing")),
+            wash_count=int(data.get("wash_count") or 0),
+            fit_state=dict(data.get("fit_state") or {}),
             wear_log=list(data.get("wear_log") or []),
             out_since=_dt(data.get("out_since")),
             fit_feedback=list(data.get("fit_feedback") or []),
@@ -228,6 +242,10 @@ class Garment:
             last_suggested=_dt(data.get("last_suggested")),
             extra={k: v for k, v in data.items() if k not in _KNOWN_KEYS},
         )
+
+
+def _dict_or_none(value: Any) -> dict[str, Any] | None:
+    return dict(value) if isinstance(value, dict) else None
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -246,6 +264,13 @@ def garment_problems(garment: Garment, zone_ids: set[str]) -> list[str]:
     # v0.2.8: a garment may have no tag. Its state is set by hand, and its
     # location is unknown (None) unless a station saw it.
     unknown_ok = not garment.uids and garment.location is None
+    # Wearing: out, nowhere known, or on a "pile"-role station (a closet id).
+    if (
+        garment.state == STATE_WEARING
+        and garment.location is not None
+        and garment.location not in CLOSET_STATIONS
+    ):
+        problems.append(f"wearing with location {garment.location}")
     if (
         garment.state == STATE_PUT_AWAY
         and garment.location not in CLOSET_STATIONS

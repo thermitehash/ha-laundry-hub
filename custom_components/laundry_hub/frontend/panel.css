@@ -234,3 +234,9 @@ button.pcard:focus-visible, button.pcard[aria-pressed="true"] { border-color: va
 .tabbar button { position: relative; }
 .purchases-card .thumb span { font-weight: 600; color: var(--hub-text-muted); }
 .toast-action { margin-left: 12px; background: none; border: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; min-height: 32px; }
+
+/* v0.3.0: fit steps (a row of equal buttons that wraps on phones). */
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg .btn { flex: 1 1 0; min-width: 72px; justify-content: center; }
+label.check { display: flex; gap: var(--hub-space-2); align-items: center; min-height: 32px; }
+label.check input { width: 18px; height: 18px; accent-color: var(--hub-accent, currentColor); }

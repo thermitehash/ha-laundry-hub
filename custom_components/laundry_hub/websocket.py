@@ -234,7 +234,13 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
     data["last_unknown"] = None
     session = hub._link
     if session is None or session.user_id != caller.user_id:
-        data["link"] = None  # only their own "waiting for a tap"
+        # Someone else's session: only "waiting for <name>", not which garment.
+        link = data.get("link")
+        data["link"] = (
+            {"garment_id": None, "replace": False, "expires": link["expires"],
+             "by": link.get("by")}
+            if link else None
+        )  # fmt: skip
     data["owners"] = {
         k: v for k, v in (data.get("owners") or {}).items() if k == caller.owner
     }
@@ -765,10 +771,16 @@ async def ws_attach_tag(
     if msg.get("uid"):
         hub.attach_tag(garment, msg["uid"], replace=msg["replace"], move=msg["move"])
         return {"linked": True, "garment": hub.garment_view(garment)}
+    user = connection.user
+    hub.remember_user_name(user.id, user.name)
     expires = hub.start_link(
         garment, replace=msg["replace"], user_id=caller_of(msg).user_id
     )
-    return {"linked": False, "waiting_until": expires.isoformat()}
+    return {
+        "linked": False,
+        "waiting_until": expires.isoformat(),
+        "by": (hub.link_status() or {}).get("by"),
+    }
 
 
 @websocket_api.websocket_command(
@@ -1323,11 +1335,207 @@ async def ws_owner_update(
     owner = hub.validate_owner(msg["owner"])
     if owner is None:
         raise hub_validation("invalid_owner", "Choose a person")
-    settings = hub.catalog.set_owner_settings(
-        owner, work_label=msg["work_label"].strip()
-    )
+    hub.catalog.set_owner_settings(owner, work_label=msg["work_label"].strip())
     hub.notify_changed()
-    return settings
+    return hub.owner_view(owner)
+
+
+# --- wears and fit (v0.3.0) -------------------------------------------------
+
+_STEP = vol.All(vol.Coerce(int), vol.Range(min=-2, max=2))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/fit/answer",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("garment_id"): _str,
+        vol.Optional("tightness"): _STEP,
+        vol.Optional("length"): _STEP,
+        vol.Optional("look"): vol.All(vol.Coerce(int), vol.Range(min=1, max=5)),
+        vol.Optional("still_fits"): bool,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_fit_answer(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Answer a fit question: tightness/length -2..2 (0 = right), look 1..5."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    result = hub.fit.answer(
+        garment,
+        tightness=msg.get("tightness"),
+        length=msg.get("length"),
+        look=msg.get("look"),
+        still_fits=msg.get("still_fits"),
+    )
+    hub.fit_changed(garment)
+    return {**result, "garment": hub.garment_view(garment)}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/fit/skip",
+        vol.Required("garment_id"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_fit_skip(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Skip the open fit question."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    hub.fit.skip(garment)
+    hub.fit_changed(garment)
+    return {"garment": hub.garment_view(garment)}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/fit/retire_dismiss",
+        vol.Required("garment_id"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_fit_retire_dismiss(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Keep it: hide the "retire it?" suggestion."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    hub.fit.dismiss_retire(garment)
+    hub.fit_changed(garment)
+    return {"garment": hub.garment_view(garment)}
+
+
+def _own_owner(hub: LaundryHub, msg: _Msg) -> str:
+    """The owner a settings call is about; members may only name their own."""
+    caller = caller_of(msg)
+    owner = hub.validate_owner(msg.get("owner") or caller.owner or "")
+    if owner is None:
+        raise hub_validation("invalid_owner", "Choose a person")
+    if not caller.is_admin and owner != caller.owner:
+        raise Forbidden("You can only change your own settings")
+    return owner
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/fit/pause",
+        vol.Optional("owner"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_fit_pause(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Pause fit questions for 30 days (one person)."""
+    owner = _own_owner(hub, msg)
+    until = hub.fit.pause(owner)
+    hub.notify_changed()
+    return {"paused_until": until, "owner": hub.owner_view(owner)}
+
+
+_MEASUREMENTS = vol.Schema(
+    {
+        vol.Optional(key): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(0, 400)))
+        for key in ("chest", "waist", "hips", "inseam", "height")
+    }
+)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/owner/settings",
+        vol.Optional("owner"): _str,
+        vol.Optional("fit_enabled"): bool,
+        vol.Optional("child"): bool,
+        vol.Optional("show_fit_scores"): bool,
+        vol.Optional("weight_entity"): vol.Any(
+            None, vol.Match(r"^sensor\.[a-z0-9_]+$")
+        ),
+        vol.Optional("measurements"): _MEASUREMENTS,
+        vol.Optional("notify"): vol.Any(None, vol.Match(r"^notify\.[a-z0-9_]+$")),
+        vol.Optional("pile_reminder"): vol.Schema(
+            {
+                vol.Optional("enabled"): bool,
+                vol.Optional("time"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
+            }
+        ),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_owner_settings(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Per-person wear/fit settings. Members change only their own."""
+    owner = _own_owner(hub, msg)
+    current = hub.catalog.owner_settings(owner)
+    changes: dict[str, Any] = {
+        key: msg[key]
+        for key in (
+            "fit_enabled", "child", "show_fit_scores", "weight_entity", "notify",
+        )
+        if key in msg
+    }  # fmt: skip
+    if "measurements" in msg:
+        changes["measurements"] = {
+            k: v for k, v in msg["measurements"].items() if v is not None
+        }
+    if "pile_reminder" in msg:
+        changes["pile_reminder"] = {**current["pile_reminder"], **msg["pile_reminder"]}
+    if changes.get("child"):
+        changes["weight_entity"] = None  # no weight triggers for children
+    if "weight_entity" in changes and changes["weight_entity"] != current.get(
+        "weight_entity"
+    ):
+        changes["weight_samples"] = []
+    hub.catalog.set_owner_settings(owner, **changes)
+    hub.notify_changed()
+    return hub.owner_view(owner)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/pile_action",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("garment_id"): _str,
+        vol.Required("action"): vol.In(["closet", "laundry"]),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_pile_action(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """An out garment: back to the closet, or to the laundry."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    hub.pile_action(garment, msg["action"])
+    return {"garment": hub.garment_view(garment)}
 
 
 # --- app API (v0.2.3) ---------------------------------------------------------
@@ -1412,6 +1620,7 @@ async def ws_hello(
 def capabilities(hub: LaundryHub) -> list[str]:
     """Features the app may show (more arrive in later versions)."""
     caps = ["phone_tap", "changes", "if_rev", "untagged_garments", "wear_log"]
+    caps.extend(["wear_tracking", "fit"])  # v0.3.0
     if app_access(hub) == ACCESS_HOUSEHOLD:
         caps.append("member_enroll")
     if hub.wardrobe.enabled:
@@ -1623,5 +1832,11 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_changes,
         ws_photo_url,
         ws_tap,
+        ws_fit_answer,
+        ws_fit_skip,
+        ws_fit_retire_dismiss,
+        ws_fit_pause,
+        ws_owner_settings,
+        ws_pile_action,
     ):
         websocket_api.async_register_command(hass, handler)
