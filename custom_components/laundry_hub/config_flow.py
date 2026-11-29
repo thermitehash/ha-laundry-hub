@@ -47,6 +47,7 @@ from .const import (
     CONF_STATION_ROLES,
     CONF_USER_OWNERS,
     CONF_WARDROBE_ENABLED,
+    CONF_WEATHER_ENTITY,
     DEFAULT_FEEDBACK_TIMEOUT,
     DEFAULT_FLASH_DURATION,
     DEFAULT_MISSING_AFTER,
@@ -175,6 +176,15 @@ def settings_schema(defaults: dict[str, Any]) -> vol.Schema:
             mode=selector.SelectSelectorMode.LIST,
         )
     )
+    # v0.3.1: weather for outfit suggestions (optional).
+    weather_default = defaults.get(CONF_WEATHER_ENTITY)
+    fields[
+        vol.Optional(
+            CONF_WEATHER_ENTITY, description={"suggested_value": weather_default}
+        )
+        if weather_default
+        else vol.Optional(CONF_WEATHER_ENTITY)
+    ] = selector.EntitySelector(selector.EntitySelectorConfig(domain="weather"))
     # v0.3.0: a closet station can be a "pile" (out, could wear again).
     roles = defaults.get(CONF_STATION_ROLES) or {}
     fields[
@@ -224,6 +234,7 @@ def validate_settings(
         CONF_NOTIFY_TARGET: target or None,
         CONF_WARDROBE_ENABLED: bool(user_input.get(CONF_WARDROBE_ENABLED, False)),
         CONF_AI_TASK_ENTITY: user_input.get(CONF_AI_TASK_ENTITY) or None,
+        CONF_WEATHER_ENTITY: user_input.get(CONF_WEATHER_ENTITY) or None,
         CONF_FOLLOW_HA_THEME: bool(user_input.get(CONF_FOLLOW_HA_THEME, False)),
         CONF_APP_ACCESS: (
             ACCESS_HOUSEHOLD

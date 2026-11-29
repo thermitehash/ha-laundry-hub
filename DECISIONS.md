@@ -1,3 +1,63 @@
+# Decisions (v0.3.1)
+
+Choices made while building v0.3.1 without asking. Each line: decision, then reason.
+
+1. **Day types come from one of three sources per person**, stored in owner settings (`schedule`):
+   - `schedule`: a weekly plan, or a rotation (pattern + start date) for 24 on / 48 off style shifts;
+   - `calendar`: an HA calendar, read hourly with `calendar.get_events` for the next 14 days;
+   - `inferred`: the most common day type on the same weekday over the last 8 weeks, judged by what was worn (any uniform → uniform day, any work-only garment → work day).
+
+   Per-day `overrides` beat every source. A schedule editor lives in the panel's Settings, because members set their own.
+2. **Calendar words (whole words, any case):** away = DMAT, deploy(ed/ment), travel, trip, vacation, holiday, away, PTO, leave; work = shift, work, duty, on call, 24. Away wins when both match. With "Work days are uniform days" on, a work event makes a uniform day. A multi-day event (a DMAT deployment) makes every day it covers away. The shift start is the event's start time when it starts that day, else the person's usual shift start.
+3. **Contexts:**
+   - Work: wear for any/work.
+   - Off and away: any/off-duty.
+   - Uniform: uniform garments only, plus "any" outer layers and shoes.
+   - Occasion and athletic: only on request ("Occasion", "Athletic" buttons), and only those garments plus "any" outer layers and shoes.
+
+   So athletic clothes only ever compete with athletic clothes. Uniforms never appear on other days.
+4. **Candidates:**
+   - The person's active garments that are put away, or out on the pile.
+   - Untagged garments count only while their hand-set state is still fairly trusted (confidence ≥ 0.3).
+   - Underwear, socks, sleepwear, swimwear and accessories are never suggested.
+   - An undescribed uniform piece stands alone as a complete outfit.
+5. **Local ranking:**
+   - Availability, plus 0.3 for being on the pile.
+   - Up to 0.5 for neglect (21 → 90 days; occasion clothes 21 → 180; uniforms never).
+   - Minus 0.15 per warmth step away from the weather.
+   - Minus 0.3 when out of season. Plus 0.3 for a rain shell in rain.
+   - Minus 0.6 if worn in the last 2 days, minus 0.3 if skipped in the last 3.
+   - Small minuses for a retire suggestion or a low fit score. These are local only; fit never leaves HA.
+6. **Weather:** current temperature and condition of the chosen weather entity (°F converted). Warmth target: <5 °C → 5, <12 → 4, <18 → 3, <24 → 2, else 1. An outer layer is added at warmth 3+ or in rain. A forecast isn't used, because the current state works with every weather integration.
+7. **Outfits:** a dress/jumpsuit, or a top plus a bottom, with an optional outer layer (shoes when described). Up to 3 outfits, with main pieces not repeated. One "wildcard" outfit is built around the most neglected main piece not shown otherwise (never on uniform days or for a tap-out suggestion).
+8. **AI combinations:**
+   - The AI gets up to 15 top candidates as aliases (c1…c15) with name, type, subtype, colours, pattern, formality and warmth. No photos, no fit, no weight, no measurements, no prices.
+   - Its outfits are checked (valid slots, known ids, anchor included) and scored by the same local ranking.
+   - When the AI and local ranking produce the same outfit, the AI's copy (with its short reason) is kept. Any AI failure falls back to local silently.
+   - The structure is registered in the schema budget test.
+9. **Delivery:**
+   - On demand: Home → Suggest.
+   - On a closet "out" tap: local only, so it's instant, and every outfit includes that garment.
+   - A daily push, per person, opt-in: in the morning, or an hour before the shift on work/uniform days (morning otherwise). Never on away days, at most once a day, with "Wear this" / "Skip" buttons.
+   - The latest suggestion per person is kept in memory, not stored; it's regenerated on demand.
+10. **"Wear this" doesn't log a wear:** taps (or "Wore it") do. It only marks the outfit chosen. Skip adds one to each garment's skip count.
+11. **"Still want this?":**
+    - Asked when a garment has 8+ skips and 120+ eligible days since its last wear.
+    - An eligible day is a day it was put away and active, not a uniform; counted once a day.
+    - A wear resets both counts.
+    - At most 2 new cards a week per person.
+    - Keep resets the counts and snoozes it for 120 days. Store → stored. Donate → donated. Sell → a listing, then for sale.
+12. **Listings:**
+    - With AI: title, 2–4 sentences and an asking price, from the name, description, brand, size, purchase price/date and wear count.
+    - Without AI: a title from brand, name and size; the description summary, colours and material; and about 35 % of the purchase price (at least 5), or no price.
+    - The price goes into `sale_price`. "Rewrite" makes a new one; "Copy" copies it.
+13. **Archiving frees the tag** for **sold** and **donated** garments only (they leave the house); the history is kept. Stored and for-sale garments keep their tag until then.
+14. **Stats:**
+    - Per person: active, non-uniform garments; worn in the last 90 days (count and %), and unworn.
+    - Sensors `sensor.laundry_hub_<person>_worn_90d_pct` and `_unworn_90d`, named after the person entity, are added as people appear.
+    - New garments count as unworn until their first wear. This is simple and matches "unworn".
+15. **Members** see and change only their own schedule, suggestions and stats; admins see everyone's. The suggestion and listing fields are only sent when the wardrobe is on.
+
 # Decisions (v0.3.0)
 
 Choices made while building v0.3.0 without asking. Each line: decision, then reason.

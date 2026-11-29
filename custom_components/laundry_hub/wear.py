@@ -91,6 +91,7 @@ class WearTracker:
         if station:
             entry["station"] = station
         garment.wear_log = [*garment.wear_log, entry][-MAX_WEAR_LOG:]
+        self.hub.suggest.on_wear(garment)
         self.hub.catalog.schedule_save()
         return entry
 

@@ -25,6 +25,7 @@ from custom_components.laundry_hub import (
     mailbox,
 )
 from custom_components.laundry_hub.const import AI_STRUCTURE_BUDGET
+from custom_components.laundry_hub.suggest import Suggester
 
 from .fake_imap import FakeImap, load
 from .test_purchases import PASSWORD, setup_hub
@@ -37,6 +38,9 @@ def all_structures() -> dict[str, probatio.Schema]:
     """Every structure the integration can send to ai_task.generate_data."""
     out = {f"extract.{name}": build() for name, build in extract.STRUCTURES.items()}
     out.update({f"describe.{g}": describe.structure(g) for g in describe.GROUPS})
+    # v0.3.1: outfits (up to 15 candidate aliases) and a resale listing.
+    out["suggest.outfits"] = Suggester.structure([f"c{n}" for n in range(1, 16)])
+    out["suggest.listing"] = Suggester.listing_structure()
     return out
 
 

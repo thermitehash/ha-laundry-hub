@@ -37,6 +37,57 @@ function purchasesCard(ctx) {
       <div class="thumbs">${shown}</div></span>${lib.ICON.chevron}</button>`;
 }
 
+// v0.3.1: today's suggestions for one person (members: themselves).
+const DAY_LABEL = { work: "Work day", off: "Day off", uniform: "Uniform day", away: "Away" };
+const CONTEXTS = [["auto", "Today"], ["occasion", "Occasion"], ["athletic", "Athletic"]];
+
+function suggestOwner(ctx) {
+  const owners = Object.keys(ctx.data.owners || {});
+  return owners.includes(ctx.state.suggestOwner) ? ctx.state.suggestOwner : owners[0] || null;
+}
+
+function outfitRow(ctx, owner, o) {
+  const { lib } = ctx;
+  const items = o.garment_ids.map((id) => ctx.garment(id)).filter(Boolean);
+  const thumbs = items.map((g) => {
+    const url = lib.coverThumb(g);
+    return `<button type="button" class="thumb" data-act="openGarment" data-id="${g.id}" aria-label="${lib.esc(g.name)}">${url ? `<img src="${lib.esc(url)}" alt="" loading="lazy">` : `<span aria-hidden="true">${lib.esc(lib.initials(g.name))}</span>`}</button>`;
+  }).join("");
+  const done = o.response ? `<span class="sub">${o.response === "skip" ? "Skipped" : "Chosen"}</span>` : `
+      <button type="button" class="btn small" data-act="suggestRespond" data-owner="${lib.esc(owner)}" data-outfit="${o.id}" data-response="wear">Wear this</button>
+      <button type="button" class="btn small" data-act="suggestRespond" data-owner="${lib.esc(owner)}" data-outfit="${o.id}" data-response="skip">Skip</button>`;
+  return `<div class="outfit stack" data-outfit="${o.id}"><div class="thumbs">${thumbs}</div>
+    <span>${lib.esc(items.map((g) => g.name).join(" + "))}${o.wildcard ? ' <span class="chip static small">Wildcard</span>' : ""}</span>
+    ${o.note ? `<span class="sub">${lib.esc(o.note)}</span>` : ""}
+    <div class="row wrap">${done}</div></div>`;
+}
+
+function todayCard(ctx) {
+  const { lib, data, state } = ctx;
+  if (!data.wardrobe?.enabled) return "";
+  const owner = suggestOwner(ctx);
+  if (!owner) return "";
+  const answer = (data.suggestions || {})[owner];
+  const owners = Object.keys(data.owners || {});
+  const who = owners.length > 1 ? `<div class="chips">${owners.map((o) => `<button type="button" class="chip" data-act="suggestWho" data-owner="${lib.esc(o)}" aria-pressed="${o === owner}">${lib.esc(ctx.personName(o))}</button>`).join("")}</div>` : "";
+  const w = answer?.weather;
+  const head = answer ? `${DAY_LABEL[answer.day_type] || answer.day_type}${w && w.temperature_c != null ? ` · ${Math.round(w.temperature_c)}°C${w.rain ? ", rain" : ""}` : ""}${answer.anchor ? ` · with ${lib.esc(ctx.garment(answer.anchor)?.name || "")}` : ""}` : "Nothing suggested yet";
+  const outfits = answer?.outfits?.length ? answer.outfits.map((o) => outfitRow(ctx, owner, o)).join("")
+    : answer ? `<span class="hint">Nothing suitable is clean right now.</span>` : "";
+  const busy = state.busy?.suggest;
+  return `<div class="card stack" data-section="today">${who}
+    <div class="row"><strong style="flex:1">${head}</strong></div>${outfits}
+    <div class="row wrap">${CONTEXTS.map(([c, label]) => `<button type="button" class="btn small ${c === "auto" ? "primary" : ""}" data-act="suggest" data-owner="${lib.esc(owner)}" data-context="${c}" ${busy ? "disabled" : ""}>${busy === c ? "Thinking…" : c === "auto" ? (answer ? "Suggest again" : "Suggest an outfit") : label}</button>`).join("")}</div></div>`;
+}
+
+function stillWantCards(ctx, garments) {
+  const { lib } = ctx;
+  return garments.filter((g) => g.still_want).slice(0, 2).map((g) => `<div class="card stack" data-section="still-want">
+    <strong>Still want the ${lib.esc(g.name)}?</strong>
+    <span class="sub">Skipped ${g.still_want.skips} times and not worn in ${g.still_want.eligible_days} days.</span>
+    <div class="row wrap">${[["keep", "Keep"], ["store", "Store"], ["donate", "Donate"], ["sell", "Sell"]].map(([c, label]) => `<button type="button" class="btn small" data-act="stillWant" data-garment="${g.id}" data-choice="${c}">${label}</button>`).join("")}</div></div>`).join("");
+}
+
 export function render(ctx) {
   const { lib, data } = ctx;
   const garments = data.garments.filter(active);
@@ -90,7 +141,7 @@ export function render(ctx) {
   const retire = garments.filter((g) => g.retire_suggested).slice(0, 1).map((g) => ctx.mods.detail.retireCard(ctx, g)).join("");
 
   return `${head}
-    <div class="stack">${purchases}${attention}${fit}${retire}</div>
+    <div class="stack">${purchases}${attention}${todayCard(ctx)}${fit}${retire}${stillWantCards(ctx, garments)}</div>
     <div class="two-col">
       <section><h2 class="section-label">Closets</h2><div class="tiles">${closets}${outTile}</div>
         <h2 class="section-label">Drying</h2><div class="tiles">${dryTile}</div></section>
@@ -99,6 +150,22 @@ export function render(ctx) {
 }
 
 export const actions = {
+  suggestWho: (ctx, el) => ctx.update({ suggestOwner: el.dataset.owner }),
+  async suggest(ctx, el) {
+    ctx.state.busy = { ...(ctx.state.busy || {}), suggest: el.dataset.context };
+    ctx.render();
+    const res = await ctx.ws("suggest/get", { owner: el.dataset.owner, context: el.dataset.context });
+    ctx.state.busy = { ...(ctx.state.busy || {}), suggest: null };
+    if (res) ctx.reload(); else ctx.render();
+  },
+  async suggestRespond(ctx, el) {
+    const res = await ctx.ws("suggest/respond", { owner: el.dataset.owner, outfit_id: el.dataset.outfit, response: el.dataset.response });
+    if (res) { ctx.toast(el.dataset.response === "skip" ? "Skipped" : "Enjoy!"); ctx.reload(); }
+  },
+  async stillWant(ctx, el) {
+    const res = await ctx.ws("garment/still_want", { garment_id: el.dataset.garment, choice: el.dataset.choice });
+    if (res) { ctx.toast({ keep: "Kept", store: "Stored", donate: "Marked for donation", sell: "Listing written" }[el.dataset.choice]); ctx.reload(); }
+  },
   openPurchases(ctx) {
     ctx.state.filters = { ...ctx.state.filters, purchases: true, archivedPurchases: false };
     ctx.go("closet");

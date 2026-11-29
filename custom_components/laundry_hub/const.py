@@ -7,7 +7,7 @@ from typing import Final
 
 DOMAIN: Final = "laundry_hub"
 NAME: Final = "Laundry Hub"
-VERSION: Final = "0.3.0"
+VERSION: Final = "0.3.1"
 
 # Event fired by the tap stations (ESPHome `homeassistant.event`).
 TAP_EVENT: Final = "esphome.laundry_tap"
@@ -119,6 +119,7 @@ EVENT_TYPES: Final = [
 ]  # fmt: skip
 # v0.3.0: station roles. A closet station can instead be the bedside "pile".
 CONF_STATION_ROLES: Final = "station_roles"
+CONF_WEATHER_ENTITY: Final = "weather_entity"  # v0.3.1 suggestions
 CONF_PILE_STATIONS: Final = "pile_stations"  # form field only; stored as station_roles
 ROLE_CLOSET: Final = "closet"
 ROLE_PILE: Final = "pile"

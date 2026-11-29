@@ -240,3 +240,8 @@ button.pcard:focus-visible, button.pcard[aria-pressed="true"] { border-color: va
 .seg .btn { flex: 1 1 0; min-width: 72px; justify-content: center; }
 label.check { display: flex; gap: var(--hub-space-2); align-items: center; min-height: 32px; }
 label.check input { width: 18px; height: 18px; accent-color: var(--hub-accent, currentColor); }
+
+/* v0.3.1: suggested outfits. */
+.outfit { padding: var(--hub-space-2) 0; border-top: 1px solid var(--hub-divider, rgba(0,0,0,.08)); }
+.outfit .thumbs .thumb { border: 0; padding: 0; cursor: pointer; }
+.chip.small { font-size: var(--hub-text-xs, 11px); padding: 0 6px; min-height: 18px; }
