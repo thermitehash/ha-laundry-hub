@@ -39,6 +39,7 @@ from homeassistant.util.ulid import ulid_now
 from . import appliance
 from .appliance import ROLES, SCALES
 from .const import (
+    DOMAIN,
     PANEL_URL,
     STATE_DRYING,
     STATE_IN_WASH,
@@ -72,6 +73,7 @@ DRYNESS_LABEL = {
 }
 PHASES = ("washing", "drying", "done")
 DEFAULT_DRY_MINUTES = 60
+MIN_CANDIDATE_ROLES = 4  # v0.3.13: below this a device is "Other devices"
 POWER_THRESHOLD = 15.0  # W (v0.3.11: 5 W false-triggered on an idling circuit)
 IDLE_CEILING = 50.0  # W: readings below this outside the run count as idle
 IDLE_FACTOR = 3  # running threshold proposal = max(3 x idle peak, 15 W)
@@ -448,6 +450,8 @@ class Laundry:
                     }
                 )
         combo = self.combo_settings(machine_types)
+        if machine and self.config().get("combo"):
+            combo = {**combo, **self.dry_by_hand(combo)}
         counts: dict[str, int] = {}
         for grp in take_out:
             counts[grp["method"]] = counts.get(grp["method"], 0) + grp["count"]
@@ -512,6 +516,31 @@ class Laundry:
         if wash.get("notes"):
             lines.append(f"Before washing: {wash['notes']}")
         return lines
+
+    def dry_by_hand(self, combo: dict[str, Any]) -> dict[str, Any]:
+        """v0.3.13: drying the washer-dryer can't take, as steps to set by hand.
+
+        True unless a linked washer exposes a dryer heat, dryness or dry-time
+        role (e.g. Heather's SmartThings washer exposes none).
+        """
+        cfg = self.config()
+        settable = (
+            cfg["mode"] == "device"
+            and not cfg.get("status_only")
+            and not cfg.get("fallback")
+            and any(cfg["roles"].get(r) for r in ("dry_heat", "dry_level", "dry_time"))
+        )
+        if settable:
+            return {"by_hand": False, "hand_text": ""}
+        bits = [HEAT_LABEL.get(str(combo.get("heat")), ""),
+                DRYNESS_LABEL.get(str(combo.get("dryness")), "")]  # fmt: skip
+        if combo.get("minutes"):
+            bits.append(f"{combo['minutes']} min")
+        return {
+            "by_hand": True,
+            "hand_text": "Set drying on the washer: "
+            + " · ".join(b for b in bits if b),
+        }
 
     def _ref(self, g: Garment) -> dict[str, Any]:
         confirmed = self.hub.care.confirmed_fields(g)
@@ -602,6 +631,7 @@ class Laundry:
             "fallback": None,  # v0.3.9: {since, previous_mode, device_name}
             **stored,
         }
+        cfg["roles"] = appliance.dedupe_roles(cfg.get("roles") or {})  # v0.3.13
         # v0.3.11: the old 5 W default (saved with every config) false-triggers
         # on an idling circuit; only a value someone set by hand is kept.
         if cfg.get("power_threshold") == 5.0 and not cfg.get("threshold_set"):
@@ -625,6 +655,20 @@ class Laundry:
                         "invalid_role", f"Unknown role {role}", role=role
                     )
                 roles[role] = eid or None
+            # v0.3.13: one entity, one role (unless the pair may share).
+            for role, eid in roles.items():
+                for other, oeid in roles.items():
+                    if (
+                        eid
+                        and other != role
+                        and oeid == eid
+                        and not appliance.can_share(role, other)
+                    ):
+                        raise validation_error(
+                            "duplicate_role",
+                            f"{eid} is already used for {appliance.ROLE_LABELS[other]}",
+                            entity=eid,
+                        )
             cfg["roles"] = roles
         if changes.get("device_id") and changes["device_id"] != cfg.get("device_id"):
             found = self.detect(changes["device_id"])
@@ -675,6 +719,7 @@ class Laundry:
         return {
             **cfg,
             "role_labels": appliance.ROLE_LABELS,
+            **(self.roles_summary(cfg["roles"]) if cfg.get("device_id") else {}),
             "status": self.machine_status(),
             # v0.3.9: pause / resume buttons, the offline banner and re-detect.
             "can_pause": self.can_pause(),
@@ -722,67 +767,134 @@ class Laundry:
         entities = self._device_entities(device_id)
         platform = next((e["platform"] for e in entities if e.get("platform")), None)
         found = appliance.detect(entities, platform)
+        dev_name = device.name_by_user or device.name or "Washer"
+        by_entity = {eid: role for role, eid in found["roles"].items() if eid}
         return {
             **found,
-            "device": {
-                "id": device_id,
-                "name": device.name_by_user or device.name,
-                **_maker(device),
-            },
+            **self.roles_summary(found["roles"]),
+            "device": {"id": device_id, "name": dev_name, **_maker(device)},
             "entities": [
                 {
                     "entity_id": e["entity_id"],
-                    "name": e["original_name"] or e["entity_id"],
+                    "name": self._entity_label(
+                        e, dev_name, by_entity.get(e["entity_id"])
+                    ),
                     "options": appliance.options_of(e),
                 }
                 for e in entities
             ],
         }
 
-    def devices(self) -> list[dict[str, Any]]:
-        """Devices that look like a washer or dryer (for the picker)."""
+    @staticmethod
+    def _entity_label(entity: dict[str, Any], device: str, role: str | None) -> str:
+        """Its friendly name; with no name of its own, "Washer · Start"."""
+        if entity.get("original_name") or entity.get("name"):
+            friendly = (entity.get("attributes") or {}).get("friendly_name")
+            return str(friendly or entity.get("name") or entity["original_name"])
+        what = appliance.ROLE_LABELS.get(role or "", "").split(" (")[0] or (
+            str(entity["entity_id"]).split(".")[0].replace("_", " ").title()
+        )
+        return f"{device} · {what}"
+
+    @staticmethod
+    def roles_summary(roles: dict[str, str | None]) -> dict[str, Any]:
+        """v0.3.13: "14 of 19 roles filled · 5 not available on this washer"."""
+        filled = [r for r in appliance.ROLES if roles.get(r)]
+        derived = [
+            {"role": r, "from": src, "label": appliance.ROLE_LABELS[r],
+             "text": f"Calculated from {appliance.ROLE_LABELS[src]}"}
+            for r, src in appliance.DERIVED.items()
+            if not roles.get(r) and roles.get(src)
+        ]  # fmt: skip
+        derived_roles = {d["role"] for d in derived}
+        missing = [
+            appliance.ROLE_LABELS[r]
+            for r in appliance.ROLES
+            if not roles.get(r) and r not in derived_roles
+        ]
+        total = len(appliance.ROLES)
+        return {
+            "roles_filled": len(filled),
+            "roles_total": total,
+            "roles_derived": derived,
+            "roles_missing": missing,
+            "roles_text": (
+                f"{len(filled)} of {total} roles filled"
+                + (
+                    f" · {total - len(filled)} not available on this washer"
+                    if len(filled) < total
+                    else ""
+                )
+            ),
+        }
+
+    def devices(self, *, everything: bool = False) -> list[dict[str, Any]]:
+        """Devices that may be a washer or dryer (for the picker).
+
+        v0.3.13: never Laundry Hub's own device(s) or media players; a device
+        is a *candidate* when it has a washer signal (a machine-state or job
+        role, or "washer"/"dryer" in its model or entity names) and fills at
+        least 4 roles. Best first. ``everything`` keeps the non-candidates
+        (shown under "Other devices").
+        """
         dev_reg = dr.async_get(self.hub.hass)
         reg = er.async_get(self.hub.hass)
         words = ("wash", "dryer", "laundry", "washer")
+        signal_words = ("washer", "dryer", "washing", "laundry_machine")
         out = []
         for device in _devices(self.hub.hass, dev_reg, skip=self.hub.entry.entry_id):
             entries = er.async_entries_for_device(reg, device.id)
+            if not entries:
+                continue
+            if all(e.domain == "media_player" for e in entries):
+                continue  # speakers named "Laundry"
+            if any(
+                e.platform == DOMAIN or "laundry_hub" in e.entity_id for e in entries
+            ):
+                continue  # Laundry Hub itself (incl. its HACS update entity)
             label = device.name_by_user or device.name or ""
-            name = f"{label} {_maker(device)['model'] or ''}".lower()
-            text = name + " ".join(e.entity_id for e in entries)
+            model = _maker(device)["model"] or ""
+            name = f"{label} {model}".lower()
+            ids = " ".join(e.entity_id for e in entries)
             platforms = {e.platform for e in entries}
-            if any(w in text for w in words) or platforms & set(appliance.PROFILES):
-                if not entries:
-                    continue
-                profile = next(
-                    (
-                        appliance.profile_for(p)
-                        for p in platforms
-                        if appliance.profile_for(p)
-                    ),
-                    None,
-                )
-                # v0.3.12: how many roles detection fills, for the picker.
-                found = appliance.detect(self._device_entities(device.id),
-                                         next(iter(platforms), None))  # fmt: skip
-                filled = sum(1 for v in found["roles"].values() if v)
-                integration = (
+            if not (
+                any(w in name + ids for w in words)
+                or platforms & set(appliance.PROFILES)
+            ):
+                continue
+            profile = next(
+                (
+                    appliance.profile_for(p)
+                    for p in platforms
+                    if appliance.profile_for(p)
+                ),
+                None,
+            )
+            found = appliance.detect(
+                self._device_entities(device.id), next(iter(platforms), None)
+            )
+            filled = sum(1 for v in found["roles"].values() if v)
+            signal = any(
+                found["roles"].get(r) for r in appliance.WASHER_SIGNAL_ROLES
+            ) or any(w in f"{model} {ids}".lower() for w in signal_words)
+            candidate = signal and filled >= MIN_CANDIDATE_ROLES
+            if not candidate and not everything:
+                continue
+            out.append({
+                "id": device.id,
+                "name": device.name_by_user or device.name,
+                **_maker(device),
+                "profile": profile,
+                "integration": (
                     appliance.PROFILES[profile]["name"].split(" (")[0]
-                    if profile
-                    else self._integration_name(device)
-                )
-                out.append(
-                    {
-                        "id": device.id,
-                        "name": device.name_by_user or device.name,
-                        **_maker(device),
-                        "profile": profile,
-                        "integration": integration,
-                        "roles_filled": filled,
-                        "roles_total": len(appliance.ROLES),
-                        "combo": found["combo"],
-                    }
-                )
+                    if profile else self._integration_name(device)
+                ),
+                "roles_filled": filled,
+                "roles_total": len(appliance.ROLES),
+                "combo": found["combo"],
+                "candidate": candidate,
+            })  # fmt: skip
+        out.sort(key=lambda d: (-d["roles_filled"], str(d["name"]).lower()))
         return out
 
     def _integration_name(self, device: Any) -> str:
@@ -792,8 +904,12 @@ class Laundry:
         return entry.title if entry else "Unknown integration"
 
     def search(self) -> dict[str, Any]:
-        """v0.3.12: "Find washer": candidates, or why there are none."""
-        devices = self.devices()
+        """Find washer: candidates (best first), the other devices, or why none."""
+        found = self.devices(everything=True)
+        devices = [d for d in found if d["candidate"]]
+        others = [d for d in found if not d["candidate"]]
+        for i, d in enumerate(devices):
+            d["best"] = i == 0
         _LOGGER.debug(
             "Washer search: %d candidate(s): %s",
             len(devices),
@@ -806,11 +922,11 @@ class Laundry:
         reason = None
         if not devices:
             reason = (
-                "No device in Home Assistant has washer or dryer entities (names "
-                "with washer, dryer or laundry, or a SmartThings, Home Connect, LG "
-                "ThinQ, GE Home, Miele or Whirlpool appliance)."
+                "No device in Home Assistant looks like a washer: none has a "
+                "machine-state or cycle sensor, or washer/dryer in its name, with "
+                "at least 4 washer features."
             )
-        return {"devices": devices, "reason": reason}
+        return {"devices": devices, "others": others, "reason": reason}
 
     def _entities(self) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
@@ -980,7 +1096,15 @@ class Laundry:
             ],
             "dry": {
                 k: plan["machine"].get(k)
-                for k in ("heat", "dryness", "minutes", "label", "reason")
+                for k in (
+                    "heat",
+                    "dryness",
+                    "minutes",
+                    "label",
+                    "reason",
+                    "by_hand",
+                    "hand_text",
+                )
             },
             "started": now.isoformat(),
             "by": by,
@@ -1198,6 +1322,11 @@ class Laundry:
             message = (
                 f"Take out before drying: {listing}. The rest dries in the machine "
                 f"({load['dry'].get('label')})."
+                + (
+                    " This washer can't take drying settings: set them by hand."
+                    if load["dry"].get("by_hand")
+                    else ""
+                )
             )
         else:
             count = len(load["machine_ids"])

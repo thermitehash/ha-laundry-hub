@@ -176,10 +176,41 @@ export function washerFindSheet(ctx) {
   const devices = s.devices || [];
   if (!devices.length) return `${head}<div class="stack" data-section="washer-search"><strong>No washer found</strong>
     <span class="hint" style="margin:0">${lib.esc(s.reason || "")}</span>
-    <div class="row wrap"><button type="button" class="btn primary" data-act="useManual">Use Manual mode</button></div></div>`;
-  return `${head}<div class="stack" data-section="washer-search">${devices.map((d) => `<button type="button" class="pick-row" data-act="pickWasher" data-device="${lib.esc(d.id)}">
-      <span class="stack" style="gap:2px;flex:1;text-align:left"><strong>${lib.esc(d.name || d.id)}</strong>
-      <span class="sub">${lib.esc(d.integration || "")} · ${d.roles_filled} of ${d.roles_total} roles${d.combo ? " · washer-dryer" : ""}</span></span>${lib.ICON.chevron}</button>`).join("")}</div>`;
+    <div class="row wrap"><button type="button" class="btn primary" data-act="useManual">Use Manual mode</button></div>
+    ${(s.others || []).length ? `<button type="button" class="link" data-act="toggleOtherWashers" data-section="other-devices">${s.showOthers ? "Hide other devices" : `Other devices (${s.others.length})`}</button>${s.showOthers ? s.others.map((d) => `<button type="button" class="pick-row" data-act="pickWasher" data-device="${lib.esc(d.id)}"><span class="stack" style="gap:2px;flex:1;text-align:left"><strong>${lib.esc(d.name || d.id)}</strong><span class="sub">${lib.esc(d.integration || "")} · ${d.roles_filled} of ${d.roles_total} roles</span></span></button>`).join("") : ""}` : ""}</div>`;
+  const item = (d) => `<button type="button" class="pick-row" data-act="pickWasher" data-device="${lib.esc(d.id)}">
+      <span class="stack" style="gap:2px;flex:1;min-width:0;text-align:left"><strong>${lib.esc(d.name || d.id)}${d.best ? ' <span class="best-badge">Best match</span>' : ""}</strong>
+      <span class="sub">${lib.esc(d.integration || "")} · ${d.roles_filled} of ${d.roles_total} roles${d.combo ? " · washer-dryer" : ""}</span></span>${lib.ICON.chevron}</button>`;
+  const others = s.others || [];
+  return `${head}<div class="stack" data-section="washer-search">${devices.map(item).join("")}
+    ${others.length ? `<button type="button" class="link" data-act="toggleOtherWashers" aria-expanded="${Boolean(s.showOthers)}" data-section="other-devices">${s.showOthers ? "Hide other devices" : `Other devices (${others.length})`}</button>
+      ${s.showOthers ? `<div class="stack" data-section="other-list">${others.map(item).join("")}</div>` : ""}` : ""}</div>`;
+}
+
+// v0.3.13: the roles form (behind "Roles"): two-line picks (friendly name,
+// then the entity id), a calculated Time remaining, unfilled roles named.
+function rolesForm(ctx, w, det, roles, labels, entities) {
+  const { lib } = ctx;
+  const byId = Object.fromEntries(entities.map((e) => [e.entity_id, e]));
+  const derived = Object.fromEntries((w.roles_derived || det.roles_derived || []).map((d) => [d.role, d]));
+  const missing = new Set(w.roles_missing || det.roles_missing || []);
+  const row = (role) => {
+    if (!roles[role] && derived[role]) {
+      return `<div class="role-row" data-role="${role}"><span class="role-label">${lib.esc(labels[role])}</span><span class="sub">${lib.esc(derived[role].text)}</span></div>`;
+    }
+    const pick = roles[role] ? byId[roles[role]] : null;
+    return `<label class="role-row" data-role="${role}"><span class="role-label">${lib.esc(labels[role])}</span>
+      <select class="input" name="role_${role}"><option value="">${missing.has(labels[role]) ? "Not exposed by this washer" : "—"}</option>${entities.map((e) => `<option value="${lib.esc(e.entity_id)}" ${roles[role] === e.entity_id ? "selected" : ""}>${lib.esc(e.name)}</option>`).join("")}</select>
+      ${pick ? `<span class="role-entity">${lib.esc(pick.entity_id)}</span>` : ""}</label>`;
+  };
+  const order = Object.keys(labels);
+  const filled = order.filter((r) => roles[r] || derived[r]);
+  const unfilled = order.filter((r) => !roles[r] && !derived[r]);
+  return `<form class="stack" data-submit="saveRoles" data-section="washer-roles">
+    <span class="sub">Filled from ${lib.esc(det.device.name || "the device")}. Change any that are wrong.</span>
+    ${filled.map(row).join("")}
+    ${unfilled.length ? `<span class="sub" style="margin-top:6px" data-section="roles-missing">Not exposed by this washer: ${lib.esc(unfilled.map((r) => labels[r]).join(", "))}</span>${unfilled.map(row).join("")}` : ""}
+    <button class="btn small" style="align-self:flex-start">Save roles</button></form>`;
 }
 
 function washerCard(ctx) {
@@ -199,12 +230,11 @@ function washerCard(ctx) {
   // 1. The linked washer.
   const washer = `<div class="row wrap" data-section="washer-link"><span class="stack" style="gap:2px;flex:1 1 160px;min-width:0">
       <strong>${linked ? lib.esc(w.device_name || "Washer") : "No washer linked"}</strong>
-      <span class="sub">${linked ? lib.esc(w.profile_name || "Generic") : "Link one to follow it and set its programs."}</span></span>
+      <span class="sub">${linked ? lib.esc(w.profile_name || "Generic") : "Link one to follow it and set its programs."}</span>
+      ${linked && w.roles_text ? `<span class="sub" data-section="roles-summary">${lib.esc(w.roles_text)}</span>` : ""}</span>
       <button type="button" class="btn small" data-act="findWasher">${linked ? "Change" : "Find washer"}</button>
-      ${linked ? `<button type="button" class="btn small" data-act="detectWasher">Roles</button>` : ""}</div>
-    ${det && linked ? `<form class="stack" data-submit="saveRoles" data-section="washer-roles"><span class="sub">Laundry Hub filled these from ${lib.esc(det.device.name || "the device")}. Change any that are wrong.</span>
-      ${Object.keys(labels).map((role) => `<label class="field">${lib.esc(labels[role])}<select class="input" name="role_${role}"><option value="">—</option>${entities.map((e) => `<option value="${lib.esc(e.entity_id)}" ${roles[role] === e.entity_id ? "selected" : ""}>${lib.esc(e.name)} (${lib.esc(e.entity_id)})</option>`).join("")}</select></label>`).join("")}
-      <button class="btn small" style="align-self:flex-start">Save roles</button></form>` : ""}`;
+      ${linked ? `<button type="button" class="btn small" data-act="detectWasher" aria-expanded="${Boolean(det)}">${det ? "Hide roles" : "Roles"}</button>` : ""}</div>
+    ${det && linked ? rolesForm(ctx, w, det, roles, labels, entities) : ""}`;
   // 2. The mode.
   const mode = `<div class="stack" style="gap:6px" data-section="washer-mode"><span class="sub">Follow loads with</span>
       <div class="chips wrap" role="radiogroup">${MODE_CHIPS.map(([m, label]) => `<button type="button" class="chip" role="radio" data-act="washerMode" data-mode="${m}" aria-checked="${w.mode === m}" aria-pressed="${w.mode === m}" ${m === "device" && !linked ? "disabled" : ""}>${label}</button>`).join("")}</div>
@@ -352,11 +382,14 @@ export const actions = {
     ctx.update({ sheet: { kind: "washerFind", busy: true } });
     try {
       const res = await ctx.hass.callWS({ type: "laundry_hub/washer/devices" });
-      ctx.update({ sheet: { kind: "washerFind", devices: res.devices || [], reason: res.reason } });
+      ctx.update({ sheet: { kind: "washerFind", devices: res.devices || [], others: res.others || [], reason: res.reason } });
     } catch (err) {
       console.error("Laundry Hub: washer search failed", err);
       ctx.update({ sheet: { kind: "washerFind", error: ctx.lib.errorText(err) } });
     }
+  },
+  toggleOtherWashers(ctx) {
+    ctx.update({ sheet: { ...ctx.state.sheet, showOthers: !ctx.state.sheet.showOthers } });
   },
   async useManual(ctx) {
     ctx.state.sheet = null;
@@ -366,8 +399,7 @@ export const actions = {
     ctx.state.sheet = null;
     const res = await ctx.ws("washer/config", { device_id: el.dataset.device, mode: "device" });
     if (!res) return;
-    const det = await ctx.ws("washer/detect", { device_id: el.dataset.device });
-    ctx.state.washerDetect = det || null;
+    ctx.state.washerDetect = null;  // v0.3.13: roles stay behind the Roles button
     ctx.toast(`Linked ${res.device_name || "the washer"} (${res.profile_name || "Generic"})`);
     ctx.reload();
   },

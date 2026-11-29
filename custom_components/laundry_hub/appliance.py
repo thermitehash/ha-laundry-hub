@@ -47,6 +47,34 @@ SETTING_ROLES = (
 )
 CONTROL_ROLES = ("start",)
 ROLES = STATUS_ROLES + SETTING_ROLES + CONTROL_ROLES
+# v0.3.13: roles that may share one entity (some brands report the cycle
+# phase in the machine-state sensor). Every other role gets its own entity.
+SHARED_OK = (frozenset({"machine_state", "job_state"}),)
+# Time remaining can be worked out from a completion timestamp.
+DERIVED = {"time_remaining": "completion_time"}
+WASHER_SIGNAL_ROLES = ("machine_state", "job_state")
+
+
+def can_share(role_a: str, role_b: str) -> bool:
+    """Whether two roles may point at the same entity."""
+    return frozenset({role_a, role_b}) in SHARED_OK
+
+
+def dedupe_roles(roles: dict[str, str | None]) -> dict[str, str | None]:
+    """Keep each entity on its first role (in ROLES order) unless sharing is allowed."""
+    out: dict[str, str | None] = dict.fromkeys(ROLES)
+    owner: dict[str, str] = {}
+    for role in ROLES:
+        eid = roles.get(role)
+        if not eid:
+            continue
+        first = owner.get(eid)
+        if first is not None and not can_share(first, role):
+            continue  # already someone else's
+        owner.setdefault(eid, role)
+        out[role] = eid
+    return out
+
 
 ROLE_LABELS = {
     "machine_state": "Machine state",

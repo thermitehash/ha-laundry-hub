@@ -118,7 +118,7 @@ function planBody(ctx, plan) {
   const t = plan.take_out;
   return `${offlineBanner(ctx)}<span class="sub" data-section="wash-settings">${lib.esc(plan.wash_summary)} · about ${plan.cycle_minutes} min</span>${steps}
     ${plan.notes ? `<span class="hint" style="margin:0">${lib.esc(plan.notes)}</span>` : ""}
-    ${m.count ? `<strong>${lib.esc(m.text)}</strong>${m.reason ? `<span class="sub">${lib.esc(m.reason)}</span>` : ""}${refThumbs(ctx, m.garments)}` : ""}
+    ${m.count ? `<strong>${lib.esc(m.text)}</strong>${m.reason ? `<span class="sub">${lib.esc(m.reason)}</span>` : ""}${m.by_hand ? `<span class="banner" data-section="dry-by-hand">${lib.esc(m.hand_text)} (this washer can't take drying settings)</span>` : ""}${refThumbs(ctx, m.garments)}` : ""}
     ${t.count ? `<strong>${lib.esc(t.text)}</strong>${t.groups.map((g) => `<span class="sub">${lib.esc(g.name)} (${g.count}): ${lib.esc(g.instructions)}</span>${refThumbs(ctx, g.garments)}`).join("")}` : ""}
     ${plan.suggested ? `<span class="hint" style="margin:0">${plan.suggested} with care still suggested</span>` : ""}`;
 }
@@ -134,7 +134,7 @@ function washCard(ctx, inWash) {
       <div class="row"><strong style="flex:1">${lib.esc(load.name)} · ${PHASE_LABEL[load.phase] || load.phase}</strong>
         ${ends ? `<span class="sub">until about ${lib.esc(hhmm(ends))}</span>` : ""}</div>
       <span class="sub">${load.mode === "manual" ? "Timer" : load.mode === "power" ? "Power sensor" : "Following the washer"}${load.combo ? " · washer-dryer" : ""}</span>
-      ${machine.length ? `<span class="sub">Dry in machine: ${machine.length}${load.dry && load.dry.label ? ` (${lib.esc(load.dry.label)})` : ""}${load.dry && load.dry.reason ? ` · ${lib.esc(load.dry.reason)}` : ""}</span>${refThumbs(ctx, machine)}` : ""}
+      ${machine.length ? `<span class="sub">Dry in machine: ${machine.length}${load.dry && load.dry.label ? ` (${lib.esc(load.dry.label)})` : ""}${load.dry && load.dry.reason ? ` · ${lib.esc(load.dry.reason)}` : ""}</span>${load.dry && load.dry.by_hand ? `<span class="banner" data-section="dry-by-hand">${lib.esc(load.dry.hand_text)} (this washer can't take drying settings)</span>` : ""}${refThumbs(ctx, machine)}` : ""}
       ${take.length ? `<span class="sub">Take out before drying: ${take.length}${load.take_out_text ? ` — ${lib.esc(load.take_out_text)}` : ""}</span>${refThumbs(ctx, take)}` : ""}
       ${offlineBanner(ctx)}
       <div class="row wrap">
