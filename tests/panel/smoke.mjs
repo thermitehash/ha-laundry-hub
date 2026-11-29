@@ -237,13 +237,15 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   // status (lifecycle) and the listing on the garment page.
   t = await text(page);
   if (!t.includes("Days & suggestions") || !t.includes("Rotation")) fail(`${tag}: schedule settings`);
+  if (!t.includes("Evening ends at") || !t.includes("Choose it in Configure → Weather")) fail(`${tag}: v0.3.6 settings (evening, weather)`);
   await sr(page, "const f = root.querySelector('form[data-submit=saveSchedule]'); f.querySelector('input[name=rotation]').value = 'uniform, off, off'; f.querySelector('select[name=deliver]').value = 'before_shift'; f.querySelector('input[name=override_day]').value = '2026-12-24'; f.querySelector('select[name=override_type]').value = 'away'; f.requestSubmit();");
   await page.waitForTimeout(200);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/owner/settings").pop());
-  if (!uc || !uc.schedule || uc.schedule.rotation?.pattern?.join() !== "uniform,off,off" || uc.schedule.deliver !== "before_shift" || uc.schedule.overrides?.["2026-12-24"] !== "away" || uc.schedule.shift_hours !== 12) fail(`${tag}: schedule save ${JSON.stringify(uc)}`);
+  if (!uc || !uc.schedule || uc.schedule.rotation?.pattern?.join() !== "uniform,off,off" || uc.schedule.deliver !== "before_shift" || uc.schedule.overrides?.["2026-12-24"] !== "away" || uc.schedule.shift_hours !== 12 || uc.schedule.evening !== "21:00") fail(`${tag}: schedule save ${JSON.stringify(uc)}`);
   await page.evaluate(() => {
     const p = window.__payload;
-    p.suggestions = { "person.heather": { owner: "person.heather", date: "2026-11-30", day_type: "uniform", context: "uniform", weather: { temperature_c: 4, condition: "rainy", warmth: 5, rain: true }, anchor: null,
+    p.weather = { entity: "weather.kdec_daynight", name: "KDEC day/night", available: true, hourly: false, twice_daily: true, daily: false, recommended: null };
+    p.suggestions = { "person.heather": { owner: "person.heather", date: "2026-11-30", day_type: "uniform", context: "uniform", window_label: "Shift 07:00–07:00 from calendar", weather: { temperature_c: 4, condition: "rainy", warmth: 5, rain: true }, anchor: null,
       outfits: [{ id: "o1", garment_ids: ["g01", "g02"], source: "ai", wildcard: false, note: "Warm and dry", score: 1 }, { id: "o2", garment_ids: ["g02"], source: "local", wildcard: true, note: null, score: 0.5 }] } };
     p.stats = { "person.heather": { garments: 5, worn_90d: 3, unworn_90d: 2, worn_90d_pct: 60, unworn_ids: [], most_worn: [], best_cost_per_wear: [] } };
     p.garments.find((x) => x.id === "g01").still_want = { asked_at: new Date().toISOString(), skips: 8, eligible_days: 130 };
@@ -253,7 +255,7 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!(await text(page)).includes("Worn in the last 90 days: 60%")) fail(`${tag}: stats line`);
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
   t = await text(page);
-  for (const s of ["Uniform day · 4°C, rain", "Warm and dry", "Wildcard", "Wear this", "Still want the", "Donate", "Sell"]) if (!t.includes(s)) fail(`${tag} home today: missing "${s}"`);
+  for (const s of ["Uniform day · 4°C, rain", "Shift 07:00–07:00 from calendar", "Warm and dry", "Wildcard", "Wear this", "Still want the", "Donate", "Sell"]) if (!t.includes(s)) fail(`${tag} home today: missing "${s}"`);
   await noHScroll(page, `${tag} home today`);
   await shot(page, `${tag}-today`);
   await click(page, '[data-act="suggestRespond"][data-outfit="o1"][data-response="skip"]'); await settle(page);

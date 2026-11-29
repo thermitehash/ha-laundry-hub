@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 
@@ -96,7 +96,6 @@ BASE_VIEW_KEYS = (
 )  # fmt: skip
 MISSING_REFRESH = timedelta(hours=1)
 OUTING_CHECK = timedelta(minutes=15)  # "out 4 h without a closet return = worn"
-DAY_ENDS = time(21, 0)  # v0.3.5: a day off's "out" window: the morning to 21:00
 LOCATIONS = (*CLOSET_STATIONS, STATE_IN_WASH, STATE_DRYING)
 LINK_WINDOW = timedelta(minutes=2)  # "Attach tag": the next unknown tap links
 # How much a manually set state is trusted as it ages (v0.2.8). Station taps
@@ -427,18 +426,35 @@ class LaundryHub:
     @staticmethod
     def _out_window(
         owner: str, local: datetime, day: dict[str, Any], cfg: dict[str, Any]
-    ) -> tuple[datetime, datetime]:
-        """The hours the person will be out today (v0.3.5): the shift, or the day."""
+    ) -> tuple[datetime, datetime, str]:
+        """The hours the person will be out today, and a label for them.
+
+        Work/uniform days: the shift (a calendar event's own start and end, or
+        the shift length). Other days: the morning to "Evening ends at".
+        """
         del owner
         start = dt_util.parse_datetime(day.get("shift_start") or "")
         end = dt_util.parse_datetime(day.get("shift_end") or "")
         if start is not None and end is not None and end > local:
-            return max(start, local), end
+            source = (
+                "from calendar"
+                if day.get("shift_from") == "calendar"
+                else "shift length"
+            )
+            label = (
+                f"Shift {dt_util.as_local(start):%H:%M}–{dt_util.as_local(end):%H:%M} "
+                f"{source}"
+            )
+            return max(start, local), end, label
         morning = datetime.combine(
             local.date(), parse_hhmm(cfg.get("morning")), tzinfo=local.tzinfo
         )
-        evening = datetime.combine(local.date(), DAY_ENDS, tzinfo=local.tzinfo)
-        return max(morning, local), max(evening, local + timedelta(hours=1))
+        evening = datetime.combine(
+            local.date(), parse_hhmm(cfg.get("evening"), "21:00"), tzinfo=local.tzinfo
+        )
+        begin = max(morning, local)
+        finish = max(evening, local + timedelta(hours=1))
+        return begin, finish, f"Day {begin:%H:%M}–{finish:%H:%M}"
 
     async def async_suggestion_push(self, now: datetime) -> None:
         """Push today's suggestion: in the morning or an hour before the shift."""
@@ -464,8 +480,9 @@ class LaundryHub:
             if local < due:
                 continue
             self.catalog.set_owner_settings(owner, suggest_last_push=today)
+            start, end, label = self._out_window(owner, local, day, cfg)
             answer = await self.suggest.async_suggest(
-                owner, now=now, window=self._out_window(owner, local, day, cfg)
+                owner, now=now, window=(start, end), window_label=label
             )
             if not answer["outfits"]:
                 continue
@@ -1985,6 +2002,7 @@ class LaundryHub:
                 if self.suggest.stale_reason(answer, now) is None
             },
             "stats": {owner: self.stats(owner) for owner in self.all_owners()},
+            "weather": self.suggest.weather_info(),  # v0.3.6: for Settings
             # v0.3.2: Tried & returned, per person.
             "tryons": {
                 owner: self.tryons.summary(owner) for owner in self.all_owners()

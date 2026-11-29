@@ -268,7 +268,7 @@ Each person's `schedule` (in `owners[...]` and `owner/settings`):
  "week": {"mon": "work", "tue": "work", "wed": "work", "thu": "work", "fri": "work",
           "sat": "off", "sun": "off"},
  "rotation": {"anchor": "2026-11-30", "pattern": ["uniform", "off", "off"]},
- "shift_start": "07:00", "shift_hours": 12, "uniform": true,
+ "shift_start": "07:00", "shift_hours": 12, "evening": "21:00", "uniform": true,
  "deliver": "before_shift", "morning": "07:00",
  "overrides": {"2026-12-24": "away"}}
 ```
@@ -289,7 +289,11 @@ Each person's `schedule` (in `owners[...]` and `owner/settings`):
   `low_c`, `precip_chance`, `wind_kmh`, `layer`, `source` (`forecast`|`current`) and
   `window`. The latest answer per person survives restarts and is regenerated (local
   ranking) after midnight, a day-type change or a forecast change that changes the clothes;
-  `refreshed_because` says which. Returns →
+  `refreshed_because` says which. 0.3.6: `window_label` names the hours used ("Shift
+  06:30–06:30 from calendar", "Shift 07:00–07:00 shift length", "Day 07:05–21:00", "Next
+  12 hours"). A calendar work event's own start and end set the shift; `shift_length` is the
+  fallback. `data.weather` is `{entity, name, available, hourly, twice_daily, daily,
+  recommended}` (with no entity chosen, `recommended` is a suggestion). Returns →
 
 ```json
 {"owner": "person.heather", "date": "2026-11-30", "day_type": "uniform",

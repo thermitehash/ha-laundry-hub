@@ -56,6 +56,7 @@ DEFAULT_SCHEDULE: dict[str, Any] = {
     "uniform": False,  # work days are uniform days (calendar/inferred work → uniform)
     "deliver": "off",
     "morning": "07:00",
+    "evening": "21:00",  # v0.3.6: when a day off's "out" window ends
     "overrides": {},
 }
 
@@ -156,9 +157,15 @@ class Schedules:
 
     def _calendar_day(
         self, owner: str, day: date, cfg: dict[str, Any]
-    ) -> tuple[str, datetime | None]:
+    ) -> tuple[str, datetime | None, datetime | None]:
+        """(day type, event start, event end) from the calendar.
+
+        A timed work event belongs to the day it starts (overnight and 24 h
+        shifts included). Its tail only makes the next day a work day if it
+        runs past noon. An all-day event covers each of its dates. Away wins.
+        """
         found: str | None = None
-        start_at: datetime | None = None
+        shift: tuple[datetime, datetime] | None = None
         for event in self._events.get(owner, []):
             begin = _event_time(event.get("start"), start=True)
             end = _event_time(event.get("end"), start=False)
@@ -171,12 +178,18 @@ class Schedules:
                 str(event.get("summary") or ""), uniform=cfg["uniform"]
             )
             if kind == "away":
-                return "away", None
-            if kind is not None:
-                found = kind
-                if begin.date() == day and (start_at is None or begin < start_at):
-                    start_at = begin if "T" in str(event.get("start")) else None
-        return (found or "off"), start_at
+                return "away", None, None
+            if kind is None:
+                continue
+            timed = "T" in str(event.get("start"))
+            if timed and begin < day_start and end <= day_start + timedelta(hours=12):
+                continue  # just the tail of yesterday's shift
+            found = kind
+            if timed and (shift is None or begin < shift[0]):
+                shift = (begin, end)
+        if shift is None:
+            return (found or "off"), None, None
+        return (found or "off"), shift[0], shift[1]
 
     # --- inference ---------------------------------------------------------------
 
@@ -213,16 +226,18 @@ class Schedules:
                 "source": "default",
                 "shift_start": None,
                 "shift_end": None,
+                "shift_from": None,
             }
         cfg = self.config(owner)
         shift = parse_hhmm(cfg.get("shift_start"))
         tz = dt_util.get_default_time_zone()
         default_start = datetime.combine(day, shift, tzinfo=tz)
         override = cfg["overrides"].get(day.isoformat())
+        event_end: datetime | None = None
         if override in DAY_TYPES:
             kind, source, start = override, "override", default_start
         elif cfg["source"] == "calendar" and cfg.get("calendar"):
-            kind, event_start = self._calendar_day(owner, day, cfg)
+            kind, event_start, event_end = self._calendar_day(owner, day, cfg)
             source = "calendar"
             start = event_start or default_start
         elif cfg["source"] == "inferred":
@@ -237,11 +252,18 @@ class Schedules:
             span = timedelta(hours=max(1, min(48, float(hours))))
         except (TypeError, ValueError):
             span = timedelta(hours=12)
+        end = event_end if event_end is not None else start + span
         return {
             "type": kind,
             "source": source,
             "shift_start": start.isoformat() if working else None,
-            "shift_end": (start + span).isoformat() if working else None,
+            "shift_end": end.isoformat() if working else None,
+            # v0.3.6: the calendar event's own times, or the shift length fallback.
+            "shift_from": (
+                ("calendar" if event_end is not None else "shift_length")
+                if working
+                else None
+            ),
         }
 
 
