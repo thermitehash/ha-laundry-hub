@@ -106,6 +106,22 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   never sent to the AI provider, never in notifications, and are redacted from diagnostics.
   Family members only see their own.
 
+## Outfit suggestions (v0.3.1)
+
+- **Home → Suggest an outfit** (or Occasion / Athletic): up to three outfits from what's
+  clean, what's on the pile and things you haven't worn in a while, matched to your day and
+  the weather (pick a weather entity in Configure). One is a wildcard.
+- **Days** (Settings → Days & suggestions): a weekly plan, a rotation such as 24 on / 48
+  off, a calendar ("shift" = work, "DMAT"/"deployment"/"travel" = away) or what you usually
+  wear. Uniform days suggest only the uniform; no phone suggestion on away days.
+- **On your phone** each morning or an hour before the shift, with Wear this / Skip.
+- **Still want this?** after 8 skips and 120 unworn days: Keep, Store, Donate or Sell (a
+  listing with a suggested price). Sold and donated garments free their tag.
+- **Stats:** `sensor.laundry_hub_<person>_worn_90d_pct` and `_unworn_90d` (uniforms not
+  counted).
+- With an AI Task entity, the AI only sees garment names and descriptions: never photos,
+  fit, weight or measurements.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is admin-only and built for phones first: a bottom tab bar on

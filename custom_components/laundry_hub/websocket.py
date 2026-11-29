@@ -42,8 +42,10 @@ from .const import (
     VERSION,
 )
 from .photos import thumb_name
+from .schedule import DAY_TYPES, DELIVERY, SOURCES as SCHEDULE_SOURCES, WEEKDAYS
 from .services import LOCATION_CHOICES
-from .taxonomy import DESCRIPTION_FIELDS, WEAR_FOR
+from .suggest import CONTEXTS as SUGGEST_CONTEXTS
+from .taxonomy import DESCRIPTION_FIELDS, LIFECYCLES, WEAR_FOR
 
 if TYPE_CHECKING:
     from .hub import LaundryHub
@@ -241,9 +243,10 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
              "by": link.get("by")}
             if link else None
         )  # fmt: skip
-    data["owners"] = {
-        k: v for k, v in (data.get("owners") or {}).items() if k == caller.owner
-    }
+    for key in ("owners", "suggestions", "stats"):  # v0.3.1: per person
+        data[key] = {
+            k: v for k, v in (data.get(key) or {}).items() if k == caller.owner
+        }
     if data.get("purchases") is not None:
         visible = [
             c for c in hub.catalog.purchases.values() if can_see_card(caller, hub, c)
@@ -1452,6 +1455,32 @@ async def ws_fit_pause(
     return {"paused_until": until, "owner": hub.owner_view(owner)}
 
 
+_HHMM = vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$")
+_DAY = vol.In(list(DAY_TYPES))
+_SCHEDULE = vol.Schema(
+    {
+        vol.Optional("source"): vol.In(list(SCHEDULE_SOURCES)),
+        vol.Optional("calendar"): vol.Any(None, vol.Match(r"^calendar\.[a-z0-9_]+$")),
+        vol.Optional("week"): vol.Schema({vol.In(list(WEEKDAYS)): _DAY}),
+        vol.Optional("rotation"): vol.Any(
+            None,
+            vol.Schema(
+                {
+                    vol.Required("anchor"): vol.Match(r"^\d{4}-\d{2}-\d{2}$"),
+                    vol.Required("pattern"): vol.All([_DAY], vol.Length(min=1, max=28)),
+                }
+            ),
+        ),
+        vol.Optional("shift_start"): _HHMM,
+        vol.Optional("uniform"): bool,
+        vol.Optional("deliver"): vol.In(list(DELIVERY)),
+        vol.Optional("morning"): _HHMM,
+        vol.Optional("overrides"): vol.Schema(
+            {vol.Match(r"^\d{4}-\d{2}-\d{2}$"): vol.Any(None, _DAY)}
+        ),
+    }
+)
+
 _MEASUREMENTS = vol.Schema(
     {
         vol.Optional(key): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(0, 400)))
@@ -1478,6 +1507,7 @@ _MEASUREMENTS = vol.Schema(
                 vol.Optional("time"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
             }
         ),
+        vol.Optional("schedule"): _SCHEDULE,
     }
 )
 @websocket_api.async_response
@@ -1504,6 +1534,21 @@ async def ws_owner_settings(
         }
     if "pile_reminder" in msg:
         changes["pile_reminder"] = {**current["pile_reminder"], **msg["pile_reminder"]}
+    if "schedule" in msg:  # v0.3.1; an override of null removes that day's override
+        schedule = {**hub.schedule.config(owner), **msg["schedule"]}
+        if "week" in msg["schedule"]:
+            schedule["week"] = {
+                **hub.schedule.config(owner)["week"],
+                **msg["schedule"]["week"],
+            }
+        overrides = dict(hub.schedule.config(owner)["overrides"])
+        for day, kind in (msg["schedule"].get("overrides") or {}).items():
+            if kind is None:
+                overrides.pop(day, None)
+            else:
+                overrides[day] = kind
+        schedule["overrides"] = overrides
+        changes["schedule"] = schedule
     if changes.get("child"):
         changes["weight_entity"] = None  # no weight triggers for children
     if "weight_entity" in changes and changes["weight_entity"] != current.get(
@@ -1536,6 +1581,140 @@ async def ws_pile_action(
     garment = hub.resolve_garment(msg["garment_id"])
     hub.pile_action(garment, msg["action"])
     return {"garment": hub.garment_view(garment)}
+
+
+# --- suggestions, "Still want this?", lifecycle, stats (v0.3.1) ---------------
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/suggest/get",
+        vol.Optional("owner"): _str,
+        vol.Optional("context", default="auto"): vol.In(list(SUGGEST_CONTEXTS)),
+        vol.Optional("refresh", default=True): bool,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_suggest_get(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Today's outfit suggestions for one person (members: their own)."""
+    owner = _own_owner(hub, msg)
+    if not msg["refresh"] and owner in hub.suggest.latest:
+        return hub.suggest.latest[owner]
+    answer = await hub.suggest.async_suggest(owner, context=msg["context"])
+    hub.notify_changed()
+    return answer
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/suggest/respond",
+        vol.Optional("owner"): _str,
+        vol.Required("outfit_id"): _str,
+        vol.Required("response"): vol.In(["wear", "skip"]),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_suggest_respond(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Wear this / Skip on a suggested outfit."""
+    owner = _own_owner(hub, msg)
+    return {"outfit": hub.suggest.respond(owner, msg["outfit_id"], msg["response"])}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/still_want",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("garment_id"): _str,
+        vol.Required("choice"): vol.In(["keep", "store", "donate", "sell"]),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_still_want(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Answer "Still want this?" (sell writes a listing and a price estimate)."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    await hub.async_still_want(garment, msg["choice"])
+    view = hub.garment_view(garment)
+    _sign_garment(view, _signer(hass, connection))
+    return {"garment": view}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/lifecycle",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("garment_id"): _str,
+        vol.Required("lifecycle"): vol.In(list(LIFECYCLES)),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_lifecycle(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Active, stored, for sale, sold or donated (sold/donated free the tag)."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    hub.set_lifecycle(garment, msg["lifecycle"])
+    view = hub.garment_view(garment)
+    _sign_garment(view, _signer(hass, connection))
+    return {"garment": view}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/listing",
+        vol.Required("garment_id"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_listing(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Write (or rewrite) a resale listing with a price estimate."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    listing = await hub.async_make_listing(garment)
+    return {"listing": listing}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/stats/get", vol.Optional("owner"): _str}
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_stats(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Wear stats for one person (uniforms left out)."""
+    return hub.stats(_own_owner(hub, msg))
 
 
 # --- app API (v0.2.3) ---------------------------------------------------------
@@ -1621,6 +1800,8 @@ def capabilities(hub: LaundryHub) -> list[str]:
     """Features the app may show (more arrive in later versions)."""
     caps = ["phone_tap", "changes", "if_rev", "untagged_garments", "wear_log"]
     caps.extend(["wear_tracking", "fit"])  # v0.3.0
+    if hub.wardrobe.enabled:
+        caps.extend(["suggestions", "donate_sell"])  # v0.3.1
     if app_access(hub) == ACCESS_HOUSEHOLD:
         caps.append("member_enroll")
     if hub.wardrobe.enabled:
@@ -1838,5 +2019,11 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_fit_pause,
         ws_owner_settings,
         ws_pile_action,
+        ws_suggest_get,
+        ws_suggest_respond,
+        ws_still_want,
+        ws_lifecycle,
+        ws_listing,
+        ws_stats,
     ):
         websocket_api.async_register_command(hass, handler)

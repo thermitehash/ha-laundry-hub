@@ -401,6 +401,62 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.waitForTimeout(200);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/owner/settings").pop());
   if (!uc || uc.fit_enabled !== true || uc.owner !== "person.heather" || uc.show_fit_scores !== false) fail(`${tag}: owner settings ${JSON.stringify(uc)}`);
+
+  // v0.3.1: schedule + stats in Settings; Today's outfits and "Still want this?" on Home;
+  // status (lifecycle) and the listing on the garment page.
+  t = await text(page);
+  if (!t.includes("Days & suggestions") || !t.includes("Rotation")) fail(`${tag}: schedule settings`);
+  await sr(page, "const f = root.querySelector('form[data-submit=saveSchedule]'); f.querySelector('input[name=rotation]').value = 'uniform, off, off'; f.querySelector('select[name=deliver]').value = 'before_shift'; f.querySelector('input[name=override_day]').value = '2026-12-24'; f.querySelector('select[name=override_type]').value = 'away'; f.requestSubmit();");
+  await page.waitForTimeout(200);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/owner/settings").pop());
+  if (!uc || !uc.schedule || uc.schedule.rotation?.pattern?.join() !== "uniform,off,off" || uc.schedule.deliver !== "before_shift" || uc.schedule.overrides?.["2026-12-24"] !== "away") fail(`${tag}: schedule save ${JSON.stringify(uc)}`);
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.suggestions = { "person.heather": { owner: "person.heather", date: "2026-11-30", day_type: "uniform", context: "uniform", weather: { temperature_c: 4, condition: "rainy", warmth: 5, rain: true }, anchor: null,
+      outfits: [{ id: "o1", garment_ids: ["g01", "g02"], source: "ai", wildcard: false, note: "Warm and dry", score: 1 }, { id: "o2", garment_ids: ["g02"], source: "local", wildcard: true, note: null, score: 0.5 }] } };
+    p.stats = { "person.heather": { garments: 5, worn_90d: 3, unworn_90d: 2, worn_90d_pct: 60, unworn_ids: [], most_worn: [], best_cost_per_wear: [] } };
+    p.garments.find((x) => x.id === "g01").still_want = { asked_at: new Date().toISOString(), skips: 8, eligible_days: 130 };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  if (!(await text(page)).includes("Worn in the last 90 days: 60%")) fail(`${tag}: stats line`);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+  t = await text(page);
+  for (const s of ["Uniform day · 4°C, rain", "Warm and dry", "Wildcard", "Wear this", "Still want the", "Donate", "Sell"]) if (!t.includes(s)) fail(`${tag} home today: missing "${s}"`);
+  await noHScroll(page, `${tag} home today`);
+  await shot(page, `${tag}-today`);
+  await click(page, '[data-act="suggestRespond"][data-outfit="o1"][data-response="skip"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/suggest/respond").pop());
+  if (!uc || uc.outfit_id !== "o1" || uc.response !== "skip" || uc.owner !== "person.heather") fail(`${tag}: suggest respond ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="suggest"][data-context="athletic"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/suggest/get").pop());
+  if (!uc || uc.context !== "athletic") fail(`${tag}: suggest get ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="stillWant"][data-choice="sell"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/still_want").pop());
+  if (!uc || uc.garment_id !== "g01" || uc.choice !== "sell") fail(`${tag}: still want ${JSON.stringify(uc)}`);
+  await page.evaluate(() => {
+    const g = window.__payload.garments.find((x) => x.id === "g01");
+    Object.assign(g, { still_want: null, lifecycle: "for_sale", listing: { title: "Old Navy tee, size M", text: "Gently worn.", price: 14, currency: "USD", method: "local" } });
+    window.__payload.suggestions = {};
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
+  await click(page, '[data-act="toggleFlag"][data-flag="archived"]');
+  await settle(page);
+  if (await sr(page, "return Boolean(root.querySelector('.gcard[data-id=g01]'))")) {
+    await click(page, '.gcard[data-id="g01"]'); await settle(page);
+    t = await text(page);
+    for (const s of ["Status", "For sale", "Old Navy tee, size M", "Suggested price", "Sold or donated frees its tag"]) if (!t.includes(s)) fail(`${tag} lifecycle: missing "${s}"`);
+    await click(page, '[data-act="setLifecycle"][data-value="donated"]'); await settle(page);
+    if (!dialogs.some((d) => d.includes("Its tag is freed"))) fail(`${tag}: donate confirm`);
+    uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/lifecycle").pop());
+    if (!uc || uc.lifecycle !== "donated") fail(`${tag}: lifecycle call ${JSON.stringify(uc)}`);
+    await click(page, '[data-act="closeGarment"]'); await settle(page);
+  } else fail(`${tag}: for-sale garment not reachable in Closet`);
+  await click(page, '[data-act="toggleFlag"][data-flag="archived"]'); await settle(page);
+  await page.evaluate(() => { Object.assign(window.__payload.garments.find((x) => x.id === "g01"), { lifecycle: "active", listing: null }); window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
   await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
 
   // Add: listening, then a live unknown tap fills the UID

@@ -16,7 +16,8 @@
           "ai_task_entity": "AI Task entity for descriptions",
           "follow_ha_theme": "Follow HA theme colour",
           "app_access": "App access",
-          "pile_stations": "Pile stations"
+          "pile_stations": "Pile stations",
+          "weather_entity": "Weather"
         },
         "data_description": {
           "laundry_device": "ESPHome device of the laundry room tap station (optional until the hardware is flashed).",
@@ -30,7 +31,8 @@
           "ai_task_entity": "Optional. Used to describe garments from their photos.",
           "follow_ha_theme": "Use your Home Assistant theme's primary colour instead of Laundry Hub's teal.",
           "app_access": "Admins only (default) or the whole household. Members only see their own garments.",
-          "pile_stations": "A closet station used as a bedside pile: tapping there means \"out, could wear again\" (at most one wear a day)."
+          "pile_stations": "A closet station used as a bedside pile: tapping there means \"out, could wear again\" (at most one wear a day).",
+          "weather_entity": "Used for outfit suggestions (warmth and rain). Optional."
         }
       }
     },
@@ -75,7 +77,8 @@
           "ai_task_entity": "AI Task entity for descriptions",
           "follow_ha_theme": "Follow HA theme colour",
           "app_access": "App access",
-          "pile_stations": "Pile stations"
+          "pile_stations": "Pile stations",
+          "weather_entity": "Weather"
         },
         "data_description": {
           "laundry_device": "ESPHome device of the laundry room tap station (optional until the hardware is flashed).",
@@ -89,7 +92,8 @@
           "ai_task_entity": "Optional. Used to describe garments from their photos.",
           "follow_ha_theme": "Use your Home Assistant theme's primary colour instead of Laundry Hub's teal.",
           "app_access": "Who may use Laundry Hub from the iPhone app (and the API). Admins only keeps today's behaviour. Household also lets other HA users see and tap their own garments; you choose who is who next.",
-          "pile_stations": "A closet station used as a bedside pile: tapping there means \"out, could wear again\" (at most one wear a day)."
+          "pile_stations": "A closet station used as a bedside pile: tapping there means \"out, could wear again\" (at most one wear a day).",
+          "weather_entity": "Used for outfit suggestions (warmth and rain). Optional."
         }
       },
       "email_account": {
@@ -307,6 +311,12 @@
       },
       "unmatched_purchases": {
         "name": "Unmatched purchases"
+      },
+      "worn_90d_pct": {
+        "name": "{person} worn in 90 days"
+      },
+      "unworn_90d": {
+        "name": "{person} unworn in 90 days"
       }
     },
     "event": {
@@ -496,6 +506,12 @@
     },
     "not_out": {
       "message": "{name} isn't out."
+    },
+    "invalid_lifecycle": {
+      "message": "{value} isn't a lifecycle."
+    },
+    "unknown_outfit": {
+      "message": "That suggestion is no longer current."
     }
   },
   "issues": {

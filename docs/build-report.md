@@ -1,3 +1,24 @@
+# Laundry Hub build report: v0.3.1
+- Version: 0.3.1 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Phase 2 of the v0.3 brief. v0.3.0 was merged in PR #12 (`11f5ce3`) and released as `v0.3.0`.
+
+## Summary
+- **Days:** weekly plan, rotation (24 on / 48 off), calendar (shift → work/uniform; DMAT, deployment, travel → away) or inferred from wears. Per-day overrides.
+- **Suggestions:**
+  - Candidates come from the pile, the closet and long-unworn items, filtered by day type or a requested occasion/athletic context.
+  - Weather (warmth and rain) from a chosen weather entity.
+  - Local ranking with a neglect boost (21–90 days; occasion 180; uniforms none) and one wildcard.
+  - AI combinations from names and attributes only, validated and re-ranked locally; falls back to local.
+- **Delivery:** on demand; on a closet out-tap (every outfit includes that garment); a push in the morning or an hour before the shift (never on away days), with Wear this / Skip.
+- **Still want this?** after 8 skips and 120 eligible days, max 2 a week: Keep (120-day snooze), Store, Donate, Sell (AI or local listing and price). Sold/donated free the tag.
+- **Lifecycle:** Active, Stored, For sale, Sold, Donated, on every garment.
+- **Stats:** `sensor.laundry_hub_<person>_worn_90d_pct` and `_unworn_90d`, plus per-person stats in Settings (uniforms excluded).
+- **App API:** additive; capabilities `suggestions`, `donate_sell`. New commands: `suggest/get`, `suggest/respond`, `garment/still_want`, `garment/lifecycle`, `garment/listing`, `stats/get`; `owner/settings` gains `schedule`.
+
+## Tests
+- `tests/test_v031.py` (15): day types (week, rotation, override, inferred), calendar words and refresh, context filters, outfits with weather/pile/recent wears, neglect and wildcard, closet-tap suggestions, AI combinations (no fit/weight in the prompt; invalid outfits dropped; fallback), still-want limits, skips and keep, donate/sell/store and tag freeing, AI listing, the before-shift push (once, never away), stats sensors, member privacy.
+- The schema budget test covers the outfit and listing structures. The panel smoke covers schedule, today's outfits, still-want, status and listing.
+
 # Laundry Hub build report: v0.3.0
 - Version: 0.3.0 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - Phase 1 of the v0.3 brief (wears and fit). v0.2.8 was merged in PR #11 and released as `v0.2.8`.

@@ -184,6 +184,23 @@ function quickActions(ctx, g) {
     ${fitCard(ctx, g)}${g.retire_suggested ? retireCard(ctx, g) : ""}${g.fit ? `<div class="kv" data-section="fit-score"><span>Fit</span><span>${g.fit.score} / 100${g.fit.confidence < 0.5 ? " · needs a check" : ""}</span></div>` : ""}`;
 }
 
+// v0.3.1: where the garment is in its life, and its sale listing.
+const LIFE = [["active", "Active"], ["stored", "Stored"], ["for_sale", "For sale"], ["sold", "Sold"], ["donated", "Donated"]];
+function lifecycleSection(ctx, g) {
+  const { lib } = ctx;
+  if (!ctx.wardrobe) return "";
+  const l = g.listing;
+  const listing = l ? `<div class="stack" data-section="listing"><strong>${lib.esc(l.title)}</strong><span>${lib.esc(l.text)}</span>
+      <span class="sub">${l.price != null ? `Suggested price ${lib.esc(lib.money(l.price, l.currency))}` : "No price estimate"} · ${l.method === "ai" ? "written by AI" : "written by Laundry Hub"}</span>
+      <div class="row wrap"><button type="button" class="btn small" data-act="copyListing" data-garment="${g.id}">Copy</button>
+        <button type="button" class="btn small" data-act="rewriteListing" data-garment="${g.id}">Rewrite</button></div></div>`
+    : g.lifecycle === "for_sale" ? `<button type="button" class="btn small" data-act="rewriteListing" data-garment="${g.id}">Write a listing</button>` : "";
+  return `<div class="card stack" data-section="lifecycle"><strong>Status</strong>
+    <div class="chips wrap">${LIFE.map(([v, label]) => `<button type="button" class="chip" data-act="setLifecycle" data-garment="${g.id}" data-value="${v}" aria-pressed="${(g.lifecycle || "active") === v}">${label}</button>`).join("")}</div>
+    ${["sold", "donated"].includes(g.lifecycle) ? `<span class="hint">Its tag was freed for another garment.</span>` : `<span class="hint">Sold or donated frees its tag.</span>`}
+    ${listing}</div>`;
+}
+
 function tagSection(ctx, g) {
   const { lib, data, state } = ctx;
   const waiting = data.link && data.link.garment_id === g.id;
@@ -227,7 +244,7 @@ export function render(ctx) {
         <div class="stack" style="gap:4px;min-width:0"><h1 style="margin:0;font-size:24px">${lib.esc(g.name)}</h1>
           <span class="sub">${lib.esc(owner)} · <span class="dot" style="display:inline-block;vertical-align:middle;background:${lib.rgb(bin?.color)}"></span> ${lib.esc(ctx.zoneName(g.wash_bin))} · ${lib.esc(ctx.zoneName(g.dry_type))}</span></div>
         ${statusChip(ctx, g)}</div>
-      ${quickActions(ctx, g)}${tagSection(ctx, g)}
+      ${quickActions(ctx, g)}${tagSection(ctx, g)}${lifecycleSection(ctx, g)}
       ${state.editing === "basics" ? basicsForm(ctx, g) : ""}
       ${ctx.wardrobe ? wardrobeSection(ctx, g) : photosOff}
       ${g.notes && state.editing !== "basics" ? `<div class="card"><span class="sub">Notes</span><p style="margin:4px 0 0">${lib.esc(g.notes)}</p></div>` : ""}
@@ -288,6 +305,21 @@ export const actions = {
   },
   async fitKeep(ctx, el) {
     if (await ctx.ws("fit/retire_dismiss", { garment_id: el.dataset.garment })) ctx.reload();
+  },
+  async setLifecycle(ctx, el) {
+    const g = ctx.garment(el.dataset.garment);
+    const value = el.dataset.value;
+    if (g && ["sold", "donated"].includes(value) && g.tagged !== false && !window.confirm(`Mark ${g.name} as ${value}? Its tag is freed for another garment.`)) return;
+    if (await ctx.ws("garment/lifecycle", { garment_id: el.dataset.garment, lifecycle: value })) { ctx.toast("Saved"); ctx.reload(); }
+  },
+  async rewriteListing(ctx, el) {
+    if (await ctx.ws("garment/listing", { garment_id: el.dataset.garment })) { ctx.toast("Listing written"); ctx.reload(); }
+  },
+  async copyListing(ctx, el) {
+    const l = ctx.garment(el.dataset.garment)?.listing;
+    if (!l) return;
+    const text = `${l.title}\n\n${l.text}${l.price != null ? `\n\n${ctx.lib.money(l.price, l.currency)}` : ""}`;
+    try { await navigator.clipboard.writeText(text); ctx.toast("Copied"); } catch (_e) { ctx.toast("Couldn't copy", true); }
   },
   async pileAction(ctx, el) {
     const res = await ctx.ws("garment/pile_action", { garment_id: el.dataset.garment, action: el.dataset.action });

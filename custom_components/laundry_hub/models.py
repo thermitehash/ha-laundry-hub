@@ -72,7 +72,7 @@ _KNOWN_KEYS = frozenset(
         "description_updated", "wear_for", "uniform", "recent_taps", "lifecycle",
         "lifecycle_changed", "sale_price", "wear_log", "out_since", "fit_feedback",
         "fit_score", "skip_count", "last_suggested", "state_source", "state_updated",
-        "outing", "wash_count", "fit_state",
+        "outing", "wash_count", "fit_state", "suggest_state", "listing",
     }
 )  # fmt: skip
 MAX_RECENT_TAPS = 10
@@ -129,6 +129,10 @@ class Garment:
     fit_score: float | None = None
     skip_count: int = 0
     last_suggested: datetime | None = None
+    # v0.3.1: suggestion bookkeeping {eligible_days, eligible_on, last_skipped,
+    # snooze_until, still_want}; a sale listing {title, text, price, currency, method}.
+    suggest_state: dict[str, Any] = field(default_factory=dict)
+    listing: dict[str, Any] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -181,6 +185,8 @@ class Garment:
             "state_updated": _iso(self.state_updated),
             "outing": dict(self.outing) if self.outing else None,
             "wash_count": self.wash_count,
+            "suggest_state": dict(self.suggest_state),
+            "listing": self.listing,
             "fit_state": dict(self.fit_state),
             "wear_log": list(self.wear_log),
             "out_since": _iso(self.out_since),
@@ -233,6 +239,8 @@ class Garment:
             state_updated=_dt(data.get("state_updated")),
             outing=_dict_or_none(data.get("outing")),
             wash_count=int(data.get("wash_count") or 0),
+            suggest_state=dict(data.get("suggest_state") or {}),
+            listing=_dict_or_none(data.get("listing")),
             fit_state=dict(data.get("fit_state") or {}),
             wear_log=list(data.get("wear_log") or []),
             out_since=_dt(data.get("out_since")),

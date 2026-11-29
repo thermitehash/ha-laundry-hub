@@ -76,8 +76,11 @@ from .models import Garment, InvalidUid, Zone, garment_problems, normalize_uid
 from .photos import PhotoError, decode_photo, thumb_name
 from .purchases import PurchaseInbox, rank_cards
 from .revs import RevTracker
+from .schedule import Schedules, parse_hhmm
 from .statemachine import Decision, InvalidTap, TapInput, decide, is_missing
 from .store import Catalog, CatalogError
+from .suggest import KEEP_SNOOZE, Suggester
+from .taxonomy import LIFECYCLES
 from .wardrobe import Wardrobe
 from .wear import WEAR_AFTER, WearTracker
 
@@ -255,6 +258,9 @@ class LaundryHub:
         self.purchases = PurchaseInbox(self)
         self.wear = WearTracker(self)
         self.fit = FitTracker(self)
+        self.schedule = Schedules(self)  # v0.3.1
+        self.suggest = Suggester(self)
+        self._daily_done: str | None = None
         self.revs = RevTracker(self)
 
     # --- settings ------------------------------------------------------
@@ -391,6 +397,78 @@ class LaundryHub:
         self.entry.async_create_background_task(
             self.hass, self.async_pile_reminders(now), "laundry_hub pile reminders"
         )
+        self.entry.async_create_background_task(
+            self.hass, self.async_suggestion_jobs(now), "laundry_hub suggestions"
+        )
+
+    async def async_suggestion_jobs(self, now: datetime) -> None:
+        """v0.3.1: calendars (hourly), daily counts and cards, the daily push."""
+        await self.schedule.async_refresh(now)
+        today = dt_util.as_local(now).date().isoformat()
+        if self._daily_done != today:
+            self._daily_done = today
+            self.suggest.count_eligible_day(now)
+            self.suggest.ask_still_want(now)
+        await self.async_suggestion_push(now)
+
+    async def async_suggestion_push(self, now: datetime) -> None:
+        """Push today's suggestion: in the morning or an hour before the shift."""
+        local = dt_util.as_local(now)
+        today = local.date().isoformat()
+        for owner in list(self.catalog.owners):
+            settings = self.catalog.owner_settings(owner)
+            cfg = self.schedule.config(owner)
+            if cfg["deliver"] == "off" or not settings.get("notify"):
+                continue
+            if settings.get("suggest_last_push") == today:
+                continue
+            day = self.schedule.day_type(owner, local.date())
+            if day["type"] == "away":
+                continue
+            due = datetime.combine(
+                local.date(), parse_hhmm(cfg.get("morning")), tzinfo=local.tzinfo
+            )
+            if cfg["deliver"] == "before_shift" and day["shift_start"]:
+                start = dt_util.parse_datetime(day["shift_start"])
+                if start is not None:
+                    due = dt_util.as_local(start) - timedelta(hours=1)
+            if local < due:
+                continue
+            self.catalog.set_owner_settings(owner, suggest_last_push=today)
+            answer = await self.suggest.async_suggest(owner, now=now)
+            if not answer["outfits"]:
+                continue
+            first = answer["outfits"][0]
+            names = [
+                self.catalog.garments[g].name
+                for g in first["garment_ids"]
+                if g in self.catalog.garments
+            ]
+            labels = {"work": settings["work_label"], "uniform": "uniform day"}
+            labels["off"] = "day off"
+            label = labels.get(answer["context"], answer["context"])
+            cover = next(
+                (
+                    self.catalog.garments[g].photo
+                    for g in first["garment_ids"]
+                    if g in self.catalog.garments and self.catalog.garments[g].photo
+                ),
+                None,
+            )
+            await self.async_notify(
+                str(settings["notify"]),
+                "Laundry Hub",
+                f"Today ({label}): " + " + ".join(names),
+                actions=[
+                    {
+                        "action": f"LH_SUG|{owner}|{first['id']}|wear",
+                        "title": "Wear this",
+                    },
+                    {"action": f"LH_SUG|{owner}|{first['id']}|skip", "title": "Skip"},
+                ],
+                url=f"/{PANEL_URL}?tab=home",
+                image=f"{PHOTOS_URL}/{thumb_name(cover)}" if cover else None,
+            )
 
     async def async_notify(
         self,
@@ -442,6 +520,12 @@ class LaundryHub:
         if self.fit.handle_action(action):
             return
         parts = action.split("|")
+        if len(parts) == 4 and parts[0] == "LH_SUG":
+            try:
+                self.suggest.respond(parts[1], parts[2], parts[3])
+            except HomeAssistantError as err:
+                _LOGGER.debug("Suggestion action ignored: %s", err)
+            return
         if len(parts) == 3 and parts[0] == "LH_PILE":
             garment = self.catalog.garments.get(parts[1])
             if garment is not None:
@@ -744,7 +828,23 @@ class LaundryHub:
         self.notify_changed()
         if action == "wearing":
             self.fit.maybe_ask(garment, now)
+            self._suggest_for(garment)
         return EVENT_WEARING if action == "wearing" else EVENT_PILE
+
+    def _suggest_for(self, garment: Garment) -> None:
+        """Taken out: suggest what goes with it (local only, so it's instant)."""
+        if not garment.owner or not self.wardrobe.enabled:
+            return
+
+        async def run() -> None:
+            await self.suggest.async_suggest(
+                str(garment.owner), anchor=garment.id, use_ai=False
+            )
+            self.notify_changed()
+
+        self.entry.async_create_background_task(
+            self.hass, run(), f"laundry_hub suggest {garment.id}"
+        )
 
     def _wear_tap_done(
         self,
@@ -794,6 +894,7 @@ class LaundryHub:
         )
         if event == EVENT_WEARING:
             self.fit.maybe_ask(garment, now)
+            self._suggest_for(garment)  # v0.3.1: suggestions on a closet tap
         return TapResult(uid, station, FEEDBACK_KNOWN, event, garment.id)
 
     def _unknown_tap(
@@ -1009,6 +1110,7 @@ class LaundryHub:
         if station:
             entry["station"] = station
         garment.wear_log = [*garment.wear_log, entry][-MAX_WEAR_LOG:]
+        self.suggest.on_wear(garment)
         if outing is not None:
             outing["wear_id"] = entry["id"]
         else:
@@ -1691,6 +1793,20 @@ class LaundryHub:
             else None
         )
         data.update(self.fit.view(garment, moment))
+        if self.wardrobe.enabled:
+            # v0.3.1: suggestions bookkeeping and the sale listing (wardrobe only).
+            data["skip_count"] = garment.skip_count
+            data["last_suggested"] = (
+                garment.last_suggested.isoformat() if garment.last_suggested else None
+            )
+            data["still_want"] = self.suggest.still_want_view(garment)
+            data["listing"] = garment.listing
+            data["sale_price"] = garment.sale_price
+            data["lifecycle_changed"] = (
+                garment.lifecycle_changed.isoformat()
+                if garment.lifecycle_changed
+                else None
+            )
         data.update(self.wardrobe.view(garment))
         return self.revs.stamp("garment", garment.id, data)
 
@@ -1737,13 +1853,10 @@ class LaundryHub:
             "entry_id": self.entry.entry_id,
             "version": VERSION,
             "station_health": self.station_health(),
-            "owners": {
-                owner: self.owner_view(owner)
-                for owner in sorted(
-                    {g.owner for g in self.catalog.garments.values() if g.owner}
-                    | set(self.catalog.owners)
-                )
-            },
+            "owners": {owner: self.owner_view(owner) for owner in self.all_owners()},
+            # v0.3.1: the latest suggestions and wear stats, per person.
+            "suggestions": dict(self.suggest.latest),
+            "stats": {owner: self.stats(owner) for owner in self.all_owners()},
             "wardrobe": {
                 "enabled": self.wardrobe.enabled,
                 "ai_entity": self.wardrobe.ai_entity if self.wardrobe.enabled else None,
@@ -1769,12 +1882,114 @@ class LaundryHub:
             ),
         }
 
+    # --- lifecycle, "Still want this?", stats (v0.3.1) -------------------------
+
+    def set_lifecycle(self, garment: Garment, lifecycle: str) -> Garment:
+        """Active, stored, for sale, sold or donated.
+
+        Sold and donated garments leave the house: their tags are freed (the
+        history is kept) so the tags can go on something else.
+        """
+        if lifecycle not in LIFECYCLES:
+            raise validation_error(
+                "invalid_lifecycle", f"{lifecycle} isn't a lifecycle", value=lifecycle
+            )
+        if garment.lifecycle != lifecycle:
+            garment.lifecycle = lifecycle
+            garment.lifecycle_changed = dt_util.utcnow()
+        if lifecycle in ("sold", "donated") and garment.uids:
+            for uid in list(garment.uids):
+                self.catalog.remove_uid(garment.id, uid, allow_last=True)
+            garment.location = None
+        if lifecycle != "active":
+            self.wear.end_outing(garment)
+            if garment.state == STATE_WEARING:
+                garment.state = STATE_PUT_AWAY
+        state = dict(garment.suggest_state or {})
+        state.pop("still_want", None)
+        garment.suggest_state = state
+        self.catalog.schedule_save()
+        self.notify_changed()
+        return garment
+
+    async def async_still_want(self, garment: Garment, choice: str) -> Garment:
+        """Answer "Still want this?": keep, store, donate or sell."""
+        if choice == "keep":
+            garment.skip_count = 0
+            state = dict(garment.suggest_state or {})
+            state.pop("still_want", None)
+            state["eligible_days"] = 0
+            state["snooze_until"] = (dt_util.utcnow() + KEEP_SNOOZE).isoformat()
+            garment.suggest_state = state
+            self.catalog.schedule_save()
+            self.notify_changed()
+            return garment
+        if choice == "sell":
+            await self.async_make_listing(garment)
+            return self.set_lifecycle(garment, "for_sale")
+        return self.set_lifecycle(
+            garment, {"store": "stored", "donate": "donated"}.get(choice, choice)
+        )
+
+    async def async_make_listing(self, garment: Garment) -> dict[str, Any]:
+        """Write (or rewrite) a resale listing and price estimate."""
+        listing = await self.suggest.async_listing(garment)
+        garment.listing = listing
+        if listing.get("price") is not None:
+            garment.sale_price = float(listing["price"])
+        self.catalog.schedule_save()
+        self.notify_changed()
+        return listing
+
+    def stats(self, owner: str, now: datetime | None = None) -> dict[str, Any]:
+        """Wear stats for one person (uniforms left out)."""
+        now = now or dt_util.utcnow()
+        since = now - timedelta(days=90)
+        mine = [
+            g
+            for g in self.catalog.garments.values()
+            if g.owner == owner and g.lifecycle == "active" and not g.uniform
+        ]
+
+        def worn_recently(g: Garment) -> bool:
+            last = dt_util.parse_datetime(last_worn(g) or "")
+            return last is not None and last >= since
+
+        worn = [g for g in mine if worn_recently(g)]
+        unworn = [g for g in mine if not worn_recently(g)]
+        priced: list[tuple[float, Garment]] = [
+            (c, g) for g in mine if (c := cost_per_wear(g)) is not None
+        ]
+        return {
+            "garments": len(mine),
+            "worn_90d": len(worn),
+            "unworn_90d": len(unworn),
+            "worn_90d_pct": round(100 * len(worn) / len(mine)) if mine else None,
+            "unworn_ids": [g.id for g in unworn][:50],
+            "most_worn": [
+                g.id
+                for g in sorted(mine, key=lambda g: -len(wear_entries(g)))[:5]
+                if wear_entries(g)
+            ],
+            "best_cost_per_wear": [
+                g.id for _c, g in sorted(priced, key=lambda x: x[0])[:5]
+            ],
+        }
+
+    def all_owners(self) -> list[str]:
+        """Every person with garments or settings."""
+        return sorted(
+            {g.owner for g in self.catalog.garments.values() if g.owner}
+            | set(self.catalog.owners)
+        )
+
     def owner_view(self, owner: str) -> dict[str, Any]:
         """Owner settings for views: internal samples and ask times left out."""
         settings = self.catalog.owner_settings(owner)
-        return {
-            k: v for k, v in settings.items() if k not in ("weight_samples", "fit_asks")
-        }
+        hidden = ("weight_samples", "fit_asks", "still_want_asks", "suggest_last_push")
+        view = {k: v for k, v in settings.items() if k not in hidden}
+        view["schedule"] = self.schedule.config(owner)
+        return view
 
     def station_health(self) -> list[dict[str, Any]]:
         """Per station: configured device, last tap, online (None = unknown)."""

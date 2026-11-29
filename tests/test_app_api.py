@@ -321,6 +321,12 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "fit/pause": {},
         "owner/settings": {"fit_enabled": True},
         "garment/pile_action": {"garment_id": gid, "action": "closet"},
+        "suggest/get": {},
+        "suggest/respond": {"outfit_id": "x", "response": "skip"},
+        "garment/still_want": {"garment_id": gid, "choice": "keep"},
+        "garment/lifecycle": {"garment_id": gid, "lifecycle": "active"},
+        "garment/listing": {"garment_id": gid},
+        "stats/get": {},
         "garment/wear_undo": {"garment_id": gid, "wear_id": "w"},
         "garment/attach_tag": {"garment_id": gid},
         "garment/attach_cancel": {"garment_id": gid},
@@ -362,6 +368,9 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         # fit/pile settings.
         "fit/answer", "fit/skip", "fit/retire_dismiss", "fit/pause",
         "owner/settings", "garment/pile_action",
+        # v0.3.1: their own suggestions, garments' lifecycle/listing and stats.
+        "suggest/get", "suggest/respond", "garment/still_want", "garment/lifecycle",
+        "garment/listing", "stats/get",
     }  # fmt: skip
 
 

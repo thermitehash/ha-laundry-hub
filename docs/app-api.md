@@ -255,6 +255,77 @@ is open → `link_busy` ("Alex is linking a tag — try again in 90s", placehold
 include `by` (the starter's name); members see someone else's session with `garment_id:
 null`.
 
+## Suggestions, "Still want this?" and stats (0.3.1, capabilities `suggestions`, `donate_sell`)
+
+Both capabilities need the wardrobe on.
+
+### Days
+
+Each person's `schedule` (in `owners[...]` and `owner/settings`):
+
+```json
+{"source": "schedule", "calendar": null,
+ "week": {"mon": "work", "tue": "work", "wed": "work", "thu": "work", "fri": "work",
+          "sat": "off", "sun": "off"},
+ "rotation": {"anchor": "2026-11-30", "pattern": ["uniform", "off", "off"]},
+ "shift_start": "07:00", "uniform": true,
+ "deliver": "before_shift", "morning": "07:00",
+ "overrides": {"2026-12-24": "away"}}
+```
+
+- `source`: `schedule` (rotation if set, else `week`), `calendar` (event titles: "shift",
+  "work"… → work, or uniform with `uniform: true`; "DMAT", "deployment", "travel",
+  "vacation"… → away) or `inferred` (from what was worn on that weekday).
+- Day types: `work`, `off`, `uniform`, `away`. `deliver`: `off`, `morning`,
+  `before_shift` (an hour before `shift_start`, or the calendar event's start).
+- `owner/settings {schedule: {...}}` merges: send only what changes. In `overrides`, a
+  `null` value removes that day.
+
+### Suggestions
+
+- `suggest/get {owner?, context?: "auto"|"work"|"off"|"uniform"|"occasion"|"athletic",
+  refresh?: true}` (read; members: their own) →
+
+```json
+{"owner": "person.heather", "date": "2026-11-30", "day_type": "uniform",
+ "context": "uniform", "weather": {"temperature_c": 4.0, "condition": "rainy",
+ "warmth": 5, "rain": true}, "anchor": null,
+ "outfits": [{"id": "3f2a…", "garment_ids": ["01J…", "01J…"], "source": "ai",
+              "wildcard": false, "note": "Warm and dry", "score": 1.42}],
+ "generated_at": "…"}
+```
+
+  `source` is `ai` or `local`; one outfit may be the `wildcard`. `anchor` is the garment
+  just tapped out (every outfit includes it). `refresh: false` returns the latest one
+  without recomputing. `data.suggestions` holds the latest per person.
+- `suggest/respond {owner?, outfit_id, response: "wear"|"skip"}` (read) → `{outfit}`.
+  Skip adds 1 to each garment's `skip_count`; wear only marks it chosen (taps log wears).
+  `unknown_outfit` if it's no longer the latest.
+
+Garment fields (wardrobe on): `skip_count`, `last_suggested`, `still_want`
+(`null` or `{asked_at, skips, eligible_days}`), `listing` (`null` or
+`{title, text, price, currency, method: "ai"|"local"}`), `sale_price`,
+`lifecycle_changed`.
+
+### Keep, store, donate, sell
+
+- `garment/still_want {garment_id, choice: "keep"|"store"|"donate"|"sell"}` (own) →
+  `{garment}`. Sell writes a listing and sets `for_sale`.
+- `garment/lifecycle {garment_id, lifecycle: "active"|"stored"|"for_sale"|"sold"|"donated"}`
+  (own) → `{garment}`. **Sold and donated free the garment's tags** (`uids` becomes `[]`).
+- `garment/listing {garment_id}` (own) → `{listing}`: write or rewrite it.
+
+### Stats
+
+- `stats/get {owner?}` (read) and `data.stats[owner]`:
+  `{garments, worn_90d, unworn_90d, worn_90d_pct, unworn_ids, most_worn,
+  best_cost_per_wear}`. Uniforms and non-active garments aren't counted.
+- Sensors: `sensor.laundry_hub_<person>_worn_90d_pct` and
+  `sensor.laundry_hub_<person>_unworn_90d`.
+
+The AI only ever sees garment names and descriptions for combinations and listings: no
+photos, fit answers, weight or measurements.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

@@ -5,13 +5,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
-from homeassistant.core import HomeAssistant
+from homeassistant.const import PERCENTAGE
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
 from .const import (
     CLOSET_STATIONS,
+    SIGNAL_UPDATE,
     STATE_DRYING,
     STATE_IN_WASH,
     STATE_PUT_AWAY,
@@ -49,6 +52,26 @@ async def async_setup_entry(
     ]
     _prune_bin_sensors(hass, entry, {b.unique_id for b in bins})
     async_add_entities([*entities, *bins])
+
+    # v0.3.1: per-person wear stats, added as people appear.
+    added: set[str] = set()
+
+    @callback
+    def add_people() -> None:
+        new = [o for o in hub.all_owners() if o not in added]
+        if not new:
+            return
+        added.update(new)
+        async_add_entities(
+            [
+                sensor
+                for owner in new
+                for sensor in (WornPctSensor(hub, owner), UnwornSensor(hub, owner))
+            ]
+        )
+
+    add_people()
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_UPDATE, add_people))
 
 
 def _prune_bin_sensors(
@@ -208,6 +231,71 @@ class UnmatchedPurchasesSensor(_CountSensor):
     def native_value(self) -> int:
         """Count."""
         return len(self.hub.purchases.unmatched())
+
+
+class _PersonStatSensor(LaundryHubEntity, SensorEntity):
+    """A wear stat for one person (uniforms left out)."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _suffix = ""
+
+    def __init__(self, hub: LaundryHub, owner: str) -> None:
+        """Initialize."""
+        slug = slugify(owner.split(".", 1)[-1])
+        super().__init__(hub, f"{slug}_{self._suffix}")
+        self._owner = owner
+        self.entity_id = f"sensor.laundry_hub_{slug}_{self._suffix}"
+        state = hub.hass.states.get(owner)
+        self._attr_translation_placeholders = {
+            "person": state.name
+            if state is not None
+            else slug.replace("_", " ").title()
+        }
+
+    def _stats(self) -> dict[str, Any]:
+        return self.hub.stats(self._owner)
+
+
+class WornPctSensor(_PersonStatSensor):
+    """Share of a person's clothes worn in the last 90 days."""
+
+    _attr_translation_key = "worn_90d_pct"
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_icon = "mdi:hanger"
+    _suffix = "worn_90d_pct"
+
+    @property
+    def native_value(self) -> int | None:
+        """Percent (None with no garments)."""
+        value = self._stats()["worn_90d_pct"]
+        return int(value) if value is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Counts behind the percentage."""
+        stats = self._stats()
+        return {"garments": stats["garments"], "worn_90d": stats["worn_90d"]}
+
+
+class UnwornSensor(_PersonStatSensor):
+    """A person's clothes not worn in the last 90 days."""
+
+    _attr_translation_key = "unworn_90d"
+    _attr_native_unit_of_measurement = UNIT
+    _attr_icon = "mdi:hanger"
+    _suffix = "unworn_90d"
+
+    @property
+    def native_value(self) -> int:
+        """Count."""
+        return int(self._stats()["unworn_90d"])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Names of the first few (small)."""
+        ids = self._stats()["unworn_ids"][:MAX_LIST]
+        garments = self.hub.catalog.garments
+        return {"garments": [garments[i].name for i in ids if i in garments]}
 
 
 class BinSensor(_CountSensor):

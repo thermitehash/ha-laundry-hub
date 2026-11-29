@@ -55,6 +55,34 @@ function wearFitForm(ctx, id, s) {
     <button class="btn" style="align-self:flex-start">Save</button></form>`;
 }
 
+// v0.3.1: each person's day plan (for suggestions) and their wear stats.
+const DAYS = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
+const DAY_TYPES = [["work", "Work"], ["off", "Off"], ["uniform", "Uniform"], ["away", "Away"]];
+function scheduleForm(ctx, id, s) {
+  const { lib, data } = ctx;
+  const c = s.schedule || {};
+  const opt = (pairs, cur) => pairs.map(([v, label]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${label}</option>`).join("");
+  const rot = c.rotation || {};
+  const st = (data.stats || {})[id];
+  return `<form class="card stack" data-submit="saveSchedule" data-owner="${lib.esc(id)}" data-section="schedule">
+    <strong>${lib.esc(ctx.personName(id))}</strong>
+    ${st ? `<span class="sub" data-section="stats">Worn in the last 90 days: ${st.worn_90d_pct ?? 0}% · ${st.unworn_90d} not worn (uniforms not counted)</span>` : ""}
+    <label class="field">Days come from<select class="input" name="source">${opt([["schedule", "A weekly plan or rotation"], ["calendar", "A calendar"], ["inferred", "What I usually wear"]], c.source)}</select></label>
+    <label class="field">Calendar<input class="input" name="calendar" placeholder="calendar.work" value="${lib.esc(c.calendar || "")}"></label>
+    <span class="hint" style="margin:0">Calendar events named “shift” or “work” are work days; “DMAT”, “deployment”, “travel” or “vacation” are away.</span>
+    <div class="row wrap">${DAYS.map(([d, label]) => `<label class="field" style="flex:1 1 70px">${label}<select class="input" name="week_${d}">${opt(DAY_TYPES, (c.week || {})[d])}</select></label>`).join("")}</div>
+    <div class="row wrap"><label class="field" style="flex:2 1 180px">Rotation (instead of the week)<input class="input" name="rotation" placeholder="uniform, off, off" value="${lib.esc((rot.pattern || []).join(", "))}"></label>
+      <label class="field" style="flex:1 1 130px">Starting<input class="input" type="date" name="anchor" value="${lib.esc(rot.anchor || "")}"></label></div>
+    <div class="row wrap"><label class="field">Shift starts<input class="input" type="time" name="shift_start" value="${lib.esc(c.shift_start || "07:00")}"></label>
+      <label class="check" style="align-self:flex-end"><input type="checkbox" name="uniform" ${c.uniform ? "checked" : ""}> Work days are uniform days</label></div>
+    <div class="row wrap" data-section="overrides">${Object.entries(c.overrides || {}).sort().map(([d, k]) => `<button type="button" class="chip" data-act="removeOverride" data-owner="${lib.esc(id)}" data-day="${lib.esc(d)}" aria-label="Remove ${lib.esc(d)}">${lib.esc(lib.shortDate(d))}: ${lib.esc(k)} ✕</button>`).join("")}</div>
+    <div class="row wrap"><label class="field" style="flex:1 1 140px">Change one day<input class="input" type="date" name="override_day"></label>
+      <label class="field" style="flex:1 1 110px">to<select class="input" name="override_type"><option value="">—</option>${opt(DAY_TYPES, "")}</select></label></div>
+    <div class="row wrap"><label class="field">Send a suggestion<select class="input" name="deliver">${opt([["off", "Never"], ["morning", "In the morning"], ["before_shift", "An hour before the shift"]], c.deliver)}</select></label>
+      <label class="field">Morning<input class="input" type="time" name="morning" value="${lib.esc(c.morning || "07:00")}"></label></div>
+    <button class="btn" style="align-self:flex-start">Save</button></form>`;
+}
+
 export function render(ctx) {
   const { lib, data } = ctx;
   const zoneRows = (zones) => zones.map((z) => `
@@ -89,6 +117,7 @@ export function render(ctx) {
             <label class="field" style="flex:1">${lib.esc(ctx.personName(id))}: name for “work”
               <input class="input" name="work_label" maxlength="30" value="${lib.esc(s.work_label)}"></label>
             <button class="btn" style="align-self:flex-end">Save</button></form>`).join("")}</div>` : ""}
+        ${owners.length && w.enabled ? `<h2 class="section-label">Days &amp; suggestions</h2>${owners.map(([id, s]) => scheduleForm(ctx, id, s)).join("")}` : ""}
         ${owners.length ? `<h2 class="section-label">Wear &amp; fit</h2>${owners.map(([id, s]) => wearFitForm(ctx, id, s)).join("")}` : ""}
         <p class="hint">Laundry Hub ${lib.esc(data.version || "")}</p>
       </section>
@@ -116,6 +145,31 @@ export const actions = {
     ctx.reload();
   },
   openConfig: (ctx) => ctx.navigate(CONFIG_PATH),
+  async saveSchedule(ctx, form) {
+    const fd = new FormData(form);
+    const text = (n) => (fd.get(n) || "").toString().trim();
+    const week = {};
+    for (const [d] of DAYS) week[d] = text(`week_${d}`) || "off";
+    const pattern = text("rotation").split(/[\s,]+/).map((x) => x.toLowerCase()).filter(Boolean);
+    const valid = ["work", "off", "uniform", "away"];
+    if (pattern.some((p) => !valid.includes(p))) { ctx.toast("Rotation days are work, off, uniform or away", true); return; }
+    const schedule = {
+      source: text("source") || "schedule",
+      calendar: text("calendar") || null,
+      week,
+      rotation: pattern.length ? { anchor: text("anchor") || new Date().toISOString().slice(0, 10), pattern } : null,
+      shift_start: text("shift_start") || "07:00",
+      uniform: fd.has("uniform"),
+      deliver: text("deliver") || "off",
+      morning: text("morning") || "07:00",
+    };
+    if (text("override_day") && text("override_type")) schedule.overrides = { [text("override_day")]: text("override_type") };
+    if (await ctx.ws("owner/settings", { owner: form.dataset.owner, schedule })) { ctx.toast("Saved"); ctx.reload(); }
+  },
+  async removeOverride(ctx, el) {
+    const schedule = { overrides: { [el.dataset.day]: null } };
+    if (await ctx.ws("owner/settings", { owner: el.dataset.owner, schedule })) ctx.reload();
+  },
   async saveWearFit(ctx, form) {
     const fd = new FormData(form);
     const measurements = {};

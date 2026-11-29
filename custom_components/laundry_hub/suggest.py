@@ -1,0 +1,737 @@
+"""Outfit suggestions, "Still want this?" and listings (v0.3.1).
+
+Candidates come from the bedside pile, the closet and long-unworn garments the
+person owns, filtered by the day (work / off / uniform / away, or a requested
+occasion or athletic outing) and the weather. Ranking is local. With an AI
+Task entity, the AI only proposes *combinations*, from garment names and
+attributes (never photos, fit, weight or measurements); local ranking still
+decides the order, and anything invalid is dropped.
+
+Neglect boost: from 21 days unworn, full at 90 (occasion clothes: full at
+180). Uniforms have no clock. Athletic clothes only appear in athletic
+suggestions, so they only compete with each other. One outfit per answer is a
+"wildcard" built around the most neglected garment.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+import hashlib
+import logging
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.util import dt as dt_util
+import probatio
+
+from .const import (
+    CONF_WEATHER_ENTITY,
+    STATE_PUT_AWAY,
+    STATE_WEARING,
+)
+
+if TYPE_CHECKING:
+    from .hub import LaundryHub
+    from .models import Garment
+
+_LOGGER = logging.getLogger(__name__)
+
+NEGLECT_START = 21
+NEGLECT_FULL = 90
+OCCASION_FULL = 180
+MAX_OUTFITS = 3
+AI_CANDIDATES = 15
+RECENT_DAYS = 2
+SKIP_COOLDOWN = timedelta(days=3)
+STILL_WANT_SKIPS = 8
+STILL_WANT_DAYS = 120
+STILL_WANT_PER_WEEK = 2
+KEEP_SNOOZE = timedelta(days=120)
+SELL_FACTOR = 0.35  # local price estimate: share of what it cost
+TASK_NAME = "Laundry Hub outfits"
+CONTEXTS = ("auto", "work", "off", "uniform", "occasion", "athletic")
+
+# Garment type → outfit slot. Underwear, socks, sleepwear, swimwear and
+# accessories are never part of a suggestion.
+_SLOT = {"top": "top", "bottom": "bottom", "dress": "one", "jumpsuit": "one",
+         "outerwear": "outer", "shoes": "shoes"}  # fmt: skip
+_ACTIVE_SLOT = {
+    "sports bra": "top", "athletic top": "top", "athletic shorts": "bottom",
+    "athletic leggings": "bottom", "track pants": "bottom", "track jacket": "outer",
+}  # fmt: skip
+_SEASON = {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "spring",
+           5: "spring", 6: "summer", 7: "summer", 8: "summer", 9: "fall",
+           10: "fall", 11: "fall"}  # fmt: skip
+_RAIN = {"rainy", "pouring", "lightning-rainy", "snowy-rainy", "hail"}
+
+
+def slot_of(garment: Garment) -> str | None:
+    """Which part of an outfit this garment fills (None: not suggested)."""
+    desc = garment.description or {}
+    type_ = desc.get("type")
+    if type_ == "activewear":
+        return _ACTIVE_SLOT.get(str(desc.get("subtype") or ""), "top")
+    if type_ in _SLOT:
+        return _SLOT[type_]
+    if type_ is None and garment.uniform:
+        return "one"  # an undescribed uniform piece stands on its own
+    return None
+
+
+def outfit_id(ids: list[str]) -> str:
+    """Stable id for a set of garments (respond/skip refer to it)."""
+    return hashlib.sha1("|".join(sorted(ids)).encode()).hexdigest()[:12]
+
+
+def _days_since(when: datetime | None, now: datetime) -> float:
+    return (now - when).total_seconds() / 86400 if when else 10_000.0
+
+
+@dataclass
+class Weather:
+    """What the weather means for clothes."""
+
+    temperature_c: float | None = None
+    condition: str | None = None
+
+    @property
+    def warmth(self) -> int | None:
+        """Target warmth 1 (light) .. 5 (very warm)."""
+        t = self.temperature_c
+        if t is None:
+            return None
+        for limit, value in ((5, 5), (12, 4), (18, 3), (24, 2)):
+            if t < limit:
+                return value
+        return 1
+
+    @property
+    def rain(self) -> bool:
+        """Rain or similar expected."""
+        return (self.condition or "") in _RAIN
+
+    def view(self) -> dict[str, Any] | None:
+        """For answers (None without a weather entity)."""
+        if self.temperature_c is None and self.condition is None:
+            return None
+        return {
+            "temperature_c": self.temperature_c,
+            "condition": self.condition,
+            "warmth": self.warmth,
+            "rain": self.rain,
+        }
+
+
+@dataclass
+class Plan:
+    """One suggestion request."""
+
+    owner: str
+    day: date
+    day_type: str
+    context: str  # the effective context: work/off/uniform/occasion/athletic
+    weather: Weather
+    anchor: str | None = None  # garment id every outfit must include
+    scores: dict[str, float] = field(default_factory=dict)
+
+
+class Suggester:
+    """Suggestions, skips, "Still want this?" and listings."""
+
+    def __init__(self, hub: LaundryHub) -> None:
+        """Initialize."""
+        self.hub = hub
+        self.latest: dict[str, dict[str, Any]] = {}  # owner → last answer
+
+    # --- inputs --------------------------------------------------------------------
+
+    def weather(self) -> Weather:
+        """Current conditions from the configured weather entity."""
+        entity = self.hub.options.get(CONF_WEATHER_ENTITY)
+        state = self.hub.hass.states.get(entity) if entity else None
+        if state is None:
+            return Weather()
+        temp = state.attributes.get("temperature")
+        try:
+            value = float(temp) if temp is not None else None
+        except (TypeError, ValueError):
+            value = None
+        unit = str(state.attributes.get("temperature_unit") or "°C")
+        if value is not None and "F" in unit:
+            value = round((value - 32) * 5 / 9, 1)
+        return Weather(value, state.state)
+
+    def plan(
+        self,
+        owner: str,
+        *,
+        context: str = "auto",
+        when: datetime | None = None,
+        anchor: str | None = None,
+    ) -> Plan:
+        """Work out the day, the context and the weather."""
+        local = dt_util.as_local(when or dt_util.utcnow())
+        day = self.hub.schedule.day_type(owner, local.date())
+        effective = context
+        if context == "auto":
+            effective = {"away": "off"}.get(day["type"], day["type"])
+        return Plan(owner, local.date(), day["type"], effective, self.weather(), anchor)
+
+    # --- candidates and ranking ----------------------------------------------------
+
+    def allowed(self, garment: Garment, plan: Plan) -> bool:
+        """Whether this garment fits the day or context."""
+        slot = slot_of(garment)
+        if slot is None:
+            return False
+        accessory = slot in ("outer", "shoes")
+        if plan.context == "uniform":
+            return garment.uniform or (accessory and garment.wear_for == "any")
+        if garment.uniform:
+            return False
+        if plan.context in ("occasion", "athletic"):
+            return garment.wear_for == plan.context or (
+                accessory and garment.wear_for == "any"
+            )
+        if garment.wear_for in ("occasion", "athletic"):
+            return False
+        if plan.context == "work":
+            return garment.wear_for in ("any", "work")
+        return garment.wear_for in ("any", "off_duty")
+
+    def candidates(self, plan: Plan, now: datetime) -> list[Garment]:
+        """Pile, closet and long-unworn garments that fit the plan."""
+        from .hub import availability  # noqa: PLC0415 - avoid an import cycle
+
+        out = []
+        for g in self.hub.catalog.garments.values():
+            if g.owner != plan.owner or g.lifecycle != "active":
+                continue
+            on_pile = g.state == STATE_WEARING and bool((g.outing or {}).get("pile"))
+            if not (on_pile or g.state == STATE_PUT_AWAY):
+                continue
+            if g.state == STATE_PUT_AWAY and availability(g, now) < 0.3:
+                continue
+            if self.allowed(g, plan):
+                out.append(g)
+        return out
+
+    def neglect(self, garment: Garment, now: datetime) -> float:
+        """0..1: how overdue a wear is (uniforms: never)."""
+        if garment.uniform:
+            return 0.0
+        from .hub import last_worn  # noqa: PLC0415
+
+        last = dt_util.parse_datetime(last_worn(garment) or "") or garment.created
+        days = _days_since(last, now)
+        full = OCCASION_FULL if garment.wear_for == "occasion" else NEGLECT_FULL
+        return max(0.0, min(1.0, (days - NEGLECT_START) / (full - NEGLECT_START)))
+
+    def score(self, garment: Garment, plan: Plan, now: datetime) -> float:
+        """Local ranking (fit data only nudges; it never leaves HA)."""
+        from .hub import availability, last_worn  # noqa: PLC0415
+
+        desc = garment.description or {}
+        on_pile = garment.state == STATE_WEARING
+        value = availability(garment, now) if not on_pile else 1.0
+        value += 0.3 if on_pile else 0.0
+        value += 0.5 * self.neglect(garment, now)
+        target = plan.weather.warmth
+        warmth = desc.get("warmth")
+        if target is not None and isinstance(warmth, int):
+            value -= 0.15 * abs(warmth - target)
+        seasons = desc.get("seasons") or []
+        if seasons and _SEASON[plan.day.month] not in seasons:
+            value -= 0.3
+        if plan.weather.rain and desc.get("subtype") == "rain shell":
+            value += 0.3
+        worn = dt_util.parse_datetime(last_worn(garment) or "")
+        if not on_pile and _days_since(worn, now) < RECENT_DAYS:
+            value -= 0.6
+        skipped = dt_util.parse_datetime(
+            str((garment.suggest_state or {}).get("last_skipped") or "")
+        )
+        if skipped is not None and now - skipped < SKIP_COOLDOWN:
+            value -= 0.3
+        fit_state = garment.fit_state or {}
+        if fit_state.get("retire_suggested"):
+            value -= 0.3
+        if garment.fit_score is not None and garment.fit_score < 40:
+            value -= 0.2
+        return round(value, 4)
+
+    # --- outfits -------------------------------------------------------------------
+
+    @staticmethod
+    def valid(items: list[Garment]) -> bool:
+        """One piece, or a top and a bottom; at most one of each slot."""
+        slots = [slot_of(g) for g in items]
+        if any(s is None for s in slots) or len(set(slots)) != len(slots):
+            return False
+        has_one = "one" in slots
+        has_pair = "top" in slots and "bottom" in slots
+        return has_one != has_pair and not (
+            has_one and ("top" in slots or "bottom" in slots)
+        )
+
+    def _needs_outer(self, plan: Plan) -> bool:
+        warmth = plan.weather.warmth
+        return plan.weather.rain or (warmth is not None and warmth >= 3)
+
+    def compose(
+        self, plan: Plan, ranked: list[Garment], now: datetime
+    ) -> list[dict[str, Any]]:
+        """Local outfits from the ranked candidates (best first)."""
+        by_slot: dict[str, list[Garment]] = {}
+        for g in ranked:
+            by_slot.setdefault(str(slot_of(g)), []).append(g)
+        bases: list[list[Garment]] = [[g] for g in by_slot.get("one", [])]
+        for top in by_slot.get("top", [])[:6]:
+            bases.extend([top, bottom] for bottom in by_slot.get("bottom", [])[:6])
+        if plan.anchor:
+            anchored = []
+            for base in bases:
+                if any(g.id == plan.anchor for g in base):
+                    anchored.append(base)
+            anchor = self.hub.catalog.garments.get(plan.anchor)
+            if not anchored and anchor is not None and slot_of(anchor) == "outer":
+                anchored = bases
+            bases = anchored
+        bases.sort(key=lambda b: -sum(plan.scores[g.id] for g in b) / len(b))
+        outfits: list[dict[str, Any]] = []
+        used: set[str] = set()
+        for base in bases:
+            if len(outfits) >= MAX_OUTFITS:
+                break
+            if used & {g.id for g in base if g.id != plan.anchor}:
+                continue
+            outfits.append(self._finish(plan, base, by_slot, used, source="local"))
+            used |= {g.id for g in base}
+        wild = self._wildcard(plan, ranked, by_slot, outfits, now)
+        if wild is not None:
+            if len(outfits) >= MAX_OUTFITS:
+                outfits[-1] = wild
+            else:
+                outfits.append(wild)
+        return outfits
+
+    def _finish(
+        self,
+        plan: Plan,
+        base: list[Garment],
+        by_slot: dict[str, list[Garment]],
+        used: set[str],
+        *,
+        source: str,
+        wildcard: bool = False,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        items = list(base)
+        anchor = self.hub.catalog.garments.get(plan.anchor or "")
+        if anchor is not None and slot_of(anchor) == "outer" and anchor not in items:
+            items.append(anchor)
+        elif self._needs_outer(plan) and not any(slot_of(g) == "outer" for g in items):
+            outer = next(
+                (g for g in by_slot.get("outer", []) if g.id not in used), None
+            )
+            if outer is not None:
+                items.append(outer)
+        ids = [g.id for g in items]
+        return {
+            "id": outfit_id(ids),
+            "garment_ids": ids,
+            "source": source,
+            "wildcard": wildcard,
+            "note": note,
+            "score": round(sum(plan.scores.get(i, 0) for i in ids) / len(ids), 3),
+        }
+
+    def _wildcard(
+        self,
+        plan: Plan,
+        ranked: list[Garment],
+        by_slot: dict[str, list[Garment]],
+        outfits: list[dict[str, Any]],
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        """One outfit around the most neglected main piece (21+ days unworn)."""
+        if plan.anchor or plan.context == "uniform":
+            return None
+        shown = {i for o in outfits for i in o["garment_ids"]}
+        pool = [
+            g
+            for g in ranked
+            if g.id not in shown
+            and slot_of(g) in ("top", "bottom", "one")
+            and self.neglect(g, now) > 0
+        ]
+        if not pool:
+            return None
+        pick = max(pool, key=lambda g: (self.neglect(g, now), plan.scores[g.id]))
+        slot = slot_of(pick)
+        if slot == "one":
+            base = [pick]
+        else:
+            other = "bottom" if slot == "top" else "top"
+            mate = next(iter(by_slot.get(other, [])), None)
+            if mate is None:
+                return None
+            base = [pick, mate]
+        return self._finish(plan, base, by_slot, shown, source="local", wildcard=True)
+
+    # --- AI combinations -----------------------------------------------------------
+
+    @staticmethod
+    def structure(aliases: list[str]) -> probatio.Schema:
+        """3 outfits as lists of candidate aliases, with a short reason each."""
+        from homeassistant.helpers import selector  # noqa: PLC0415
+
+        pick = selector.SelectSelector(
+            selector.SelectSelectorConfig(options=aliases, multiple=True)
+        )
+        text = selector.TextSelector()
+        schema: dict[Any, Any] = {}
+        for n in range(1, MAX_OUTFITS + 1):
+            schema[probatio.Required(f"outfit_{n}", description="Candidate ids")] = pick
+            schema[probatio.Required(f"reason_{n}", description="Under 12 words")] = (
+                text
+            )
+        return probatio.Schema(schema, extra=probatio.REMOVE_EXTRA)
+
+    @staticmethod
+    def describe_for_ai(alias: str, garment: Garment) -> str:
+        """Name and attributes only: no photos, fit, weight or measurements."""
+        desc = garment.description or {}
+        colors = ", ".join(
+            str(c.get("name")) for c in desc.get("colors") or [] if isinstance(c, dict)
+        )
+        parts = [
+            str(desc.get("type") or ""),
+            str(desc.get("subtype") or ""),
+            colors,
+            str(desc.get("pattern") or ""),
+            f"formality {desc['formality']}" if desc.get("formality") else "",
+            f"warmth {desc['warmth']}" if desc.get("warmth") else "",
+        ]
+        return f"{alias}: {garment.name} ({'; '.join(p for p in parts if p)})"
+
+    async def async_ai_outfits(
+        self, plan: Plan, ranked: list[Garment]
+    ) -> list[dict[str, Any]]:
+        """Combinations proposed by the AI (validated; [] on any problem)."""
+        entity = self.hub.wardrobe.ai_entity
+        if not entity or len(ranked) < 2:
+            return []
+        pool = ranked[:AI_CANDIDATES]
+        aliases = {f"c{n}": g for n, g in enumerate(pool, start=1)}
+        weather = plan.weather.view() or {}
+        lines = [
+            "Suggest up to 3 outfits from these clothes for today.",
+            f"Day: {plan.context}. Weather: "
+            f"{weather.get('temperature_c', 'unknown')} °C, "
+            f"{weather.get('condition') or 'unknown'}.",
+            "Each outfit is one dress/jumpsuit, or one top plus one bottom, with an",
+            "optional outer layer and shoes. Use only the ids listed. Leave an outfit",
+            "empty if nothing good is left. Keep colours and formality compatible.",
+            *(self.describe_for_ai(alias, g) for alias, g in aliases.items()),
+        ]
+        if plan.anchor:
+            anchor = next((a for a, g in aliases.items() if g.id == plan.anchor), None)
+            if anchor:
+                lines.append(f"Every outfit must include {anchor}.")
+        from .describe import _generate_data  # noqa: PLC0415
+
+        try:
+            result = await _generate_data(
+                self.hub.hass,
+                task_name=TASK_NAME,
+                entity_id=entity,
+                instructions="\n".join(lines),
+                structure=self.structure(list(aliases)),
+            )
+        except Exception as err:
+            _LOGGER.debug("AI outfits unavailable: %s", err)
+            return []
+        data = result.data if isinstance(result.data, dict) else {}
+        outfits = []
+        for n in range(1, MAX_OUTFITS + 1):
+            picked = [aliases[a] for a in data.get(f"outfit_{n}") or [] if a in aliases]
+            if not picked or not self._valid_with_extras(picked):
+                continue
+            if plan.anchor and all(g.id != plan.anchor for g in picked):
+                continue
+            ids = [g.id for g in picked]
+            note = str(data.get(f"reason_{n}") or "").strip()[:120] or None
+            outfits.append(
+                {
+                    "id": outfit_id(ids),
+                    "garment_ids": ids,
+                    "source": "ai",
+                    "wildcard": False,
+                    "note": note,
+                    "score": round(
+                        sum(plan.scores.get(i, 0) for i in ids) / len(ids), 3
+                    ),
+                }
+            )
+        return outfits
+
+    def _valid_with_extras(self, items: list[Garment]) -> bool:
+        main = [g for g in items if slot_of(g) not in ("outer", "shoes")]
+        extras = [slot_of(g) for g in items if slot_of(g) in ("outer", "shoes")]
+        return self.valid(main) and len(set(extras)) == len(extras)
+
+    # --- the answer ----------------------------------------------------------------
+
+    async def async_suggest(
+        self,
+        owner: str,
+        *,
+        context: str = "auto",
+        anchor: str | None = None,
+        use_ai: bool = True,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Today's suggestions for one person."""
+        now = now or dt_util.utcnow()
+        plan = self.plan(owner, context=context, when=now, anchor=anchor)
+        cands = self.candidates(plan, now)
+        anchor_g = self.hub.catalog.garments.get(anchor or "")
+        if anchor_g is not None and anchor_g not in cands and anchor_g.owner == owner:
+            cands.append(anchor_g)  # just tapped out: it's the starting point
+        plan.scores = {g.id: self.score(g, plan, now) for g in cands}
+        if anchor_g is not None:
+            plan.scores[anchor_g.id] = max(plan.scores.values(), default=1.0) + 1
+        ranked = sorted(cands, key=lambda g: -plan.scores[g.id])
+        outfits = self.compose(plan, ranked, now)
+        if use_ai:
+            ai = await self.async_ai_outfits(plan, ranked)
+            if ai:
+                local_wild = [o for o in outfits if o["wildcard"]]
+                merged: dict[str, dict[str, Any]] = {}
+                for o in [*ai, *outfits]:  # the AI's copy (with its note) wins
+                    if not o["wildcard"]:
+                        merged.setdefault(o["id"], o)
+                best = sorted(merged.values(), key=lambda o: -o["score"])
+                outfits = best[: MAX_OUTFITS - len(local_wild)] + local_wild
+        for outfit in outfits:
+            for gid in outfit["garment_ids"]:
+                garment = self.hub.catalog.garments.get(gid)
+                if garment is not None:
+                    garment.last_suggested = now
+        self.hub.catalog.schedule_save()
+        answer = {
+            "owner": owner,
+            "date": plan.day.isoformat(),
+            "day_type": plan.day_type,
+            "context": plan.context,
+            "weather": plan.weather.view(),
+            "anchor": anchor,
+            "outfits": outfits,
+            "generated_at": now.isoformat(),
+        }
+        self.latest[owner] = answer
+        return answer
+
+    # --- skips and "Still want this?" ----------------------------------------------
+
+    def respond(self, owner: str, outfit: str, response: str) -> dict[str, Any]:
+        """``wear`` (chosen) or ``skip`` an outfit from the latest suggestions."""
+        answer = self.latest.get(owner) or {}
+        found = next((o for o in answer.get("outfits", []) if o["id"] == outfit), None)
+        if found is None:
+            from .hub import validation_error  # noqa: PLC0415
+
+            raise validation_error(
+                "unknown_outfit", "That suggestion is no longer current"
+            )
+        now = dt_util.utcnow()
+        for gid in found["garment_ids"]:
+            garment = self.hub.catalog.garments.get(gid)
+            if garment is None:
+                continue
+            state = dict(garment.suggest_state or {})
+            if response == "skip":
+                garment.skip_count += 1
+                state["last_skipped"] = now.isoformat()
+            else:
+                state["chosen_at"] = now.isoformat()
+            garment.suggest_state = state
+        found["response"] = response
+        self.hub.catalog.schedule_save()
+        self.hub.notify_changed()
+        return dict(found)
+
+    def on_wear(self, garment: Garment) -> None:
+        """A wear resets skips and the eligible-day count."""
+        garment.skip_count = 0
+        state = dict(garment.suggest_state or {})
+        state["eligible_days"] = 0
+        state.pop("still_want", None)
+        garment.suggest_state = state
+
+    def count_eligible_day(self, now: datetime) -> None:
+        """Once a day: each available, non-uniform garment had one more chance."""
+        today = dt_util.as_local(now).date().isoformat()
+        for g in self.hub.catalog.garments.values():
+            if g.lifecycle != "active" or g.uniform or g.state != STATE_PUT_AWAY:
+                continue
+            state = dict(g.suggest_state or {})
+            if state.get("eligible_on") == today:
+                continue
+            state["eligible_on"] = today
+            state["eligible_days"] = int(state.get("eligible_days") or 0) + 1
+            g.suggest_state = state
+        self.hub.catalog.schedule_save()
+
+    def ask_still_want(self, now: datetime) -> list[Garment]:
+        """Raise "Still want this?" cards: max 2 a week per person."""
+        raised = []
+        for g in sorted(
+            self.hub.catalog.garments.values(),
+            key=lambda x: -int((x.suggest_state or {}).get("eligible_days") or 0),
+        ):
+            state = dict(g.suggest_state or {})
+            if (
+                g.lifecycle != "active"
+                or g.uniform
+                or not g.owner
+                or state.get("still_want")
+                or g.skip_count < STILL_WANT_SKIPS
+                or int(state.get("eligible_days") or 0) < STILL_WANT_DAYS
+            ):
+                continue
+            snooze = dt_util.parse_datetime(str(state.get("snooze_until") or ""))
+            if snooze is not None and now < snooze:
+                continue
+            settings = self.hub.catalog.owner_settings(g.owner)
+            asks = [
+                a
+                for a in settings.get("still_want_asks") or []
+                if (t := dt_util.parse_datetime(str(a))) and now - t < timedelta(days=7)
+            ]
+            if len(asks) >= STILL_WANT_PER_WEEK:
+                continue
+            state["still_want"] = {"asked_at": now.isoformat()}
+            g.suggest_state = state
+            self.hub.catalog.set_owner_settings(
+                g.owner, still_want_asks=[*asks, now.isoformat()]
+            )
+            raised.append(g)
+        if raised:
+            self.hub.catalog.schedule_save()
+            self.hub.notify_changed()
+        return raised
+
+    def still_want_view(self, garment: Garment) -> dict[str, Any] | None:
+        """The card for the garment view (None when not asking)."""
+        state = garment.suggest_state or {}
+        if not state.get("still_want"):
+            return None
+        return {
+            "asked_at": state["still_want"].get("asked_at"),
+            "skips": garment.skip_count,
+            "eligible_days": int(state.get("eligible_days") or 0),
+        }
+
+    # --- listings ------------------------------------------------------------------
+
+    def local_listing(self, garment: Garment) -> dict[str, Any]:
+        """A listing without AI: title from brand/name/size, price ~35 % of cost."""
+        desc = garment.description or {}
+        size = (garment.size or {}).get("label")
+        title = " ".join(
+            p
+            for p in (garment.brand, garment.name, f"size {size}" if size else "")
+            if p
+        )[:80]
+        colors = ", ".join(
+            str(c.get("name")) for c in desc.get("colors") or [] if isinstance(c, dict)
+        )
+        bits = [
+            desc.get("summary") or "",
+            f"Colour: {colors}." if colors else "",
+            f"Material: {', '.join(desc.get('material') or [])}."
+            if desc.get("material")
+            else "",
+            "Gently worn." if garment.wear_log else "Never worn.",
+        ]
+        price = (garment.purchase or {}).get("price")
+        estimate = (
+            round(max(5.0, float(price) * SELL_FACTOR))
+            if isinstance(price, (int, float)) and not isinstance(price, bool)
+            else None
+        )
+        return {
+            "title": title or garment.name,
+            "text": " ".join(b for b in bits if b),
+            "price": estimate,
+            "currency": (garment.purchase or {}).get("currency")
+            or self.hub.hass.config.currency,
+            "method": "local",
+        }
+
+    @staticmethod
+    def listing_structure() -> probatio.Schema:
+        """A short resale listing."""
+        from homeassistant.helpers import selector  # noqa: PLC0415
+
+        text = selector.TextSelector()
+        number = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=10000, mode=selector.NumberSelectorMode.BOX
+            )
+        )
+        return probatio.Schema(
+            {
+                probatio.Required("title", description="Under 80 characters"): text,
+                probatio.Required("text", description="2-4 sentences"): text,
+                probatio.Required("price", description="Asking price"): number,
+            },
+            extra=probatio.REMOVE_EXTRA,
+        )
+
+    async def async_listing(self, garment: Garment) -> dict[str, Any]:
+        """A resale listing with a price estimate (AI when set up, else local)."""
+        listing = self.local_listing(garment)
+        entity = self.hub.wardrobe.ai_entity
+        if entity:
+            from .describe import _generate_data  # noqa: PLC0415
+
+            purchase = garment.purchase or {}
+            lines = [
+                "Write a short, honest second-hand listing for this garment and",
+                "estimate a fair asking price in "
+                f"{listing['currency']} for a typical resale site.",
+                self.describe_for_ai("item", garment),
+                f"Brand: {garment.brand or 'unknown'}. Size: "
+                f"{(garment.size or {}).get('label') or 'unknown'}.",
+                f"Paid: {purchase.get('price') or 'unknown'} "
+                f"{purchase.get('currency') or ''} on "
+                f"{purchase.get('purchased_on') or 'unknown date'}.",
+                f"Worn about {len(garment.wear_log)} times.",
+            ]
+            try:
+                result = await _generate_data(
+                    self.hub.hass,
+                    task_name="Laundry Hub listing",
+                    entity_id=entity,
+                    instructions="\n".join(lines),
+                    structure=self.listing_structure(),
+                )
+                data = result.data if isinstance(result.data, dict) else {}
+                title = str(data.get("title") or "").strip()[:80]
+                text = str(data.get("text") or "").strip()[:800]
+                price = data.get("price")
+                if title and text:
+                    listing.update(
+                        title=title,
+                        text=text,
+                        price=round(float(price))
+                        if isinstance(price, (int, float)) and price > 0
+                        else listing["price"],
+                        method="ai",
+                    )
+            except Exception as err:
+                _LOGGER.debug("AI listing unavailable: %s", err)
+        return listing
