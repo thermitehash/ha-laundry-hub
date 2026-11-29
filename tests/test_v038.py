@@ -397,7 +397,7 @@ async def test_members_see_only_their_own_garments_in_a_load(
     assert started["take_out_count"] == 2 and started["take_out_text"] is None
     data = (await kid("data"))["result"]
     assert set(data["washer"]) == {"mode", "combo", "status", "profile_name",
-                                   "offline_text", "can_pause", "can_resume"}  # fmt: skip
+                                   "offline_text", "can_pause", "can_resume", "remote_start_allowed"}  # fmt: skip
     assert (await kid("washer/config", mode="off"))["error"]["code"] == "unauthorized"
     full = (await admin("data"))["result"]["load"]
     assert len(full["take_out"]) == 2

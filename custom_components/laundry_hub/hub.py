@@ -1167,11 +1167,16 @@ class LaundryHub:
         async with self._tap_lock:
             result = await self._process_tap(station, uid, mode, now, origin=origin)
         if kind == "in_wash" and garment.care_status == TO_CONFIRM:
-            await self.care.async_on_laundry(garment, chosen_bin=target)
+            learned = await self.care.async_on_laundry(garment, chosen_bin=target)
+        else:
+            learned = None
         return {
             "known": True,
             "uid": uid,
             "applied": action,
+            # v0.3.11: what this tap learned (for care/undo_learned), else null.
+            "event_id": learned["event_id"] if learned else None,
+            "learned": learned,
             "event_type": result.event_type,
             "repeat": bool(result.decision and result.decision.repeat),
             "garment": self.garment_view(garment),

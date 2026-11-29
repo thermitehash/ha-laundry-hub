@@ -262,6 +262,7 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
             "can_resume",
         )
     }
+    data["washer"]["remote_start_allowed"] = False  # v0.3.11: admins only
     data["load"] = _member_load(caller, data.get("load"))
     for key in ("owners", "suggestions", "stats", "tryons"):  # v0.3.1+: per person
         data[key] = {
@@ -2408,6 +2409,29 @@ async def ws_care_bulk_confirm(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): f"{DOMAIN}/care/undo_learned",
+        vol.Required("garment_id"): _str,
+        vol.Optional("event_id"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_care_undo_learned(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.11: undo a phone tap's learned wash bin (bin back, rule taken back)."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    undone = hub.care.undo_learned(garment, msg.get("event_id"))
+    view = hub.garment_view(garment)
+    _sign_garment(view, _signer(hass, connection))
+    return {"undone": undone, "garment": view}
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): f"{DOMAIN}/care/suggest",
         vol.Required("garment_id"): _str,
     }
@@ -2502,6 +2526,27 @@ async def ws_assign_unowned(
 ) -> Any:
     """v0.3.10: give every garment without an owner to one person (one step)."""
     return {"updated": hub.assign_unowned(msg["owner"])}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/washer/calibrate",
+        vol.Required("action"): vol.In(
+            ["start", "cancel", "from_load", "apply", "discard"]
+        ),
+        vol.Optional("watts"): vol.All(vol.Coerce(float), vol.Range(min=10, max=10000)),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_washer_calibrate(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.11: calibrate the drying level from a real load's power readings."""
+    return hub.laundry.calibrate(msg["action"], msg.get("watts"))
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/washer/devices"})
@@ -2601,7 +2646,12 @@ def _load_answer(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/load/start", vol.Required("wash_bin"): _str}
+    {
+        vol.Required("type"): f"{DOMAIN}/load/start",
+        vol.Required("wash_bin"): _str,
+        # v0.3.11: admins confirm a remote start; ignored for members.
+        vol.Optional("confirm_remote_start", default=False): bool,
+    }
 )
 @websocket_api.async_response
 @_with_hub(Policy.TAP)
@@ -2613,7 +2663,11 @@ async def ws_load_start(
 ) -> Any:
     """Start a load ("Start load"); applies the bin's settings to a linked washer."""
     caller = caller_of(msg)
-    await hub.laundry.async_start(msg["wash_bin"], by=caller.owner)
+    await hub.laundry.async_start(
+        msg["wash_bin"],
+        by=caller.owner,
+        remote_start=caller.is_admin and msg["confirm_remote_start"],
+    )
     return _load_answer(hass, connection, msg, hub)
 
 
@@ -2752,6 +2806,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps.extend(["care_fields", "wash_settings", "washer_link", "loads"])  # v0.3.8
     caps.extend(["washer_pause", "washer_fallback", "clean_to_put_away"])  # v0.3.9
     caps.append("assign_unowned")  # v0.3.10
+    caps.extend(["calibrate_drying", "care_undo", "remote_start_admin"])  # v0.3.11
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -2998,10 +3053,12 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_care_confirm,
         ws_care_bulk_confirm,
         ws_care_suggest,
+        ws_care_undo_learned,
         ws_care_rules,
         ws_care_rule_delete,
         ws_zone_settings,
         ws_assign_unowned,
+        ws_washer_calibrate,
         ws_washer_devices,
         ws_washer_detect,
         ws_washer_config,
