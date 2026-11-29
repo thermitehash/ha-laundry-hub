@@ -575,6 +575,7 @@ class LaundryHub:
             self.fit.handle_action(action)
             or self.tryons.handle_action(action)
             or self.care.handle_action(action)
+            or self.laundry.handle_action(action)
         ):
             return
         parts = action.split("|")
@@ -591,6 +592,16 @@ class LaundryHub:
                     self.pile_action(garment, parts[2])
                 except HomeAssistantError as err:
                     _LOGGER.debug("Pile action ignored: %s", err)
+
+    def clean_to_put_away(self) -> list[Garment]:
+        """v0.3.9: clean after a load (put away, location laundry), not in a closet."""
+        return [
+            g
+            for g in self.catalog.garments.values()
+            if g.state == STATE_PUT_AWAY
+            and g.location == STATION_LAUNDRY
+            and g.lifecycle == "active"
+        ]
 
     def pile_action(self, garment: Garment, action: str) -> Garment:
         """From the pile (reminder or panel): ``closet`` or ``laundry``."""

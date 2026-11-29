@@ -1,3 +1,39 @@
+# Decisions (v0.3.9)
+
+Heather's answers to the v0.3.8 questions:
+- Q1: Pause washer, then Resume, only when the washer is linked and its remote control is on; never automatic.
+- Q2: her washer as a washer-dryer, settings auto-applied, remote start off. Fall back to Manual when SmartThings ends (Dec 15, 2026).
+- Q3: a "Clean (to put away)" tile and a sensor.
+- Also: "(suggested)" in the laundry notifications and lists.
+- v0.3.6 shipped (release v0.3.6, `c39e738`): calendar events' own start/end, per-person "Evening ends at", and the weather entity in Settings. Nothing to redo.
+
+Choices made while building v0.3.9 without asking. Each line: decision, then reason.
+
+1. **Pause and Resume:**
+   - Both use the mapped `start` select's own options (`pause`, and `run`/`start`/`resume`).
+   - They're offered only when: the washer is linked in device mode, it's not status-only and not offline, the remote-control sensor is on, and the machine is running (Pause) or paused (Resume).
+   - Pause on the notification sends a follow-up notification with Resume.
+   - The take-out notification offers Pause only on a washer-dryer, where it matters.
+2. **Auto-link** (Q2):
+   - It runs only while nothing was ever saved for the washer, during the first 30 minutes after start, and only when exactly one appliance with a known profile is found.
+   - It sets device mode, washer-dryer from detection, apply settings on, remote start off, and logs one info line.
+   - Any save, even switching to Manual, stops it for good.
+3. **Offline fallback:**
+   - The check runs every minute. "Gone" means every mapped entity is missing or `unavailable`. After 10 minutes the washer switches to Manual and keeps `fallback {since, previous_mode, device_name, device_id}`.
+   - A running device-mode load becomes a manual load, and the timer finishes it.
+   - One info line is logged at the switch. Nothing is logged after it: manual mode doesn't follow entities, and Laundry Hub writes nothing to the washer.
+   - Re-detect offers other washer-like devices with live entities, and live power sensors named washer, laundry or dryer, but not the old device. Choosing one, or any change to mode, device or roles, clears the banner.
+   - It never switches back by itself, because SmartThings coming back isn't the expected path.
+4. **Settings as instructions:** every plan carries `instructions`: cycle, temperature, spin, soil, detergent, softener, options, the machine-dry choice, and notes. The panel shows them whenever the washer isn't in device mode, so in Manual too.
+5. **"Clean (to put away)":** `put_away` with location `laundry`, as in v0.3.8.
+   - The sensor is household-wide, like the other count sensors (Home Assistant entities can't be filtered per user). Its attributes are names and a count per person.
+   - The app and panel tile read `data.garments`, which members get filtered to their own.
+6. **"(suggested)":** shown for any garment whose care isn't fully confirmed:
+   - in the "right?" question, which now reads "Darks · Hang rod (suggested) — right?";
+   - against each take-out line;
+   - in a count of machine-dry garments with care still suggested;
+   - on the Wash a bin and load lists.
+
 # Decisions (v0.3.8)
 
 The request said "add to v0.3.7, or ship as v0.3.8 if v0.3.7 is already scoped".

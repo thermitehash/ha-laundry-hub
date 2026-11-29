@@ -44,6 +44,7 @@ async def async_setup_entry(
         InWashSensor(hub),
         DryingSensor(hub),
         MissingSensor(hub),
+        CleanSensor(hub),
         UnknownTagsSensor(hub),
         UnmatchedPurchasesSensor(hub),
     ]
@@ -191,6 +192,37 @@ class MissingSensor(_CountSensor):
                 for g in missing[:MAX_LIST]
             ],
             "truncated": len(missing) > MAX_LIST,
+        }
+
+
+class CleanSensor(_CountSensor):
+    """v0.3.9: machine-dried after a load, waiting to be put away."""
+
+    _attr_translation_key = "clean_to_put_away"
+    _attr_icon = "mdi:tshirt-crew"
+
+    def __init__(self, hub: LaundryHub) -> None:
+        """Initialize."""
+        super().__init__(hub, "clean_to_put_away")
+        self.entity_id = "sensor.laundry_hub_clean_to_put_away"
+
+    @property
+    def native_value(self) -> int:
+        """Count."""
+        return len(self.hub.clean_to_put_away())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Names (capped), and counts per person."""
+        clean = sorted(self.hub.clean_to_put_away(), key=lambda g: g.name.lower())
+        people: dict[str, int] = {}
+        for g in clean:
+            if g.owner:
+                people[g.owner] = people.get(g.owner, 0) + 1
+        return {
+            "garments": [g.name for g in clean[:MAX_LIST]],
+            "by_person": people,
+            "truncated": len(clean) > MAX_LIST,
         }
 
 

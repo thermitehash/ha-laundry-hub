@@ -29,6 +29,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_state_change_event,
+    async_track_time_interval,
 )
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
@@ -70,6 +71,11 @@ DRYNESS_LABEL = {
 PHASES = ("washing", "drying", "done")
 DEFAULT_DRY_MINUTES = 60
 POWER_THRESHOLD = 5.0  # W
+OFFLINE_AFTER = timedelta(minutes=10)  # v0.3.9: then fall back to manual
+CONNECTION_CHECK = timedelta(minutes=1)
+AUTOLINK_TRIES = 30  # v0.3.9: look for a washer for the first 30 minutes
+ACTION_PREFIX = "LH_LOAD"
+OFFLINE_TEXT = "Washer not connected — settings shown as instructions"
 POWER_OFF_MINUTES = 5
 
 WASH_FIELDS: dict[str, Any] = {
@@ -254,6 +260,11 @@ class Laundry:
         self._timer: Any = None
         self._power_low_since: datetime | None = None
         self._power_timer: Any = None
+        # v0.3.9: the washer's connection.
+        self._offline_since: datetime | None = None
+        self._autolink_tries = 0
+        self._redetect: dict[str, Any] = {"devices": [], "power_sensors": []}
+        self._check_unsub: Any = None
 
     # --- settings ----------------------------------------------------------------
 
@@ -405,7 +416,41 @@ class Laundry:
             },
             "suggested": sum(1 for g in items if g.care_status == "to_confirm"),
             "combo": bool(self.config().get("combo")),
+            # v0.3.9: the settings as written steps (manual / offline washer).
+            "instructions": self.instructions(wash, combo if machine else None),
+            "offline": bool(self.config().get("fallback")),
         }
+
+    @staticmethod
+    def instructions(wash: dict[str, Any], dry: dict[str, Any] | None) -> list[str]:
+        """The bin's settings as steps to set on the machine by hand."""
+
+        def word(value: Any) -> str:
+            return str(value).replace("_", " ").capitalize() if value else "—"
+
+        lines = [
+            f"Cycle: {wash.get('cycle') or 'Normal'}",
+            f"Water temperature: {word(wash.get('water_temperature'))}",
+            f"Spin: {word(wash.get('spin'))}",
+            f"Soil level: {word(wash.get('soil'))}",
+            f"Detergent: {word(wash.get('detergent'))}",
+            f"Softener / bleach compartment: {word(wash.get('softener'))}",
+        ]
+        extras = [
+            label
+            for key, label in (
+                ("bubble_soak", "bubble soak"),
+                ("extra_rinse", "extra rinse"),
+                ("wrinkle_prevent", "wrinkle prevent"),
+            )
+            if wash.get(key)
+        ]
+        lines.append(f"Options: {', '.join(extras)}" if extras else "Options: none")
+        if dry and dry.get("label"):
+            lines.append(f"Dry (washer-dryer or dryer): {dry['label']}")
+        if wash.get("notes"):
+            lines.append(f"Before washing: {wash['notes']}")
+        return lines
 
     def _ref(self, g: Garment) -> dict[str, Any]:
         confirmed = self.hub.care.confirmed_fields(g)
@@ -415,7 +460,8 @@ class Laundry:
             "owner": g.owner,
             "dry_type": g.dry_type,
             "photo": g.photos[0] if g.photos else None,
-            "suggested": not confirmed["dry_type"],
+            # v0.3.9: "(suggested)" while any of its care isn't confirmed.
+            "suggested": not all(confirmed.values()),
         }
 
     def combo_settings(
@@ -488,6 +534,7 @@ class Laundry:
             "remote_start": False,
             "power_entity": None,
             "power_threshold": POWER_THRESHOLD,
+            "fallback": None,  # v0.3.9: {since, previous_mode, device_name}
             **stored,
         }
 
@@ -530,6 +577,9 @@ class Laundry:
         ):
             if key in changes:
                 cfg[key] = changes[key]
+        if {"mode", "device_id", "roles", "power_entity"} & set(changes):
+            cfg["fallback"] = None  # set up again by hand
+            self._offline_since = None
         self.hub.catalog.washer = cfg
         self.hub.catalog.schedule_save()
         self._listen()
@@ -543,6 +593,11 @@ class Laundry:
             **cfg,
             "role_labels": appliance.ROLE_LABELS,
             "status": self.machine_status(),
+            # v0.3.9: pause / resume buttons, the offline banner and re-detect.
+            "can_pause": self.can_pause(),
+            "can_resume": self.can_resume(),
+            "offline_text": OFFLINE_TEXT if cfg.get("fallback") else None,
+            "redetect": self._redetect if cfg.get("fallback") else None,
         }
 
     def _device_entities(self, device_id: str) -> list[dict[str, Any]]:
@@ -937,7 +992,11 @@ class Laundry:
                 continue
             dz = self._zone(g.dry_type, SUBENTRY_DRY_TYPE)
             ds = self.settings(dz) if dz else dry_defaults("hang")
-            lines.append(f"{g.name}: {METHOD_LABEL[ds['method']]}")
+            unconfirmed = g.care_status == "to_confirm"
+            lines.append(
+                f"{g.name}: {METHOD_LABEL[ds['method']]}"
+                + (" (suggested)" if unconfirmed else "")
+            )
         return "; ".join(lines)
 
     async def _notify_take_out(self, *, final: bool) -> None:
@@ -964,7 +1023,20 @@ class Laundry:
                 f"Washer done. Into the dryer: {count} ({load['dry'].get('label')})"
             )
             message += f". Take out: {listing}." if listing else "."
-        await self.hub.async_notify(target, "Laundry Hub", message, url=f"/{PANEL_URL}")
+        unsure = sum(
+            1
+            for gid in load["machine_ids"]
+            if (g := self.hub.catalog.garments.get(gid))
+            and g.care_status == "to_confirm"
+        )
+        if unsure:
+            message += f" {unsure} in the machine with care still suggested."
+        actions = None
+        if not final and load["combo"] and self.can_pause():
+            actions = [{"action": f"{ACTION_PREFIX}|pause", "title": "Pause washer"}]
+        await self.hub.async_notify(
+            target, "Laundry Hub", message, actions=actions, url=f"/{PANEL_URL}"
+        )
 
     def _target(self, owner: str | None) -> str | None:
         return self.hub.care._notify_target(owner)
@@ -1004,13 +1076,19 @@ class Laundry:
             "take_out": refs(load["take_out_ids"]),
             "take_out_text": self.take_out_text(load),
             "status": status,
+            "can_pause": self.can_pause(),
+            "can_resume": self.can_resume(),
+            "paused": bool(load.get("paused")),
         }
 
     # --- following the machine ---
 
     def setup(self) -> None:
-        """Follow a load that was running before a restart."""
+        """Follow a load that was running before a restart; watch the washer."""
         self._listen()
+        self._check_unsub = async_track_time_interval(
+            self.hub.hass, self._on_check, CONNECTION_CHECK
+        )
 
     def unload(self) -> None:
         """Stop following the machine and cancel timers."""
@@ -1019,6 +1097,9 @@ class Laundry:
         self._unsubs.clear()
         self._cancel_timer()
         self._cancel_power_timer()
+        if self._check_unsub is not None:
+            self._check_unsub()
+            self._check_unsub = None
 
     def _cancel_timer(self) -> None:
         if self._timer is not None:
@@ -1168,3 +1249,221 @@ class Laundry:
         self.hub.entry.async_create_background_task(
             self.hub.hass, self.async_power_changed(now), "laundry_hub power quiet"
         )
+
+    # --- v0.3.9: pause / resume -------------------------------------------------
+
+    def _control(self) -> tuple[str, dict[str, Any]] | None:
+        """The start entity, if the washer is linked and remote control is on."""
+        cfg = self.config()
+        if cfg["mode"] != "device" or cfg.get("status_only") or cfg.get("fallback"):
+            return None
+        remote = self._role_state("remote_control")
+        if str(remote).lower() not in ("on", "true", "enabled", "allowed"):
+            return None
+        eid = cfg["roles"].get("start")
+        state = self.hub.hass.states.get(eid) if eid else None
+        if state is None or state.state in ("unavailable", "unknown"):
+            return None
+        return str(eid), {"entity_id": eid, "state": state.state,
+                          "attributes": dict(state.attributes)}  # fmt: skip
+
+    def _option(self, entity: dict[str, Any], words: tuple[str, ...]) -> str | None:
+        return next(
+            (o for o in appliance.options_of(entity) if appliance._norm(o) in words),
+            None,
+        )
+
+    def can_pause(self) -> bool:
+        """Pause is offered: linked, remote control on, running, has a pause option."""
+        control = self._control()
+        if control is None or not self._option(control[1], ("pause",)):
+            return False
+        running = appliance.machine_running(self._role_state("machine_state"))
+        paused = "pause" in str(self._role_state("machine_state") or "").lower()
+        return bool(running) and not paused
+
+    def can_resume(self) -> bool:
+        """Resume is offered while the washer is paused."""
+        control = self._control()
+        if control is None or not self._option(control[1], ("run", "start", "resume")):
+            return False
+        return "pause" in str(self._role_state("machine_state") or "").lower()
+
+    async def async_pause(self, *, resume: bool = False, notify: bool = False) -> None:
+        """Pause (or resume) the washer. Never automatic: a person asked."""
+        from .hub import validation_error  # noqa: PLC0415
+
+        allowed = self.can_resume() if resume else self.can_pause()
+        control = self._control()
+        if not allowed or control is None:
+            raise validation_error(
+                "cant_pause",
+                "The washer isn't linked with remote control on"
+                if control is None
+                else (
+                    "The washer isn't paused" if resume else "The washer isn't running"
+                ),
+            )
+        eid, entity = control
+        option = self._option(
+            entity, ("run", "start", "resume") if resume else ("pause",)
+        )
+        await self.hub.hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": eid, "option": option},
+            blocking=True,
+        )
+        if self.load:
+            self.load["paused"] = not resume
+        self._save()
+        target = self._target(self.load.get("by") if self.load else None)
+        if notify and target and not resume:
+            await self.hub.async_notify(
+                target,
+                "Laundry Hub",
+                "Washer paused. Take out the air-dry garments, then resume.",
+                actions=[{"action": f"{ACTION_PREFIX}|resume", "title": "Resume"}],
+                url=f"/{PANEL_URL}",
+            )
+
+    def handle_action(self, action: str) -> bool:
+        """``LH_LOAD|pause`` / ``LH_LOAD|resume`` from a notification."""
+        parts = action.split("|")
+        if (
+            len(parts) != 2
+            or parts[0] != ACTION_PREFIX
+            or parts[1] not in ("pause", "resume")
+        ):
+            return False
+        self.hub.entry.async_create_background_task(
+            self.hub.hass, self._async_action(parts[1]), "laundry_hub washer pause"
+        )
+        return True
+
+    async def _async_action(self, which: str) -> None:
+        from homeassistant.exceptions import HomeAssistantError  # noqa: PLC0415
+
+        try:
+            await self.async_pause(resume=which == "resume", notify=True)
+        except HomeAssistantError as err:
+            _LOGGER.debug("Washer %s ignored: %s", which, err)
+
+    # --- v0.3.9: the washer's connection, auto-link, fallback, re-detect -------
+
+    @callback
+    def _on_check(self, now: datetime) -> None:
+        self.check_connection(now)
+
+    def _mapped(self) -> list[str]:
+        cfg = self.config()
+        return [e for e in cfg["roles"].values() if e]
+
+    def check_connection(self, now: datetime | None = None) -> None:
+        """Every minute: auto-link once, fall back to manual if the washer is gone."""
+        now = now or dt_util.utcnow()
+        cfg = self.config()
+        if not self.hub.catalog.washer and self._autolink_tries < AUTOLINK_TRIES:
+            self._autolink_tries += 1
+            self.autolink()
+            return
+        if cfg.get("fallback"):
+            self._redetect = self._candidates(cfg)
+            return
+        if cfg["mode"] != "device":
+            self._offline_since = None
+            return
+        mapped = self._mapped()
+        gone = bool(mapped) and all(
+            (st := self.hub.hass.states.get(e)) is None or st.state == "unavailable"
+            for e in mapped
+        )
+        if not gone:
+            self._offline_since = None
+            return
+        if self._offline_since is None:
+            self._offline_since = now
+        elif now - self._offline_since >= OFFLINE_AFTER:
+            self._fall_back(now)
+
+    def autolink(self) -> bool:
+        """First run: link the one washer found, as set up for Heather's combo.
+
+        Device mode, washer-dryer from detection, settings applied at the start
+        of a load, remote start off. Only when exactly one appliance with a
+        profile is found and nothing was ever set up by hand.
+        """
+        found = [d for d in self.devices() if d.get("profile")]
+        if len(found) != 1:
+            return False
+        try:
+            self.set_config(
+                {
+                    "mode": "device",
+                    "device_id": found[0]["id"],
+                    "apply_settings": True,
+                    "remote_start": False,
+                }
+            )
+        except Exception:
+            return False
+        self.hub.catalog.washer["auto_linked"] = True
+        self.hub.catalog.schedule_save()
+        _LOGGER.info("Linked the washer %s automatically", found[0].get("name"))
+        return True
+
+    def _fall_back(self, now: datetime) -> None:
+        """The washer has been unavailable for 10 minutes: manual mode, quietly."""
+        cfg = self.config()
+        cfg["fallback"] = {
+            "since": now.isoformat(),
+            "previous_mode": cfg["mode"],
+            "device_name": cfg.get("device_name"),
+            "device_id": cfg.get("device_id"),
+        }
+        cfg["mode"] = "manual"
+        self.hub.catalog.washer = cfg
+        self._offline_since = None
+        load = self.load
+        if load and load.get("phase") != "done" and load["mode"] == "device":
+            load["mode"] = "manual"  # the timer takes over
+            load.pop("dried", None)  # its dry phase counts from here
+            if load["phase"] == "drying" and not load.get("ends"):
+                minutes = int(load["dry"].get("minutes") or DEFAULT_DRY_MINUTES)
+                load["ends"] = (now + timedelta(minutes=minutes)).isoformat()
+        self._redetect = self._candidates(cfg)
+        self._listen()
+        self._save()
+        _LOGGER.info(
+            "Washer %s unavailable for 10 minutes; using manual mode",
+            cfg["fallback"]["device_name"] or "",
+        )
+
+    def _candidates(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        """New washers or power sensors worth re-detecting (available ones only)."""
+        old = (cfg.get("fallback") or {}).get("device_id")
+        devices = []
+        reg = er.async_get(self.hub.hass)
+        for d in self.devices():
+            if d["id"] == old:
+                continue
+            entries = er.async_entries_for_device(reg, d["id"])
+            if any(
+                (st := self.hub.hass.states.get(e.entity_id)) is not None
+                and st.state != "unavailable"
+                for e in entries
+            ):
+                devices.append(d)
+        power = []
+        for st in self.hub.hass.states.async_all("sensor"):
+            if st.state in ("unavailable", "unknown"):
+                continue
+            if st.attributes.get("device_class") != "power":
+                continue
+            text = f"{st.entity_id} {st.attributes.get('friendly_name', '')}".lower()
+            if any(w in text for w in ("wash", "laundry", "dryer")):
+                entry = reg.async_get(st.entity_id)
+                if entry is not None and old and entry.device_id == old:
+                    continue
+                power.append({"entity_id": st.entity_id, "name": st.name})
+        return {"devices": devices, "power_sensors": power}

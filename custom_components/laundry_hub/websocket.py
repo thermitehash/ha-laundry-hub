@@ -250,7 +250,16 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
     # v0.3.8: the washer's set-up is for admins; members see its status.
     washer = data.get("washer") or {}
     data["washer"] = {
-        k: washer.get(k) for k in ("mode", "combo", "status", "profile_name")
+        k: washer.get(k)
+        for k in (
+            "mode",
+            "combo",
+            "status",
+            "profile_name",
+            "offline_text",
+            "can_pause",
+            "can_resume",
+        )
     }
     data["load"] = _member_load(caller, data.get("load"))
     for key in ("owners", "suggestions", "stats", "tryons"):  # v0.3.1+: per person
@@ -2584,6 +2593,25 @@ async def ws_load_done(
     return _load_answer(hass, connection, msg, hub)
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/load/pause",
+        vol.Optional("resume", default=False): bool,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.TAP)
+async def ws_load_pause(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Pause the linked washer (or resume it); never automatic."""
+    await hub.laundry.async_pause(resume=msg["resume"])
+    return _load_answer(hass, connection, msg, hub)
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/load/cancel"})
 @websocket_api.async_response
 @_with_hub(Policy.TAP)
@@ -2679,6 +2707,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps = ["phone_tap", "changes", "if_rev", "untagged_garments", "wear_log"]
     caps.extend(["wear_tracking", "fit", "care_suggest"])  # v0.3.0, v0.3.7
     caps.extend(["care_fields", "wash_settings", "washer_link", "loads"])  # v0.3.8
+    caps.extend(["washer_pause", "washer_fallback", "clean_to_put_away"])  # v0.3.9
     if hub.wardrobe.enabled:
         caps.extend(["suggestions", "donate_sell", "tryons", "smart_add"])  # v0.3.1+
     if app_access(hub) == ACCESS_HOUSEHOLD:
@@ -2933,5 +2962,6 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_load_start,
         ws_load_done,
         ws_load_cancel,
+        ws_load_pause,
     ):
         websocket_api.async_register_command(hass, handler)

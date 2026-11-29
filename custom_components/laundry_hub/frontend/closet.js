@@ -4,7 +4,7 @@ const LIST_FIELDS = ["colors", "material", "seasons", "occasions"];
 const ENUM_FIELDS = ["type", "subtype", "pattern", "sleeve_length", "neckline", "length", "fit", "rise"];
 const RANGE_FIELDS = ["formality", "warmth"];
 const FACETS = ["type", "subtype", "colors", "sleeve_length", "neckline", "length", "fit", "rise", "material", "pattern", "seasons", "occasions", "wear_for", "uniform", "size"];
-const LOCATIONS = ["closet_1", "closet_2", "put_away", "wearing", "in_wash", "drying", "new", "missing"];
+const LOCATIONS = ["closet_1", "closet_2", "laundry", "put_away", "wearing", "in_wash", "drying", "new", "missing"];
 const BULK_SET_FIELDS = ["wear_for", "uniform", "type", "subtype", "colors", "pattern", "sleeve_length", "neckline", "length", "fit", "rise", "material", "formality", "warmth", "seasons", "occasions"];
 
 const locKey = (g) => (g.state === "put_away" ? g.location || "put_away" : ["in_wash", "drying", "wearing"].includes(g.state) ? g.state : "new");

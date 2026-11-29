@@ -357,6 +357,7 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "load/start": {"wash_bin": _bin(hub)},
         "load/done": {},
         "load/cancel": {},
+        "load/pause": {},
         "garment/wear_undo": {"garment_id": gid, "wear_id": "w"},
         "garment/attach_tag": {"garment_id": gid},
         "garment/attach_cancel": {"garment_id": gid},
@@ -414,7 +415,7 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         # v0.3.7: confirming care on their own garments; reading the rules.
         "care/confirm", "care/bulk_confirm", "care/suggest", "care/rules",
         # v0.3.8: the household runs loads; set-up stays with admins.
-        "load/plan", "load/start", "load/done", "load/cancel",
+        "load/plan", "load/start", "load/done", "load/cancel", "load/pause",
     }  # fmt: skip
 
 

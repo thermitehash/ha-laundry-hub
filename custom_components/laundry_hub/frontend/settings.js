@@ -149,7 +149,12 @@ function washerCard(ctx) {
   const labels = w.role_labels || {};
   const entities = det ? det.entities : Object.values(roles).filter(Boolean).map((e) => ({ entity_id: e, name: e }));
   const devices = state.washerDevices;
-  return `<div class="card stack" data-section="washer">
+  const redo = w.redetect || {};
+  const offline = w.offline_text ? `<div class="banner warn" data-section="washer-offline">${lib.esc(w.offline_text)}</div>
+    ${(redo.devices || []).length || (redo.power_sensors || []).length ? `<div class="stack" data-section="redetect"><span class="sub">Found something new:</span>
+      ${(redo.devices || []).map((d) => `<button type="button" class="btn block" data-act="pickWasher" data-device="${lib.esc(d.id)}">Re-detect: ${lib.esc(d.name || d.id)}</button>`).join("")}
+      ${(redo.power_sensors || []).map((p) => `<button type="button" class="btn block" data-act="usePower" data-entity="${lib.esc(p.entity_id)}">Re-detect: use ${lib.esc(p.name)} (power)</button>`).join("")}</div>` : ""}` : "";
+  return `<div class="card stack" data-section="washer">${offline}
     <form class="stack" data-submit="saveWasher">
       <label class="field">How loads are followed<select class="input" name="mode">${opts(MODES, w.mode)}</select></label>
       <div class="row wrap"><label class="check"><input type="checkbox" name="combo" ${w.combo ? "checked" : ""}> Washer-dryer (washes and dries in one drum)</label>
@@ -276,6 +281,9 @@ export const actions = {
     ctx.state.washerDetect = det || null;
     ctx.toast(`Linked ${res.device_name || "the washer"} (${res.profile_name || "Generic"})`);
     ctx.reload();
+  },
+  async usePower(ctx, el) {
+    if (await ctx.ws("washer/config", { mode: "power", power_entity: el.dataset.entity })) { ctx.toast("Using the power sensor"); ctx.reload(); }
   },
   async detectWasher(ctx) {
     if (ctx.state.washerDetect) { ctx.update({ washerDetect: null }); return; }

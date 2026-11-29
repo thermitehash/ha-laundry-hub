@@ -519,7 +519,8 @@ class CareAdvisor:
                 target,
                 "Laundry Hub",
                 f"{garment.name}: "
-                f"{self._label(garment.wash_bin, garment.dry_type)} — right?",
+                f"{self._label(garment.wash_bin, garment.dry_type)} "
+                "(suggested) — right?",
                 actions=[
                     {"action": f"{ACTION_PREFIX}|{garment.id}|yes", "title": "Yes"},
                     {

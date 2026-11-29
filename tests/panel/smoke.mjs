@@ -460,6 +460,71 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.waitForTimeout(300);
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
 
+  // v0.3.9: the Clean (to put away) tile; the washer offline banner with the
+  // settings as steps; Pause / Resume on the load card; Re-detect in Settings.
+  await page.evaluate(() => {
+    const p = window.__payload;
+    const g05 = p.garments.find((g) => g.id === "g05");
+    window.__g05 = { state: g05.state, location: g05.location };
+    Object.assign(g05, { state: "put_away", location: "laundry" });
+    p.washer = { mode: "manual", roles: {}, role_labels: {}, status: {}, offline_text: "Washer not connected — settings shown as instructions",
+      fallback: { device_name: "Washer" }, redetect: { devices: [], power_sensors: [{ entity_id: "sensor.washer_plug_power", name: "Washer plug power" }] } };
+    const g02 = p.garments.find((g) => g.id === "g02");
+    window.__g02b = { state: g02.state, wash_bin: g02.wash_bin };
+    Object.assign(g02, { state: "in_wash", wash_bin: "b1" });
+    window.__planExtra = { instructions: ["Cycle: Normal", "Water temperature: Cold", "Spin: Medium"], offline: true };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Clean (to put away)")) fail(`${tag}: clean tile`);
+  await click(page, '[data-act="washPlan"][data-bin="b1"]'); await settle(page);
+  t = await text(page);
+  for (const s of ["Washer not connected — settings shown as instructions", "Water temperature: Cold"]) if (!t.includes(s)) fail(`${tag} offline plan: missing "${s}"`);
+  await shot(page, `${tag}-washer-offline`);
+  await page.evaluate(() => {
+    window.__payload.washer = { mode: "device", roles: {}, role_labels: {}, status: {} };
+    window.__payload.load = { name: "Darks", phase: "drying", mode: "device", combo: true, ends: new Date(Date.now() + 3600e3).toISOString(), dry: { label: "Low, Less dry" },
+      machine: [{ id: "g02", name: "Red sweater", suggested: true }], take_out: [], can_pause: true, can_resume: false };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  t = await text(page);
+  if (!t.includes("Pause washer") || !t.includes("(suggested)")) fail(`${tag}: pause button / suggested on load`);
+  await click(page, '[data-act="loadPause"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/load/pause").pop());
+  if (!uc || uc.resume !== false) fail(`${tag}: pause ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { Object.assign(window.__payload.load, { can_pause: false, can_resume: true }); window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="loadPause"][data-resume="1"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/load/pause").pop());
+  if (!uc || uc.resume !== true) fail(`${tag}: resume ${JSON.stringify(uc)}`);
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.load = null;
+    p.washer = { mode: "manual", roles: {}, role_labels: {}, status: {}, offline_text: "Washer not connected — settings shown as instructions",
+      redetect: { devices: [], power_sensors: [{ entity_id: "sensor.washer_plug_power", name: "Washer plug power" }] } };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Washer not connected") || !t.includes("Re-detect: use Washer plug power (power)")) fail(`${tag}: settings offline / re-detect`);
+  await click(page, '[data-act="usePower"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
+  if (!uc || uc.mode !== "power" || uc.power_entity !== "sensor.washer_plug_power") fail(`${tag}: use power ${JSON.stringify(uc)}`);
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.washer = { mode: "manual", roles: {}, role_labels: {}, status: {} };
+    Object.assign(p.garments.find((g) => g.id === "g05"), window.__g05);
+    Object.assign(p.garments.find((g) => g.id === "g02"), window.__g02b);
+    window.__planExtra = null;
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(300);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+
   // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
   // a screenshot when blocked, the drafts queue, and the garment's store page.
   await page.evaluate(() => { window.__clip = "https://shop.example.com/products/ferrosi-pants?utm_source=ig"; });
