@@ -1,3 +1,37 @@
+# Decisions (v0.3.5)
+
+Heather's answers to the v0.3 questions:
+- Q1: leave v0.3.2 unreleased (its changes ship in v0.3.3+).
+- Q2: no bundled size charts; try-ons and fit answers learn sizes.
+- Q3: Linen & Teal stays the default look.
+- Q4: drafts stay out of data/changes/stats/suggestions, but the iPhone app lists and reviews them through `garment/drafts`.
+
+Choices made while building v0.3.5 without asking. Each line: decision, then reason.
+
+1. **Drafts for the app:**
+   - `garment/drafts` adds `edit` (with `edits`) and `keep` with `edits`, so the swipe queue can fix a field and keep in one call.
+   - Each draft carries a `draft` block: `created`, `read_by` (`ai` / `none`), `fields_read`, and `duplicates`, which leaves out the draft itself.
+   - The answer adds `count`, `action` and `done`. Admins can filter by `owner`; members can't change the owner (`owner_not_allowed`).
+   - Drafts are listed oldest first, the order they were shot.
+2. **Forecast source:** `weather.get_forecasts` hourly first, then twice-daily, then the current reading. A forecast period counts if it overlaps the window (hourly rows are 1 h, twice-daily 12 h). The daily forecast isn't used: its periods are too coarse for a shift.
+3. **What's taken from the forecast:**
+   - the high and low (templow counts toward the low);
+   - the highest chance of rain;
+   - the strongest wind (converted from mph, m/s or knots to km/h);
+   - a rain condition if any hour has one, otherwise the most common condition.
+
+   The warmth target comes from the average of the high and low.
+4. **Layering:** an outer layer is suggested when the warmth target is 3+, the low is under 12 °C, there's rain (a rainy condition or a 50 %+ chance), or the wind reaches 30 km/h.
+5. **The hours you're out:**
+   - On work/uniform days: the shift, from its start for `shift_hours` (new setting, default 12; a calendar event's start is used when it has one).
+   - On other days: from the morning push time to 21:00.
+   - On demand: the next 12 hours.
+   - A window that's already partly over starts now.
+6. **Kept across restarts:** the latest answer per person, with its `generated_at`, `weather` (including the window) and responses, is stored in the person's settings (`suggestions_latest`, not shown in owner views).
+7. **"Older than the day type's start"** = generated before local midnight of today, or the day type has changed since (for example an override to away). Starting "the day" at midnight rather than at the shift start means a suggestion pushed an hour before a shift isn't immediately stale.
+8. **"The weather changed significantly"** = a fresh forecast for the rest of the same window gives a different warmth target, rain or layering, which is what would change the clothes. Small temperature moves don't count.
+9. **Regeneration** runs in the 15-minute check, with local ranking only (no AI cost each time the weather moves). The reason is recorded as `refreshed_because`. Stale answers are left out of `data.suggestions` until they're regenerated. Asking explicitly (`suggest/get`) still uses the AI.
+
 # Decisions (v0.3.4)
 
 Choices made while building v0.3.4 without asking. Each line: decision, then reason.

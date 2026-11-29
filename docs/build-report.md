@@ -1,3 +1,18 @@
+# Laundry Hub build report: v0.3.5
+- Version: 0.3.5 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- After Heather's review of v0.3 (Q1–Q4 answered). v0.3.4 was merged in PR #16 (`1a24dbf`) and released.
+
+## Summary
+- **Forecast for suggestions:**
+  - `weather.get_forecasts` (hourly → twice-daily → current) for the hours out: the shift, the day until 21:00, or the next 12 h on demand.
+  - Uses high/low, rain chance and wind (units converted). Layering on a cold low, rain or wind.
+- **Latest suggestions persist** per person across restarts. They're regenerated (local ranking) after midnight, a day-type change, or a forecast change that changes the clothes, and stale ones are hidden until then.
+- **Shift length** setting (default 12 h).
+- **Drafts for the iPhone app:** `garment/drafts` edit / keep-with-edits / discard, a `draft` block (read_by, fields_read, duplicates), owner filter, and count/done.
+
+## Tests
+- `tests/test_v035.py` (7): the before-shift push uses the shift's forecast; on-demand uses 12 h; twice-daily then current fallback with °F/mph; suggestions survive a restart; regeneration after a new day or a day-type change; regeneration only on a meaningful weather change; the drafts queue for the app (fields, edit, keep with edits, discard, owner rules, hidden from data).
+
 # Laundry Hub build report: v0.3.4
 - Version: 0.3.4 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - Phase 5 (the last) of the v0.3 brief. v0.3.3 was merged in PR #15.

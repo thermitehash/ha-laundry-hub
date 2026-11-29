@@ -240,7 +240,7 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await sr(page, "const f = root.querySelector('form[data-submit=saveSchedule]'); f.querySelector('input[name=rotation]').value = 'uniform, off, off'; f.querySelector('select[name=deliver]').value = 'before_shift'; f.querySelector('input[name=override_day]').value = '2026-12-24'; f.querySelector('select[name=override_type]').value = 'away'; f.requestSubmit();");
   await page.waitForTimeout(200);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/owner/settings").pop());
-  if (!uc || !uc.schedule || uc.schedule.rotation?.pattern?.join() !== "uniform,off,off" || uc.schedule.deliver !== "before_shift" || uc.schedule.overrides?.["2026-12-24"] !== "away") fail(`${tag}: schedule save ${JSON.stringify(uc)}`);
+  if (!uc || !uc.schedule || uc.schedule.rotation?.pattern?.join() !== "uniform,off,off" || uc.schedule.deliver !== "before_shift" || uc.schedule.overrides?.["2026-12-24"] !== "away" || uc.schedule.shift_hours !== 12) fail(`${tag}: schedule save ${JSON.stringify(uc)}`);
   await page.evaluate(() => {
     const p = window.__payload;
     p.suggestions = { "person.heather": { owner: "person.heather", date: "2026-11-30", day_type: "uniform", context: "uniform", weather: { temperature_c: 4, condition: "rainy", warmth: 5, rain: true }, anchor: null,

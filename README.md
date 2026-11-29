@@ -114,7 +114,9 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 - **Days** (Settings → Days & suggestions): a weekly plan, a rotation such as 24 on / 48
   off, a calendar ("shift" = work, "DMAT"/"deployment"/"travel" = away) or what you usually
   wear. Uniform days suggest only the uniform; no phone suggestion on away days.
-- **On your phone** each morning or an hour before the shift, with Wear this / Skip.
+- **On your phone** each morning or an hour before the shift, with Wear this / Skip. Since
+  v0.3.5 suggestions use the forecast for the hours you're out (high/low, rain chance,
+  wind), and the latest ones survive a restart.
 - **Still want this?** after 8 skips and 120 unworn days: Keep, Store, Donate or Sell (a
   listing with a suggested price). Sold and donated garments free their tag.
 - **Stats:** `sensor.laundry_hub_<person>_worn_90d_pct` and `_unworn_90d` (uniforms not
