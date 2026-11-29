@@ -165,7 +165,8 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
         if (msg.type === "laundry_hub/load/start") return { load: { name: "Darks", phase: "washing" } };
         if (msg.type === "laundry_hub/load/done" || msg.type === "laundry_hub/load/cancel") return { load: null };
         if (msg.type === "laundry_hub/load/pause") return { load: window.__payload.load };
-        if (msg.type === "laundry_hub/washer/devices") return { devices: [{ id: "dev1", name: "Washer", manufacturer: "Samsung Electronics", model: "WD53", profile: "smartthings" }] };
+        if (msg.type === "laundry_hub/washer/devices") return { devices: [{ id: "dev1", name: "Washer", manufacturer: "Samsung Electronics", model: "WD53", profile: "smartthings" }], power_sensors: [{ entity_id: "sensor.span_circuit_7_power", name: "Circuit 7 power", likely: true }] };
+        if (msg.type === "laundry_hub/garment/assign_unowned") return { updated: 1 };
         if (msg.type === "laundry_hub/washer/detect") return { device: { id: "dev1", name: "Washer" }, profile_name: "Samsung SmartThings", roles: { job_state: "sensor.washer_job_state" }, entities: [{ entity_id: "sensor.washer_job_state", name: "Job state" }, { entity_id: "select.washer_spin_level", name: "Spin level" }] };
         if (msg.type === "laundry_hub/washer/config") return { ...window.__payload.washer, device_id: msg.device_id || window.__payload.washer.device_id, device_name: "Washer", profile_name: "Samsung SmartThings" };
         if (msg.type === "laundry_hub/zone/settings") return { ...payload.wash_bins[0], settings: msg.settings };

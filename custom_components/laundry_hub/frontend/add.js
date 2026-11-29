@@ -200,6 +200,8 @@ function stepBasics(ctx) {
   const { lib, data, state } = ctx;
   const add = state.add;
   const f = add.form;
+  // v0.3.10: a new garment is for the person adding it unless changed.
+  if (f.owner === undefined && data.me) f.owner = data.me;
   const bin = f.wash_bin || data.wash_bins[0]?.id;
   const dry = f.dry_type || lastDry(bin) || data.dry_types[0]?.id;
   const loc = f.location ?? (["closet_1", "closet_2"].includes(add.seenAt) ? add.seenAt : "");

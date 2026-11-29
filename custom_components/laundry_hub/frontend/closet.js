@@ -93,6 +93,9 @@ function chipRow(ctx) {
     const n = Object.values(data.tryons).reduce((a, t) => a + t.count, 0);
     out.push(chip(ctx, { label: "Tried & returned", act: "toggleTryons", on: f.tryons, count: n }));
   }
+  // v0.3.10: garments without an owner, to give them one ("Review one by one").
+  const noOwner = countFor(ctx, "owner", "__none");
+  if (noOwner || f.owner.includes("__none")) out.push(chip(ctx, { label: "No owner", act: "toggleFilter", attrs: 'data-field="owner" data-value="__none"', on: f.owner.includes("__none"), count: noOwner }));
   for (const owner of owners) {
     const n = countFor(ctx, "owner", owner);
     if (n || f.owner.includes(owner)) out.push(chip(ctx, { label: ctx.personName(owner), act: "toggleFilter", attrs: `data-field="owner" data-value="${lib.esc(owner)}"`, on: f.owner.includes(owner), count: n }));

@@ -741,7 +741,8 @@ async def ws_create(
         name=msg["name"],
         wash_bin=msg["wash_bin"],
         dry_type=msg["dry_type"],
-        owner=msg.get("owner") if caller.is_admin else caller.owner,
+        # v0.3.10: a new garment defaults to the person creating it.
+        owner=msg.get("owner", caller.owner) if caller.is_admin else caller.owner,
         notes=msg.get("notes"),
         location=msg.get("location") or None,
     )
@@ -2485,6 +2486,24 @@ async def ws_zone_settings(
     return hub.zone_view(zone)
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/assign_unowned",
+        vol.Required("owner"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_assign_unowned(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.10: give every garment without an owner to one person (one step)."""
+    return {"updated": hub.assign_unowned(msg["owner"])}
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/washer/devices"})
 @websocket_api.async_response
 @_with_hub(Policy.ADMIN)
@@ -2494,8 +2513,11 @@ async def ws_washer_devices(
     msg: _Msg,
     hub: LaundryHub,
 ) -> Any:
-    """Devices that look like a washer or dryer."""
-    return {"devices": hub.laundry.devices()}
+    """Devices that look like a washer or dryer, and power sensors (v0.3.10)."""
+    return {
+        "devices": hub.laundry.devices(),
+        "power_sensors": hub.laundry.power_sensors(),
+    }
 
 
 @websocket_api.websocket_command(
@@ -2523,6 +2545,12 @@ async def ws_washer_detect(
         vol.Optional("apply_settings"): bool,
         vol.Optional("remote_start"): bool,
         vol.Optional("power_entity"): _opt_str,
+        vol.Optional("power_quiet_minutes"): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=60)
+        ),
+        vol.Optional("power_dry_watts"): vol.All(
+            vol.Coerce(float), vol.Range(min=10, max=10000)
+        ),
         vol.Optional("power_threshold"): vol.All(
             vol.Coerce(float), vol.Range(min=0.1, max=5000)
         ),
@@ -2723,6 +2751,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps.extend(["wear_tracking", "fit", "care_suggest"])  # v0.3.0, v0.3.7
     caps.extend(["care_fields", "wash_settings", "washer_link", "loads"])  # v0.3.8
     caps.extend(["washer_pause", "washer_fallback", "clean_to_put_away"])  # v0.3.9
+    caps.append("assign_unowned")  # v0.3.10
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -2972,6 +3001,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_care_rules,
         ws_care_rule_delete,
         ws_zone_settings,
+        ws_assign_unowned,
         ws_washer_devices,
         ws_washer_detect,
         ws_washer_config,

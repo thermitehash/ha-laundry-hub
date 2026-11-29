@@ -1468,6 +1468,8 @@ class PurchaseInbox:
         else:
             matches.append({"garment_id": garment.id, "units": take})
         card["garment_id"] = card.get("garment_id") or garment.id
+        if card.get("owner") and not garment.owner:
+            garment.owner = card["owner"]  # v0.3.10: the card's person
         if _remaining(card) <= 0:
             self._set_status(card, "matched")
         card["updated"] = dt_util.utcnow().isoformat()
@@ -1693,6 +1695,16 @@ class PurchaseInbox:
         for card in cards:
             card["owner"] = owner
             card["updated"] = dt_util.utcnow().isoformat()
+            # v0.3.10: matched garments without an owner get the card's person.
+            if owner:
+                for match in card.get("matches") or [
+                    {"garment_id": card.get("garment_id")}
+                ]:
+                    garment = self.hub.catalog.garments.get(
+                        str(match.get("garment_id"))
+                    )
+                    if garment is not None and not garment.owner:
+                        garment.owner = owner
         self.hub.catalog.schedule_save()
         self.hub.notify_changed()
         return cards

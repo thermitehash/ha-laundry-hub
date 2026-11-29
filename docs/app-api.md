@@ -560,6 +560,15 @@ one-line `summary`.
 - Stats sensors exist for every person who owns a garment: `sensor.laundry_hub_<slug>_worn_90d_pct`, `_unworn_90d`. `data.unowned_garments` counts active garments without an owner.
 - **Clean, not put away:** garments with `state: "put_away"` and `location: "laundry"`. `sensor.laundry_hub_clean_to_put_away` gives the count, with attributes `garments` (names), `by_person` and `truncated`.
 
+## Power meters and owners (0.3.10, capability `assign_unowned`)
+
+- `washer/devices` also returns `power_sensors: [{entity_id, name, likely}]`: every live sensor in W or kW, likely washer meters first.
+- `washer/config` takes `power_quiet_minutes` (1–60, default 5) and `power_dry_watts` (default 700), besides `power_threshold` (default 5).
+  - On a washer-dryer in power mode, a reading under the threshold after 15 minutes running, followed by at least `power_dry_watts` for 5 minutes, ends the wash phase. That sends the take-out list.
+- `garment/assign_unowned {owner}` (admin) → `{updated}`: every active garment without an owner goes to that person.
+- Matching a card with an `owner` to a garment without one sets the garment's owner. So does assigning a person to an already-matched card.
+- `garment/create`: admins who don't send `owner` get themselves (the acting person). Send `owner: null` for none.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

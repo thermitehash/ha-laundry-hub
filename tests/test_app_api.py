@@ -358,6 +358,7 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "load/done": {},
         "load/cancel": {},
         "load/pause": {},
+        "garment/assign_unowned": {"owner": SAM},
         "garment/wear_undo": {"garment_id": gid, "wear_id": "w"},
         "garment/attach_tag": {"garment_id": gid},
         "garment/attach_cancel": {"garment_id": gid},
