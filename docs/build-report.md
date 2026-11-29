@@ -1,3 +1,27 @@
+# Laundry Hub build report: v0.3.7
+- Version: 0.3.7 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Requested as an addition to v0.3.6. v0.3.6 was already merged in PR #18 (`c39e738`) and released, so this is v0.3.7.
+
+## Summary
+- **Care suggestions:** "New garment from this" (panel, Review mode, app) never asks for a wash bin or dry type. A suggestion comes from a learned rule, the AI (facts and bin names only) or a local guess. It has a confidence and is shown with Accept / Change / Decide care later.
+- **Care to confirm:** `care_status: "to_confirm"`, a "Confirm care" badge, a Closet filter with a count, and a one-screen bulk list (photo, suggestion, bin/dry chips, "Accept all suggestions").
+- **Confirm at the natural moment:** the first laundry tap asks "Darks · Dryer — right?". A phone tap into another bin answers it, is learned, and the notification offers Undo. The garment page asks too.
+- **Care rules:** corrections become household rules, listed in Settings → Care rules (admins delete).
+- **API (additive):** `care_status`, `care_suggestion`, `care/confirm`, `care/bulk_confirm`, `care/suggest`, `care/rules`, `care/rule_delete`, the `care` parameter on `purchases/new_garment`, and capability `care_suggest`.
+
+## Tests
+- `tests/test_v037.py` (8):
+  - Review accepts a card with no care input; a low-confidence accept stays to confirm; an explicit choice confirms.
+  - Mapping from colour, material and care text with a fake AI; an unknown AI bin falls back; local guesses.
+  - Decide later: status, `data` listing and count, and the garment can still go to the laundry.
+  - The first station tap asks once, and Yes confirms.
+  - A phone tap into another bin learns silently, and Undo reverts it.
+  - Bulk accept of high-confidence suggestions, and per-row chips.
+  - A learned rule applies to the next similar garment (no AI call), is listed, and can be deleted.
+  - The AI never receives weight, measurements or fit scores.
+- `test_app_api` covers the new commands' roles; `test_ai_schema` covers the new AI structure.
+- The panel smoke test covers the badge, the filter chip, the bulk screen (chips, row save, accept all), the garment's "right?" card, Review mode's "decide care later" and its toast, and Settings → Care rules with delete.
+
 # Laundry Hub build report: v0.3.6
 - Version: 0.3.6 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - After the v0.3.5 review (Q1, Q2 answered). v0.3.5 was merged in PR #17 (`314469e`) and released.

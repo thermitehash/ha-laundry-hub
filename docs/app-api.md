@@ -431,11 +431,49 @@ person). A preview is kept for 30 minutes and nothing is saved until `import/sav
 - `purchases/new_garment {card_id}` (purchase) → the garment. It's matched to the card (whose
   size, colour, price and order date win) and, if the card has a product link, the link fills
   in photos, material, care, styling and related items.
+  0.3.7: `care: "accept"` (default) | `"later"` | `{wash_bin, dry_type}`. It never needs a
+  bin; see "Care suggestions".
 
 Garment fields (wardrobe on): `care`, `styling_notes`, `styled_with`, `related_items`
 (each with `owned_like`), `styled_owned` (`[{descriptor, id, name}]`: "You already own
 wide-leg trousers"). Suggested outfits gain `styled: true` (and the note "Styled like the
 store photos") when they follow the store's styling.
+
+## Care suggestions (0.3.7, capability `care_suggest`)
+
+Purchase cards (and the app's swipe queue) never need a wash bin or dry type. Every garment
+view gains:
+
+- `care_status`: `"confirmed"` (also every garment from before 0.3.7) or `"to_confirm"`.
+- `care_suggestion`: `null` or `{wash_bin, dry_type, confidence (0–1), source:
+  "rule"|"ai"|"local"|"default", reasons: [...], label: "Darks · Hang rod", asked?}`.
+  While `to_confirm`, the garment's own `wash_bin`/`dry_type` already hold the suggestion, so
+  sorting works. Show "(suggested)" next to them.
+
+Commands:
+
+- `purchases/new_garment {card_id, care?}`: `"accept"` confirms if `confidence >= 0.75`,
+  otherwise the garment is `to_confirm`. `"later"` is always `to_confirm`.
+  `{wash_bin, dry_type}` confirms (and teaches a rule if it differs from the suggestion).
+- `care/confirm {garment_id, wash_bin?, dry_type?}` (own) → `{garment, rule}`. Without bins
+  it confirms the suggestion. With changes it learns a rule (`rule.text`: "red cotton
+  t-shirt → Reds · Hang rod"), otherwise `rule` is `null`. Call it when a `to_confirm`
+  garment is opened and the user answers "Darks · Hang rod — right?".
+- `care/bulk_confirm {items?: [{garment_id, wash_bin?, dry_type?}], accept_high?, owner?}`
+  (read; items must be own garments) → `{done: [ids], rules_learned, to_confirm: [garment
+  views]}`. `accept_high` accepts every suggestion with `confidence >= 0.75` (members: their
+  own; admins: all, or one person's with `owner`).
+- `care/suggest {garment_id}` (own) → `{garment}`: a new suggestion, which leaves it
+  `to_confirm`.
+- `care/rules` (read) → `{rules: [{id, key: {color, material, kind}, wash_bin, dry_type,
+  uses, example, created, updated, text}]}`. Household-wide.
+- `care/rule_delete {rule_id}` (admin) → `{rules}`. `unknown_rule` if it's gone.
+
+Phone taps: while `to_confirm`, `available_actions` offers `in_wash:<every bin>`. Choosing
+another bin than the suggestion confirms it and learns a rule. The phone notification then
+offers Undo (`LH_CARE|<id>|undo`). A station tap sends "… — right?" with Yes / Change once.
+**Privacy:** the AI receives only name, brand, type, colours, material, care text and the bin
+and dry-type names: never photos, size, fit, weight or measurements.
 
 ## Commands
 

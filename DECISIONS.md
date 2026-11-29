@@ -1,3 +1,32 @@
+# Decisions (v0.3.7)
+
+Heather asked for this as an addition to v0.3.6. v0.3.6 was already tagged and released, so it ships as **v0.3.7**.
+
+Choices made while building v0.3.7 without asking. Each line: decision, then reason.
+
+1. **Where a suggestion comes from, in order:**
+   - a learned care rule (confidence 0.95);
+   - the AI, which picks from the household's own bin and dry-type names and says how sure it is;
+   - a local guess from colour words, delicate materials and care text (0.3–0.6).
+
+   A rule wins over the AI, so a correction sticks. An AI answer naming a bin the household doesn't have falls back to the local guess.
+2. **Confirmed or to confirm:**
+   - "Accept" confirms only when confidence is at least 0.75. Below that, or with "Decide later", the garment is `care_status: "to_confirm"`.
+   - An explicit bin/dry choice always confirms.
+   - Garments from before v0.3.7 are `confirmed`.
+3. **What the AI sees:** name, brand, type, colours, material, care text, and the bin and dry-type names. No photos, size, fit, weight or measurements.
+4. **A care rule's key** is the garment's first colour, first material and subtype (or type), for example "red cotton t-shirt".
+   - Matching is most specific first: colour 4, kind 2, material 1.
+   - A rule never matches when a field it sets differs from the garment's.
+   - Rules are household-wide (laundry is shared) and capped at 200. Members can list them; only admins delete (`care/rule_delete`), in Settings → Care rules.
+5. **The natural moment:**
+   - The first laundry tap of a garment still to confirm asks once ("asked" is stored, so never twice).
+   - A **phone** tap offers every bin (`in_wash:<bin>`) while care is unconfirmed. Choosing a bin other than the suggestion confirms the wash bin and learns a rule silently. The notification says "Got it: … goes in Darks from now on." with Undo, which restores the bin, puts it back to confirm and forgets a rule used only once.
+   - A **station** tap can't choose a bin, so it sends "Darks · Dryer — right?" with Yes / Change. Change opens the garment in the panel.
+   - Opening the garment in the panel shows the same question. The app does this with `care/confirm`.
+6. **Bulk confirm:** `care/bulk_confirm` takes per-row `items` (own garments) and/or `accept_high`. "Accept all" never learns rules, because nothing was changed. It returns the garments still to confirm as views, so the app can redraw the list without another call.
+7. **Never blocking:** unconfirmed garments keep the suggested bin and dry type in their normal fields, so sorting, lights and counts work as before. The panel adds "(suggested)" next to them.
+
 # Decisions (v0.3.6)
 
 Heather's answers to the v0.3.5 questions:

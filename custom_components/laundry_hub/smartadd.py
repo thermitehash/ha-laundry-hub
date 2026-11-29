@@ -675,7 +675,12 @@ class SmartAdd:
 
     # --- purchase cards ------------------------------------------------------------
 
-    async def async_from_card(self, card: dict[str, Any], owner: str | None) -> Garment:
+    async def async_from_card(
+        self,
+        card: dict[str, Any],
+        owner: str | None,
+        care_choice: str | dict[str, Any] = "accept",
+    ) -> Garment:
         """New garment from a card: its details, plus the link's photos etc."""
         bins = self.hub.zones_of(SUBENTRY_WASH_BIN)
         dries = self.hub.zones_of(SUBENTRY_DRY_TYPE)
@@ -695,6 +700,22 @@ class SmartAdd:
                 await self.async_fill_empty(garment, preview["token"])
             except Exception as err:
                 _LOGGER.debug("Auto-import for card skipped: %s", err)
+        # v0.3.7: never block on a wash bin / dry type: suggest them.
+        care = self.hub.care
+        if isinstance(care_choice, dict):
+            care.apply(
+                garment,
+                await care.async_suggest(care.facts(garment, card)),
+                accept=False,
+            )
+            care.confirm(
+                garment,
+                wash_bin=care_choice.get("wash_bin"),
+                dry_type=care_choice.get("dry_type"),
+            )
+        else:
+            suggestion = await care.async_suggest(care.facts(garment, card))
+            care.apply(garment, suggestion, accept=care_choice == "accept")
         return garment
 
     # --- photos first, and bulk drafts ---------------------------------------------

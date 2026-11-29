@@ -280,3 +280,6 @@ label.chip:has(input:checked) { background: var(--app-accent-tint, #e2eff3); bor
 }
 :host([narrow]) .tabbar { display: grid; z-index: 16; }
 :host([narrow]) .detail { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+
+/* v0.3.7: care still a suggestion. */
+.notag.care-badge { background: var(--hub-warn-tint); color: var(--hub-warn); }

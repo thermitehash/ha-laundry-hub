@@ -105,6 +105,8 @@ function chipRow(ctx) {
     const n = countFor(ctx, "bin", bin.id);
     if (n || f.bin.includes(bin.id)) out.push(chip(ctx, { label: bin.name, act: "toggleFilter", attrs: `data-field="bin" data-value="${bin.id}"`, on: f.bin.includes(bin.id), count: n, dot: lib.rgb(bin.color) }));
   }
+  const toConfirm = data.garments.filter((g) => g.care_status === "to_confirm" && (g.lifecycle || "active") === "active").length;
+  if (toConfirm) out.push(chip(ctx, { label: "Care to confirm", act: "toggleCareConfirm", on: f.careConfirm, count: toConfirm }));
   if (data.garments.some((g) => g.tagged === false)) {
     for (const [value, label] of [["tagged", "Tagged"], ["untagged", "No tag"]]) {
       out.push(chip(ctx, { label, act: "tagFilter", attrs: `data-value="${value}"`, on: f.tag === value, count: countFor(ctx, "tag", value) }));
@@ -148,6 +150,7 @@ export function card(ctx, g, selectable = false, selected = false) {
     <div class="media">${url ? `<img src="${lib.esc(url)}" alt="" loading="lazy">` : lib.tile(g, bin)}
       <span class="where ${where.warn ? "warn" : ""}">${lib.esc(where.text)}</span>
       ${g.tagged === false ? `<span class="notag">No tag</span>` : ""}
+      ${g.care_status === "to_confirm" ? `<span class="notag care-badge">Confirm care</span>` : ""}
       ${selectable ? `<span class="check" aria-hidden="true">${selected ? lib.ICON.check : ""}</span>` : ""}</div>
     <div class="body"><span class="name">${lib.esc(g.name)}</span>
       <span class="meta">${owner ? `<span class="avatar" title="${lib.esc(owner)}">${lib.esc(lib.initials(owner))}</span>` : ""}
@@ -202,6 +205,26 @@ function groupControls(ctx, c) {
     ${historyList(ctx, c)}`;
 }
 
+// v0.3.7: "Care to confirm": one screen, photo + suggestion + quick chips per row.
+function careConfirmView(ctx) {
+  const { lib, data, state } = ctx;
+  const rows = data.garments.filter((g) => g.care_status === "to_confirm" && (g.lifecycle || "active") === "active");
+  const picks = state.carePicks || {};
+  const sure = rows.filter((g) => (g.care_suggestion?.confidence || 0) >= 0.75).length;
+  if (!rows.length) return `<div class="card empty"><strong>All care confirmed</strong><span class="hint">New garments get a suggested wash bin and dry type; confirm them here or when they first reach the laundry.</span></div>`;
+  const chips = (g, field, zones) => `<div class="chips wrap">${zones.map((z) => `<button type="button" class="chip small" data-act="carePick" data-garment="${g.id}" data-field="${field}" data-value="${z.id}" aria-pressed="${((picks[g.id] || {})[field] || g[field]) === z.id}">${lib.esc(z.name)}</button>`).join("")}</div>`;
+  return `<div class="row wrap" style="margin:8px 0"><span class="sub" style="flex:1">${rows.length} to confirm · ${sure} suggested with high confidence</span>
+      ${sure ? `<button type="button" class="btn primary" data-act="careAcceptAll">Accept all suggestions (${sure})</button>` : ""}</div>
+    <div class="stack" data-section="care-confirm">${rows.map((g) => {
+      const url = lib.coverThumb(g);
+      const s = g.care_suggestion || {};
+      return `<div class="card stack" data-care="${g.id}"><div class="row">${url ? `<img src="${lib.esc(url)}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:10px">` : `<span class="avatar lg">${lib.esc(lib.initials(g.name))}</span>`}
+        <div class="stack" style="gap:2px;flex:1"><strong>${lib.esc(g.name)}</strong><span class="sub">Suggested: ${lib.esc(s.label || "")}${s.confidence != null ? ` · ${Math.round(s.confidence * 100)}% sure` : ""}${s.source === "rule" ? " · your rule" : ""}</span></div>
+        <button type="button" class="btn small primary" data-act="careConfirmRow" data-garment="${g.id}">${picks[g.id] ? "Save" : "Accept"}</button></div>
+        ${chips(g, "wash_bin", data.wash_bins)}${chips(g, "dry_type", data.dry_types)}</div>`;
+    }).join("")}</div>`;
+}
+
 // v0.3.3: Review mode, as in the app: one card at a time with big buttons
 // (the app's swipe actions: Match, New garment, Not clothing, Skip).
 function purchaseReview(ctx) {
@@ -218,6 +241,7 @@ function purchaseReview(ctx) {
     <div class="card inbox-item review-card">${lib.purchaseCard(c, { ownerName: ctx.personName })}</div>
     ${big("openSheet", (c.remaining ?? c.quantity ?? 1) > 1 ? `Match one (${c.remaining ?? c.quantity} left)` : "Match to a garment", `data-kind="matchPurchase" data-field="${lib.esc(c.id)}"`, true)}
     ${big("garmentFromCard", "New garment from this")}
+    ${big("garmentFromCard", "New garment · decide care later", 'data-care="later"')}
     ${big("triedReturning", "Tried — returning")}
     ${big("reviewNotClothing", "Not clothing")}
     ${big("reviewSkip", "Skip")}</div>`;
@@ -308,6 +332,10 @@ function tryonsView(ctx) {
 
 export function render(ctx) {
   const { lib, state } = ctx;
+  if (state.filters.careConfirm) {
+    return `<div class="page-head"><h1>Care to confirm</h1>
+        <button type="button" class="btn" data-act="toggleCareConfirm">${lib.ICON.back}All garments</button></div>${careConfirmView(ctx)}`;
+  }
   if (state.filters.tryons && ctx.wardrobe) {
     return `<div class="page-head"><h1>Tried &amp; returned</h1>
         <button type="button" class="btn" data-act="toggleTryons">${lib.ICON.back}All garments</button></div>${tryonsView(ctx)}`;
@@ -563,11 +591,36 @@ export const actions = {
     ctx.render();
   },
   clearFilters(ctx) {
-    ctx.state.filters = { q: "", owner: [], location: [], bin: [], tag: null, needsPhoto: false, needsReview: false, archived: false, purchases: false, tax: {} };
+    ctx.state.filters = { q: "", owner: [], location: [], bin: [], tag: null, needsPhoto: false, needsReview: false, careConfirm: false, archived: false, purchases: false, tax: {} };
     ctx.render();
   },
   search(ctx, el) { ctx.state.filters.q = el.value; ctx.render(); },
   tagFilter(ctx, el) { ctx.state.filters.tag = ctx.state.filters.tag === el.dataset.value ? null : el.dataset.value; ctx.render(); },
+  toggleCareConfirm(ctx) {
+    ctx.state.filters.careConfirm = !ctx.state.filters.careConfirm;
+    ctx.state.filters.purchases = false;
+    ctx.state.filters.tryons = false;
+    ctx.render();
+  },
+  carePick(ctx, el) {
+    const picks = { ...(ctx.state.carePicks || {}) };
+    picks[el.dataset.garment] = { ...(picks[el.dataset.garment] || {}), [el.dataset.field]: el.dataset.value };
+    ctx.update({ carePicks: picks });
+  },
+  async careConfirmRow(ctx, el) {
+    const pick = (ctx.state.carePicks || {})[el.dataset.garment] || {};
+    const res = await ctx.ws("care/confirm", { garment_id: el.dataset.garment, ...pick });
+    if (!res) return;
+    const picks = { ...(ctx.state.carePicks || {}) };
+    delete picks[el.dataset.garment];
+    ctx.state.carePicks = picks;
+    ctx.toast(res.rule ? `Saved · learned: ${res.rule.text}` : "Confirmed");
+    ctx.reload();
+  },
+  async careAcceptAll(ctx) {
+    const res = await ctx.ws("care/bulk_confirm", { accept_high: true });
+    if (res) { ctx.toast(`${res.done.length} confirmed`); ctx.reload(); }
+  },
   reviewStart: (ctx) => ctx.update({ review: { index: 0 } }),
   reviewDone: (ctx) => ctx.update({ review: null }),
   reviewSkip: (ctx) => ctx.update({ review: { index: (ctx.state.review?.index || 0) + 1 } }),
@@ -577,6 +630,7 @@ export const actions = {
   toggleTryons(ctx) {
     ctx.state.filters.tryons = !ctx.state.filters.tryons;
     ctx.state.filters.purchases = false;
+    ctx.state.filters.careConfirm = false;
     ctx.render();
   },
   tryonWho: (ctx, el) => ctx.update({ tryonOwner: el.dataset.owner }),
@@ -635,6 +689,7 @@ export const actions = {
   togglePurchases(ctx) {
     ctx.state.filters.purchases = !ctx.state.filters.purchases;
     ctx.state.filters.archivedPurchases = false;
+    ctx.state.filters.careConfirm = false;
     ctx.state.review = null;
     ctx.render();
   },
@@ -757,9 +812,14 @@ export const actions = {
     if (!card) return;
     // v0.3.4: one call; with a product link it also adds photos, care and styling.
     ctx.toast(card.product_url ? "Adding, and reading the product page…" : "Adding…");
-    const res = await ctx.ws("purchases/new_garment", { card_id: card.id });
+    const res = await ctx.ws("purchases/new_garment", { card_id: card.id, care: el.dataset.care === "later" ? "later" : "accept" });
     if (!res) return;
-    ctx.toast(`${res.name} added without a tag`);
+    // v0.3.7: never asked for a bin; the suggestion is shown with Change.
+    const s = res.care_suggestion || {};
+    const reviewing = Boolean(ctx.state.review);
+    ctx.toast(`${res.name} added · ${s.label || ""}${res.care_status === "to_confirm" ? " (suggested)" : ""}`, false,
+      { label: "Change", run: () => { ctx.state.review = null; ctx.state.filters.purchases = false; ctx.open(res.id); } });
+    if (reviewing) { await ctx.reload(); return; }
     ctx.state.filters.purchases = false;
     await ctx.reload();
     ctx.open(res.id);

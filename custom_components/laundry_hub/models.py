@@ -74,6 +74,7 @@ _KNOWN_KEYS = frozenset(
         "fit_score", "skip_count", "last_suggested", "state_source", "state_updated",
         "outing", "wash_count", "fit_state", "suggest_state", "listing",
         "care", "styling_notes", "styled_with", "related_items",
+        "care_status", "care_suggestion",
     }
 )  # fmt: skip
 MAX_RECENT_TAPS = 10
@@ -139,6 +140,10 @@ class Garment:
     styling_notes: str | None = None
     styled_with: list[str] = field(default_factory=list)
     related_items: list[dict[str, Any]] = field(default_factory=list)
+    # v0.3.7: wash bin / dry type still a suggestion? {wash_bin, dry_type,
+    # confidence, source, reasons, label}
+    care_status: str = "confirmed"
+    care_suggestion: dict[str, Any] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -197,6 +202,8 @@ class Garment:
             "styling_notes": self.styling_notes,
             "styled_with": list(self.styled_with),
             "related_items": [dict(r) for r in self.related_items],
+            "care_status": self.care_status,
+            "care_suggestion": self.care_suggestion,
             "fit_state": dict(self.fit_state),
             "wear_log": list(self.wear_log),
             "out_since": _iso(self.out_since),

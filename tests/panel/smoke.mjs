@@ -335,7 +335,67 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.evaluate(() => { window.__payload.tryons = {}; delete (window.__payload.purchases.cards || [])[0].tried_before; window.__push({ changed: true }); });
   await page.waitForTimeout(400);
 
-  // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
+  // v0.3.7: care to confirm: badge, filter chip with count, the bulk screen
+  // (chips, per-row save, accept all), the garment's "right?" card, care rules.
+  await page.evaluate(() => {
+    const p = window.__payload;
+    const sug = (bin, conf, source) => ({ wash_bin: bin, dry_type: "d1", confidence: conf, source, label: bin === "b1" ? "Darks · Hang rod" : "Lights · Hang rod", reasons: ["colour"] });
+    for (const [id, bin, conf, source] of [["g05", "b2", 0.95, "rule"], ["g06", "b1", 0.5, "local"]]) {
+      const g = p.garments.find((x) => x.id === id);
+      g.care_status = "to_confirm"; g.care_suggestion = sug(bin, conf, source);
+    }
+    p.care_rules = [{ id: "r1", text: "white cotton tops → Lights · Hang rod", uses: 3 }];
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Confirm care") || !t.includes("Care to confirm")) fail(`${tag}: care badge / chip`);
+  await click(page, '[data-act="toggleCareConfirm"]'); await settle(page);
+  t = await text(page);
+  for (const s of ["Care to confirm", "2 to confirm", "Accept all suggestions (1)", "Suggested: Darks · Hang rod", "95% sure", "your rule"]) if (!t.includes(s)) fail(`${tag} care screen: missing "${s}"`);
+  await noHScroll(page, `${tag} care confirm`);
+  await shot(page, `${tag}-care-confirm`);
+  await click(page, '[data-act="carePick"][data-garment="g06"][data-field="wash_bin"][data-value="b2"]'); await settle(page);
+  await click(page, '[data-act="careConfirmRow"][data-garment="g06"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/care/confirm").pop());
+  if (!uc || uc.garment_id !== "g06" || uc.wash_bin !== "b2") fail(`${tag}: care row confirm ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="careAcceptAll"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/care/bulk_confirm").pop());
+  if (!uc || uc.accept_high !== true) fail(`${tag}: accept all ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="toggleCareConfirm"]'); await settle(page);
+  await click(page, '.gcard[data-id="g06"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Darks · Hang rod — right?") || !t.includes("(suggested)") || !t.includes("Decide later")) fail(`${tag}: detail care card`);
+  await click(page, '[data-act="careDetailYes"][data-garment="g06"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/care/confirm").pop());
+  if (!uc || uc.garment_id !== "g06" || uc.wash_bin) fail(`${tag}: detail yes ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="closeGarment"]'); await settle(page);
+  await click(page, '[data-act="togglePurchases"]'); await settle(page);
+  await click(page, '[data-act="reviewStart"]'); await settle(page);
+  await click(page, '[data-act="garmentFromCard"][data-care="later"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/purchases/new_garment").pop());
+  if (!uc || uc.care !== "later") fail(`${tag}: review decide later ${JSON.stringify(uc)}`);
+  t = await text(page);
+  if (!t.includes("Darks · Hang rod (suggested)")) fail(`${tag}: new garment toast shows the suggestion`);
+  await sr(page, "root.querySelector('[data-act=reviewDone]')?.click()"); await settle(page);
+  if (await page.evaluate(() => document.querySelector("laundry-hub-panel").state.filters.purchases)) { await click(page, '[data-act="togglePurchases"]'); await settle(page); }
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Care rules") || !t.includes("white cotton tops → Lights · Hang rod")) fail(`${tag}: care rules in settings`);
+  await click(page, '[data-act="deleteCareRule"][data-rule="r1"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/care/rule_delete").pop());
+  if (!uc || uc.rule_id !== "r1") fail(`${tag}: delete care rule ${JSON.stringify(uc)}`);
+  await page.evaluate(() => {
+    const p = window.__payload;
+    for (const g of p.garments) { g.care_status = "confirmed"; delete g.care_suggestion; }
+    p.care_rules = [];
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+
+
   // a screenshot when blocked, the drafts queue, and the garment's store page.
   await page.evaluate(() => { window.__clip = "https://shop.example.com/products/ferrosi-pants?utm_source=ig"; });
   await click(page, '[data-act="tab"][data-tab="add"]'); await page.waitForTimeout(300);

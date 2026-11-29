@@ -25,6 +25,7 @@ from homeassistant.util.ulid import ulid_now
 
 from . import taxonomy
 from .access import Caller, Forbidden, can_see_garment
+from .care import TO_CONFIRM, CareAdvisor
 from .const import (
     CLOSET_STATIONS,
     CONF_COLOR,
@@ -266,6 +267,7 @@ class LaundryHub:
         self.scans = Scans(hass)  # v0.3.2
         self.tryons = TryOns(self)
         self.smart = SmartAdd(self)  # v0.3.4
+        self.care = CareAdvisor(self)  # v0.3.7
         self._daily_done: str | None = None
         self.revs = RevTracker(self)
 
@@ -565,7 +567,11 @@ class LaundryHub:
     def _notification_action(self, event: Event) -> None:
         """Buttons on our notifications (mobile app): fit answers, pile actions."""
         action = str(event.data.get("action") or "")
-        if self.fit.handle_action(action) or self.tryons.handle_action(action):
+        if (
+            self.fit.handle_action(action)
+            or self.tryons.handle_action(action)
+            or self.care.handle_action(action)
+        ):
             return
         parts = action.split("|")
         if len(parts) == 4 and parts[0] == "LH_SUG":
@@ -793,6 +799,17 @@ class LaundryHub:
         garment.state = decision.new_state
         garment.location = decision.location
         self.wear.after_state_change(garment, decision.new_state, decision.changed)
+        if (
+            decision.new_state == STATE_IN_WASH
+            and garment.care_status == TO_CONFIRM
+            and not str(origin or "").startswith("phone:")
+        ):
+            # v0.3.7: the natural moment to confirm care (station taps).
+            self.entry.async_create_background_task(
+                self.hass,
+                self.care.async_on_laundry(garment),
+                f"laundry_hub care {garment.id}",
+            )
         garment.state_source = "tap"
         garment.state_updated = now
         garment.last_seen = now
@@ -973,16 +990,21 @@ class LaundryHub:
 
     # --- phone taps (v0.2.3) ----------------------------------------------
 
-    @staticmethod
-    def available_actions(garment: Garment) -> list[str]:
+    def available_actions(self, garment: Garment) -> list[str]:
         """What a phone tap can do with this garment.
 
         v0.3.0 adds ``wore`` (log a wear now), ``wearing`` (taken out) and
-        ``out`` (out, could wear again: the pile).
+        ``out`` (out, could wear again: the pile). v0.3.7: while its care is
+        still a suggestion, every bin is offered (the choice is the answer).
         """
+        bins = (
+            [z.id for z in self.zones_of(SUBENTRY_WASH_BIN)]
+            if garment.care_status == TO_CONFIRM
+            else [garment.wash_bin]
+        )
         return [
             *(f"put_away:{closet}" for closet in CLOSET_STATIONS),
-            f"in_wash:{garment.wash_bin}",
+            *(f"in_wash:{b}" for b in bins),
             f"drying:{garment.dry_type}",
             "wore",
             "wearing",
@@ -1077,6 +1099,8 @@ class LaundryHub:
             station, mode = STATION_LAUNDRY, MODE_DRY
         async with self._tap_lock:
             result = await self._process_tap(station, uid, mode, now, origin=origin)
+        if kind == "in_wash" and garment.care_status == TO_CONFIRM:
+            await self.care.async_on_laundry(garment, chosen_bin=target)
         return {
             "known": True,
             "uid": uid,
@@ -1677,6 +1701,10 @@ class LaundryHub:
             wash_bin=bins[0].id if bins else None,
             dry_type=dries[0].id if dries else None,
         )
+        # v0.3.7: never ask for a bin here; suggest one, to confirm later.
+        self.care.apply(
+            garment, self.care.suggest(self.care.facts(garment, fields)), accept=False
+        )
         if self.wardrobe.enabled and bought:
             garment.brand = fields.get("brand")
             if fields.get("size"):
@@ -1872,6 +1900,7 @@ class LaundryHub:
         # owner turned "Show fit scores" on; never raw answers or weight).
         moment = now or dt_util.utcnow()
         data["cost_per_wear"] = cost_per_wear(garment)
+        data.update(self.care.view(garment))  # v0.3.7
         data["wash_count"] = garment.wash_count
         outing = garment.outing
         data["out"] = (
@@ -2003,6 +2032,7 @@ class LaundryHub:
             },
             "stats": {owner: self.stats(owner) for owner in self.all_owners()},
             "weather": self.suggest.weather_info(),  # v0.3.6: for Settings
+            "care_rules": self.care.rules_view(),  # v0.3.7
             # v0.3.2: Tried & returned, per person.
             "tryons": {
                 owner: self.tryons.summary(owner) for owner in self.all_owners()

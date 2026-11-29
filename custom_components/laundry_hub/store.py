@@ -39,7 +39,7 @@ MAX_UNKNOWN_TAGS = 50
 _TOP_KEYS = frozenset(
     {
         "garments", "last_unknown", "unknown_tags", "quarantine", "owners",
-        "stations", "purchases", "purchase_meta", "revs", "tryons",
+        "stations", "purchases", "purchase_meta", "revs", "tryons", "care_rules",
     }
 )  # fmt: skip
 
@@ -278,6 +278,7 @@ class Catalog:
         self.owners: dict[str, dict[str, Any]] = {}
         self.stations: dict[str, dict[str, Any]] = {}
         self.tryons: dict[str, dict[str, Any]] = {}  # v0.3.2 try-ons and returns
+        self.care_rules: list[dict[str, Any]] = []  # v0.3.7 learned care rules
         self.purchases: dict[str, dict[str, Any]] = {}
         self.purchase_meta: dict[str, Any] = {}
         self.revs: dict[str, Any] = {}
@@ -334,6 +335,10 @@ class Catalog:
             for tid, rec in (tryons if isinstance(tryons, dict) else {}).items()
             if isinstance(rec, dict)
         }
+        rules = data.get("care_rules")  # v0.3.7
+        self.care_rules = (
+            [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
+        )
         # Top-level keys written by a newer version are kept on save.
         self.extra = {k: v for k, v in data.items() if k not in _TOP_KEYS}
         for garment in self.garments.values():
@@ -357,6 +362,7 @@ class Catalog:
             "purchase_meta": self.purchase_meta,
             "revs": self.revs,
             "tryons": self.tryons,
+            "care_rules": self.care_rules,
         }
 
     def schedule_save(self) -> None:

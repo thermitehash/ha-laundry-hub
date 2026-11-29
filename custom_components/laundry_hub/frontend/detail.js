@@ -160,6 +160,23 @@ function wardrobeSection(ctx, g) {
     ${storePage(ctx, g)}`;
 }
 
+// v0.3.7: "Darks · Hang dry — right?" while care is still a suggestion.
+function careCard(ctx, g) {
+  const { lib, data, state } = ctx;
+  if (g.care_status !== "to_confirm") return "";
+  const s = g.care_suggestion || {};
+  const editing = state.careEdit === g.id;
+  const pick = state.carePick || {};
+  const chips = (field, zones) => `<div class="chips wrap">${zones.map((z) => `<button type="button" class="chip small" data-act="careDetailPick" data-field="${field}" data-value="${z.id}" aria-pressed="${(pick[field] || g[field]) === z.id}">${lib.esc(z.name)}</button>`).join("")}</div>`;
+  return `<div class="card stack" data-section="care-card"><strong>${lib.esc(s.label || "")} — right?</strong>
+    <span class="sub">Suggested${s.source === "rule" ? " by your care rule" : s.source === "ai" ? " by AI" : ""}${s.confidence != null ? ` · ${Math.round(s.confidence * 100)}% sure` : ""}${(s.reasons || []).length ? ` · ${lib.esc(s.reasons.join(", "))}` : ""}</span>
+    ${editing ? `${chips("wash_bin", data.wash_bins)}${chips("dry_type", data.dry_types)}
+      <div class="row wrap"><button type="button" class="btn small primary" data-act="careDetailSave" data-garment="${g.id}">Save</button><button type="button" class="link" data-act="careDetailCancel">Cancel</button></div>`
+      : `<div class="row wrap"><button type="button" class="btn small primary" data-act="careDetailYes" data-garment="${g.id}">Yes</button>
+      <button type="button" class="btn small" data-act="careDetailChange" data-garment="${g.id}">Change</button>
+      <button type="button" class="link" data-act="careDetailLater">Decide later</button></div>`}</div>`;
+}
+
 // v0.3.4: how the store styles it, and its "Complete the look" products.
 function storePage(ctx, g) {
   const { lib } = ctx;
@@ -261,11 +278,11 @@ export function render(ctx) {
     <div class="detail-body">
       <div class="row" style="align-items:flex-start;justify-content:space-between;gap:12px">
         <div class="stack" style="gap:4px;min-width:0"><h1 style="margin:0;font-size:24px">${lib.esc(g.name)}</h1>
-          <span class="sub">${lib.esc(owner)} · <span class="dot" style="display:inline-block;vertical-align:middle;background:${lib.rgb(bin?.color)}"></span> ${lib.esc(ctx.zoneName(g.wash_bin))} · ${lib.esc(ctx.zoneName(g.dry_type))}</span></div>
+          <span class="sub">${lib.esc(owner)} · <span class="dot" style="display:inline-block;vertical-align:middle;background:${lib.rgb(bin?.color)}"></span> ${lib.esc(ctx.zoneName(g.wash_bin))} · ${lib.esc(ctx.zoneName(g.dry_type))}${g.care_status === "to_confirm" ? " (suggested)" : ""}</span></div>
         ${statusChip(ctx, g)}</div>
       ${/* v0.3.3: the app's section order: quick actions, actions, description,
            details, purchase, tag, recent taps. */ ""}
-      ${quickActions(ctx, g)}${lifecycleSection(ctx, g)}
+      ${careCard(ctx, g)}${quickActions(ctx, g)}${lifecycleSection(ctx, g)}
       ${state.editing === "basics" ? basicsForm(ctx, g) : ""}
       ${ctx.wardrobe ? wardrobeSection(ctx, g) : photosOff}
       ${g.notes && state.editing !== "basics" ? `<div class="card"><span class="sub">Notes</span><p style="margin:4px 0 0">${lib.esc(g.notes)}</p></div>` : ""}
@@ -333,6 +350,21 @@ export const actions = {
     const value = el.dataset.value;
     if (g && ["sold", "donated", "returned"].includes(value) && g.tagged !== false && !window.confirm(`Mark ${g.name} as ${value}? Its tag is freed for another garment.`)) return;
     if (await ctx.ws("garment/lifecycle", { garment_id: el.dataset.garment, lifecycle: value })) { ctx.toast("Saved"); ctx.reload(); }
+  },
+  async careDetailYes(ctx, el) {
+    if (await ctx.ws("care/confirm", { garment_id: el.dataset.garment })) { ctx.toast("Care confirmed"); ctx.reload(); }
+  },
+  careDetailChange: (ctx, el) => ctx.update({ careEdit: el.dataset.garment, carePick: {} }),
+  careDetailCancel: (ctx) => ctx.update({ careEdit: null, carePick: {} }),
+  careDetailLater: (ctx) => { ctx.toast("Saved as suggested; confirm it any time"); ctx.close(); },
+  careDetailPick(ctx, el) { ctx.update({ carePick: { ...(ctx.state.carePick || {}), [el.dataset.field]: el.dataset.value } }); },
+  async careDetailSave(ctx, el) {
+    const res = await ctx.ws("care/confirm", { garment_id: el.dataset.garment, ...(ctx.state.carePick || {}) });
+    if (!res) return;
+    ctx.state.careEdit = null;
+    ctx.state.carePick = {};
+    ctx.toast(res.rule ? `Saved · learned: ${res.rule.text}` : "Care confirmed");
+    ctx.reload();
   },
   async refreshLink(ctx, el) {
     ctx.state.busy = { ...(ctx.state.busy || {}), refresh: true };
