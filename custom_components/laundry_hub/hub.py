@@ -76,11 +76,13 @@ from .models import Garment, InvalidUid, Zone, garment_problems, normalize_uid
 from .photos import PhotoError, decode_photo, thumb_name
 from .purchases import PurchaseInbox, rank_cards
 from .revs import RevTracker
+from .scans import Scans
 from .schedule import Schedules, parse_hhmm
 from .statemachine import Decision, InvalidTap, TapInput, decide, is_missing
 from .store import Catalog, CatalogError
 from .suggest import KEEP_SNOOZE, Suggester
 from .taxonomy import LIFECYCLES
+from .tryons import TryOns
 from .wardrobe import Wardrobe
 from .wear import WEAR_AFTER, WearTracker
 
@@ -260,6 +262,8 @@ class LaundryHub:
         self.fit = FitTracker(self)
         self.schedule = Schedules(self)  # v0.3.1
         self.suggest = Suggester(self)
+        self.scans = Scans(hass)  # v0.3.2
+        self.tryons = TryOns(self)
         self._daily_done: str | None = None
         self.revs = RevTracker(self)
 
@@ -336,6 +340,9 @@ class LaundryHub:
             self.wardrobe.async_ensure_thumbnails(),
             "laundry_hub thumbnails",
         )
+        self.entry.async_create_background_task(
+            self.hass, self.scans.async_cleanup(), "laundry_hub scans"
+        )
         self._unsubs.append(self.hass.bus.async_listen(TAP_EVENT, self._handle_event))
         self._unsubs.append(
             async_track_time_interval(self.hass, self._refresh_missing, MISSING_REFRESH)
@@ -410,6 +417,7 @@ class LaundryHub:
             self.suggest.count_eligible_day(now)
             self.suggest.ask_still_want(now)
         await self.async_suggestion_push(now)
+        await self.tryons.async_reminders(now)  # v0.3.2: still returning after 14 days
 
     async def async_suggestion_push(self, now: datetime) -> None:
         """Push today's suggestion: in the morning or an hour before the shift."""
@@ -517,7 +525,7 @@ class LaundryHub:
     def _notification_action(self, event: Event) -> None:
         """Buttons on our notifications (mobile app): fit answers, pile actions."""
         action = str(event.data.get("action") or "")
-        if self.fit.handle_action(action):
+        if self.fit.handle_action(action) or self.tryons.handle_action(action):
             return
         parts = action.split("|")
         if len(parts) == 4 and parts[0] == "LH_SUG":
@@ -1604,6 +1612,47 @@ class LaundryHub:
         self.notify_changed()
         return garment
 
+    @staticmethod
+    def decode_upload(content_type: str, data: str) -> bytes:
+        """A base64 photo upload as bytes (translated errors)."""
+        try:
+            raw, _ext = decode_photo(content_type, data)
+        except PhotoError as err:
+            raise validation_error(err.key, str(err)) from err
+        return raw
+
+    def quick_add_garment(self, owner: str | None, fields: dict[str, Any]) -> Garment:
+        """Bought in a store (v0.3.2): an untagged garment from a few details."""
+        bins = self.zones_of(SUBENTRY_WASH_BIN)
+        dries = self.zones_of(SUBENTRY_DRY_TYPE)
+        name = fields.get("name") or " ".join(
+            p for p in (fields.get("brand"), "item") if p
+        )
+        garment = self.enroll(
+            uid=None,
+            name=str(name)[:60] or "New garment",
+            owner=owner,
+            wash_bin=bins[0].id if bins else None,
+            dry_type=dries[0].id if dries else None,
+        )
+        if self.wardrobe.enabled:
+            garment.brand = fields.get("brand")
+            if fields.get("size"):
+                garment.size = {"label": fields["size"], "system": None, "cut": None,
+                                "brand_size_note": None}  # fmt: skip
+            garment.purchase = {
+                "store": fields.get("store"),
+                "purchased_on": dt_util.now().date().isoformat(),
+                "price": fields.get("price"),
+                "currency": fields.get("currency") or self.hass.config.currency,
+                "product_url": None,
+                "order_ref": None,
+                "source": "manual",
+            }
+        self.catalog.schedule_save()
+        self.notify_changed()
+        return garment
+
     async def async_set_photo(self, ref: str, content_type: str, data: str) -> Garment:
         """Legacy (v0.1) base64 upload: goes through the v0.2 photo pipeline."""
         garment = self.resolve_garment(ref)
@@ -1807,6 +1856,20 @@ class LaundryHub:
                 if garment.lifecycle_changed
                 else None
             )
+            # v0.3.2: its own try-on, and an earlier one of the same thing.
+            own = self.tryons.for_garment(garment)
+            data["tryon"] = (
+                {"id": own["id"], "outcome": own["outcome"], "reasons": own["reasons"]}
+                if own
+                else None
+            )
+            data["tried_before"] = self.tryons.tried_before(
+                garment.owner,
+                brand=garment.brand,
+                name=garment.name,
+                product_url=(garment.purchase or {}).get("product_url"),
+                exclude=own["id"] if own else None,
+            )
         data.update(self.wardrobe.view(garment))
         return self.revs.stamp("garment", garment.id, data)
 
@@ -1857,6 +1920,10 @@ class LaundryHub:
             # v0.3.1: the latest suggestions and wear stats, per person.
             "suggestions": dict(self.suggest.latest),
             "stats": {owner: self.stats(owner) for owner in self.all_owners()},
+            # v0.3.2: Tried & returned, per person.
+            "tryons": {
+                owner: self.tryons.summary(owner) for owner in self.all_owners()
+            },
             "wardrobe": {
                 "enabled": self.wardrobe.enabled,
                 "ai_entity": self.wardrobe.ai_entity if self.wardrobe.enabled else None,
@@ -1897,7 +1964,7 @@ class LaundryHub:
         if garment.lifecycle != lifecycle:
             garment.lifecycle = lifecycle
             garment.lifecycle_changed = dt_util.utcnow()
-        if lifecycle in ("sold", "donated") and garment.uids:
+        if lifecycle in ("sold", "donated", "returned") and garment.uids:
             for uid in list(garment.uids):
                 self.catalog.remove_uid(garment.id, uid, allow_last=True)
             garment.location = None
@@ -1981,6 +2048,7 @@ class LaundryHub:
         return sorted(
             {g.owner for g in self.catalog.garments.values() if g.owner}
             | set(self.catalog.owners)
+            | {str(r["owner"]) for r in self.catalog.tryons.values() if r.get("owner")}
         )
 
     def owner_view(self, owner: str) -> dict[str, Any]:

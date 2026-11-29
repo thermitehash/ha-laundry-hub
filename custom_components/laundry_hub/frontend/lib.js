@@ -176,11 +176,23 @@ export function purchaseCard(card, { act = "", attrs = "", pressed = null, owner
   const left = card.remaining ?? qty;
   const badge = qty > 1 ? `<span class="qty" title="${left < qty ? `${left} of ${qty} still to match` : `${qty} units`}">×${qty}${left < qty ? ` · ${left} left` : ""}</span>` : "";
   const owner = ownerName && card.owner ? `<span class="meta">For ${esc(ownerName(card.owner))}</span>` : "";
+  const tried = card.tried_before ? `<span class="meta tried" data-section="tried-before">${esc(triedText(card.tried_before))}</span>` : "";
   const tag = act ? "button" : "div";
   return `<${tag} ${act ? `type="button" data-act="${act}"` : ""} class="pcard" data-card="${esc(card.id)}" ${attrs} ${pressed === null ? "" : `aria-pressed="${pressed}"`}>
     <div class="pmedia">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : `<span aria-hidden="true">${esc(initials(card.name))}</span>`}</div>
     <div class="pbody"><span class="name">${esc(card.name)}${badge ? ` ${badge}` : ""}</span><span class="meta">${esc(meta)}</span>
-      ${look ? `<span class="meta">${esc(look)}</span>` : ""}${owner}</div></${tag}>`;
+      ${look ? `<span class="meta">${esc(look)}</span>` : ""}${owner}${tried}</div></${tag}>`;
+}
+
+// v0.3.2: "Tried before: size M, returned (too small)".
+export const OUTCOME_LABEL = { returning: "Returning", returned: "Returned", refunded: "Refunded", kept: "Kept", not_bought: "Left in store" };
+export const REASON_LABEL = {
+  too_small: "Too small", too_big: "Too big", too_short: "Too short", too_long: "Too long", fit: "Didn't fit right",
+  quality: "Quality", colour: "Colour", not_as_pictured: "Not as pictured", changed_mind: "Changed my mind", other: "Other",
+};
+export function triedText(t) {
+  const reasons = (t.reasons || []).map((r) => REASON_LABEL[r] || r).join(", ");
+  return `Tried before${t.size ? `: size ${t.size}` : ""}, ${(OUTCOME_LABEL[t.outcome] || t.outcome || "").toLowerCase()}${reasons ? ` (${reasons.toLowerCase()})` : ""}`;
 }
 
 // v0.2.8: every error that becomes text goes through here. HA's websocket can

@@ -327,6 +327,13 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "garment/lifecycle": {"garment_id": gid, "lifecycle": "active"},
         "garment/listing": {"garment_id": gid},
         "stats/get": {},
+        "tryon/list": {},
+        "tryon/from_card": {"card_id": "nope"},
+        "garment/returned": {"garment_id": gid},
+        "tryon/update": {"tryon_id": "nope"},
+        "tryon/delete": {"tryon_id": "nope"},
+        "tryon/add": {"store": "Shop"},
+        "tryon/read_label": {"content_type": "image/jpeg", "data": "AAAA"},
         "garment/wear_undo": {"garment_id": gid, "wear_id": "w"},
         "garment/attach_tag": {"garment_id": gid},
         "garment/attach_cancel": {"garment_id": gid},
@@ -371,6 +378,9 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         # v0.3.1: their own suggestions, garments' lifecycle/listing and stats.
         "suggest/get", "suggest/respond", "garment/still_want", "garment/lifecycle",
         "garment/listing", "stats/get",
+        # v0.3.2: their own try-ons and returns.
+        "tryon/list", "tryon/from_card", "garment/returned", "tryon/update",
+        "tryon/delete", "tryon/add", "tryon/read_label",
     }  # fmt: skip
 
 

@@ -25,6 +25,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN, NAME, PHOTOS_URL
 from .photos import photo_path
+from .scans import SCAN_FOLDER
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -69,9 +70,14 @@ class LaundryHubMediaSource(MediaSource):
         entries = self.hass.config_entries.async_loaded_entries(DOMAIN)
         if not entries:
             raise Unresolvable("Laundry Hub is not loaded")
-        garment = entries[0].runtime_data.catalog.garments.get(garment_id)
-        if garment is None or filename not in garment.photos:
-            raise Unresolvable("Unknown garment photo")
+        hub = entries[0].runtime_data
+        if garment_id == SCAN_FOLDER:  # v0.3.2: a throw-away scan for the AI
+            if not hub.scans.known(filename):
+                raise Unresolvable("Unknown scan")
+        else:
+            garment = hub.catalog.garments.get(garment_id)
+            if garment is None or filename not in garment.photos:
+                raise Unresolvable("Unknown garment photo")
         path = photo_path(self.hass, filename)
         if path is None or not await self.hass.async_add_executor_job(path.is_file):
             raise Unresolvable("Photo file is missing")

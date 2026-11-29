@@ -76,6 +76,7 @@ class LaundryHubPanel extends HTMLElement {
     const tab = params.get("tab") || (page === "enroll" ? "add" : page === "garments" ? "closet" : page === "status" ? "home" : null);
     if (TABS.some((t) => t.id === tab)) this.state.tab = tab;
     if (tab === "closet" && params.get("view") === "purchases") this.state.filters.purchases = true;
+    if (tab === "closet" && params.get("view") === "tryons") this.state.filters.tryons = true;
     if (page === "link" && params.get("uid")) {
       // From the unknown-tag notification: link it to a garment without a tag.
       this.state.tab = "add";
@@ -88,6 +89,7 @@ class LaundryHubPanel extends HTMLElement {
     const params = new URLSearchParams();
     if (this.state.tab !== "home") params.set("tab", this.state.tab);
     if (this.state.tab === "closet" && this.state.filters.purchases) params.set("view", "purchases");
+    else if (this.state.tab === "closet" && this.state.filters.tryons) params.set("view", "tryons");
     if (this.state.garment) params.set("garment", this.state.garment);
     const query = params.toString();
     const url = `${window.location.pathname}${query ? `?${query}` : ""}`;
