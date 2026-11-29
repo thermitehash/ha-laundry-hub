@@ -754,22 +754,63 @@ class Laundry:
             if any(w in text for w in words) or platforms & set(appliance.PROFILES):
                 if not entries:
                     continue
+                profile = next(
+                    (
+                        appliance.profile_for(p)
+                        for p in platforms
+                        if appliance.profile_for(p)
+                    ),
+                    None,
+                )
+                # v0.3.12: how many roles detection fills, for the picker.
+                found = appliance.detect(self._device_entities(device.id),
+                                         next(iter(platforms), None))  # fmt: skip
+                filled = sum(1 for v in found["roles"].values() if v)
+                integration = (
+                    appliance.PROFILES[profile]["name"].split(" (")[0]
+                    if profile
+                    else self._integration_name(device)
+                )
                 out.append(
                     {
                         "id": device.id,
                         "name": device.name_by_user or device.name,
                         **_maker(device),
-                        "profile": next(
-                            (
-                                appliance.profile_for(p)
-                                for p in platforms
-                                if appliance.profile_for(p)
-                            ),
-                            None,
-                        ),
+                        "profile": profile,
+                        "integration": integration,
+                        "roles_filled": filled,
+                        "roles_total": len(appliance.ROLES),
+                        "combo": found["combo"],
                     }
                 )
         return out
+
+    def _integration_name(self, device: Any) -> str:
+        entry = self.hub.hass.config_entries.async_get_entry(
+            device_entry_id(device) or ""
+        )
+        return entry.title if entry else "Unknown integration"
+
+    def search(self) -> dict[str, Any]:
+        """v0.3.12: "Find washer": candidates, or why there are none."""
+        devices = self.devices()
+        _LOGGER.debug(
+            "Washer search: %d candidate(s): %s",
+            len(devices),
+            ", ".join(
+                f"{d['name']} ({d['integration']}, {d['roles_filled']} roles)"
+                for d in devices
+            )
+            or "none",
+        )
+        reason = None
+        if not devices:
+            reason = (
+                "No device in Home Assistant has washer or dryer entities (names "
+                "with washer, dryer or laundry, or a SmartThings, Home Connect, LG "
+                "ThinQ, GE Home, Miele or Whirlpool appliance)."
+            )
+        return {"devices": devices, "reason": reason}
 
     def _entities(self) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}

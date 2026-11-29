@@ -648,6 +648,21 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="washerMode"][data-mode="manual"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
   if (!uc || uc.mode !== "manual") fail(`${tag}: mode chip ${JSON.stringify(uc)}`);
+  // "Find washer" always answers: a sheet listing candidates, or why none.
+  if ((await text(page)).includes("Change in HA")) fail(`${tag}: Change in HA still in the header`);
+  await click(page, '[data-act="findWasher"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Find a washer") || !t.includes("Samsung SmartThings · 14 of 19 roles · washer-dryer")) fail(`${tag}: find washer sheet`);
+  await shot(page, `${tag}-find-washer`);
+  await click(page, '[data-act="closeSheet"]'); await settle(page);
+  await page.evaluate(() => { window.__noWasher = true; });
+  await click(page, '[data-act="findWasher"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("No washer found") || !t.includes("No device in Home Assistant has washer or dryer entities.")) fail(`${tag}: no washer found`);
+  await click(page, '[data-act="useManual"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
+  if (!uc || uc.mode !== "manual") fail(`${tag}: use manual ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { window.__noWasher = false; });
   // The whole zone row opens its settings.
   await click(page, '.zone-btn[data-zone="d1"]'); await settle(page);
   if (!(await sr(page, "return Boolean(root.querySelector('form[data-submit=saveZone][data-zone=d1]'));"))) fail(`${tag}: zone row opens`);

@@ -568,6 +568,7 @@ export function renderSheet(ctx) {
   else if (sheet.kind === "matchPurchase") inner = matchSheet(ctx);
   else if (sheet.kind === "assignPurchase") inner = assignSheet(ctx);
   else if (sheet.kind === "tryonWho") inner = tryonWhoSheet(ctx);
+  else if (sheet.kind === "washerFind") inner = ctx.mods.settings.washerFindSheet(ctx);
   else if (sheet.kind === "linkTag") inner = linkTagSheet(ctx);
   else if (sheet.kind === "moveTag") inner = moveTagSheet(ctx);
   else if (sheet.kind === "mergePurchase") inner = mergeSheet(ctx);

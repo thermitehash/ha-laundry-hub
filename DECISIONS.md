@@ -20,6 +20,13 @@ Settings page cleanup (the iOS app will match). Choices made while building v0.3
    - A swatch whose colour is close to white gets a 1 px border.
 7. **Dry-type summaries** join with " · " like bins: "Medium · Normal dry · 60 min".
 8. **Closet badge:** it sits inside an icon wrapper, off the icon's top-right corner (18 px, with a ring in the card colour), on the phone tab bar. The wide top tabs keep the inline badge.
+10. **"Find washer"** (Heather: "does nothing visible").
+   - **Cause not confirmed:** her Home Assistant couldn't be reached from here (connection failed), so her log couldn't be read.
+   - **What the code shows:** in v0.3.11 the click handler was wired and errors raised a toast. But the result appeared as a plain list (or a one-line "No washer found") below the button, and the call gave no visible sign while it ran. A slow or empty answer looked like nothing happened.
+   - **Now:** the search opens a sheet at once with a spinner, then shows candidates (name, integration, "N of 19 roles", washer-dryer), or "No washer found" with the reason and "Use Manual mode". An error shows in the sheet with "Try again".
+   - Every search logs `Washer search: N candidate(s): …` at debug. Heather's SmartThings washer is found with 14 of 19 roles; earlier reports said 15, which was a miscount.
+   - Searching never links anything; picking does.
+11. **"Change in HA"** is removed from the panel's Settings header; the per-section "Change in Configure" links stay. The iOS app keeps its own button.
 9. **No entity-like placeholders** anywhere in Settings: the weight, notify and calendar fields got plain descriptions too.
 
 # Decisions (v0.3.11)

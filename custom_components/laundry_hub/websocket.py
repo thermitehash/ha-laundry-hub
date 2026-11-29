@@ -2578,11 +2578,8 @@ async def ws_washer_devices(
     msg: _Msg,
     hub: LaundryHub,
 ) -> Any:
-    """Devices that look like a washer or dryer, and power sensors (v0.3.10)."""
-    return {
-        "devices": hub.laundry.devices(),
-        "power_sensors": hub.laundry.power_sensors(),
-    }
+    """Devices that look like a washer or dryer, with why not (v0.3.12)."""
+    return {**hub.laundry.search(), "power_sensors": hub.laundry.power_sensors()}
 
 
 @websocket_api.websocket_command(

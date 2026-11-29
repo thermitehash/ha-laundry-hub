@@ -305,3 +305,7 @@ div.zone-btn { cursor: default; }
 .chev.open { transform: rotate(90deg); }
 .zone-row.open form { padding-bottom: 12px; }
 .check[aria-disabled="true"] { color: var(--hub-text-muted); }
+/* v0.3.12: "Find washer" searching. */
+.spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--app-border); border-top-color: var(--app-accent); animation: lh-spin .8s linear infinite; flex: none; }
+@keyframes lh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }

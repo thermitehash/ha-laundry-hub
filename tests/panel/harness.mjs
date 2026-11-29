@@ -165,7 +165,9 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
         if (msg.type === "laundry_hub/load/start") return { load: { name: "Darks", phase: "washing" } };
         if (msg.type === "laundry_hub/load/done" || msg.type === "laundry_hub/load/cancel") return { load: null };
         if (msg.type === "laundry_hub/load/pause") return { load: window.__payload.load };
-        if (msg.type === "laundry_hub/washer/devices") return { devices: [{ id: "dev1", name: "Washer", manufacturer: "Samsung Electronics", model: "WD53", profile: "smartthings" }], power_sensors: [{ entity_id: "sensor.span_circuit_7_power", name: "Circuit 7 power", likely: true }] };
+        if (msg.type === "laundry_hub/washer/devices") return window.__noWasher
+          ? { devices: [], reason: "No device in Home Assistant has washer or dryer entities.", power_sensors: [] }
+          : { devices: [{ id: "dev1", name: "Washer", manufacturer: "Samsung Electronics", model: "WD53", profile: "smartthings", integration: "Samsung SmartThings", roles_filled: 14, roles_total: 19, combo: true }], reason: null, power_sensors: [{ entity_id: "sensor.span_circuit_7_power", name: "Circuit 7 power", likely: true }] };
         if (msg.type === "laundry_hub/garment/assign_unowned") return { updated: 1 };
         if (msg.type === "laundry_hub/washer/calibrate") return window.__payload.washer;
         if (msg.type === "laundry_hub/washer/detect") return { device: { id: "dev1", name: "Washer" }, profile_name: "Samsung SmartThings", roles: { job_state: "sensor.washer_job_state" }, entities: [{ entity_id: "sensor.washer_job_state", name: "Job state" }, { entity_id: "select.washer_spin_level", name: "Spin level" }] };

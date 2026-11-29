@@ -8,6 +8,8 @@
 - **Conditional fields:** power fields only with a sensor; washer options disabled until linked; remote start for admins only.
 - **Two-line bin and dry-type rows:** whole-row tap, garment count, light only when assigned, white swatch border, " · " dry summaries.
 - **Closet badge** sits off the icon's top-right corner.
+- **"Find washer"** always responds: a spinner, then a sheet of candidates ("Samsung SmartThings · 14 of 19 roles") or "No washer found" with the reason and "Use Manual mode". A debug log line records each search.
+- **"Change in HA"** removed from the panel's Settings header.
 - **Screenshots:** `docs/screenshots/panel-mobile/` at 390×844, light and dark, regenerated.
 
 ## Tests
@@ -15,6 +17,8 @@
   - The picker list (SPAN first, live watts, kW converted, non-power excluded) and the capability.
   - Validation of the saved sensor.
   - Dry summary separator.
+  - "Find washer" finds Heather's SmartThings washer (14 of 19 roles, washer-dryer) and logs it.
+  - With no washer, the reason is given.
 - Earlier power tests' sensors now carry `device_class: power`.
 - The panel smoke test covers:
   - section order, mode chips and helper;

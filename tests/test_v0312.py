@@ -70,3 +70,41 @@ async def test_dry_summary_uses_the_same_separator_as_bins(hass: HomeAssistant) 
     hub = await setup(hass)
     dryer = hub.resolve_zone(dry_id(hub, "Dryer"))
     assert hub.zone_view(dryer)["summary"] == "Medium · Normal dry · 60 min"
+
+
+async def test_find_washer_lists_heathers_smartthings_washer(
+    hass: HomeAssistant, hass_ws_client, caplog
+) -> None:
+    import logging
+
+    from .test_v038 import register_washer
+
+    hub = await setup(hass)
+    device_id = await register_washer(hass)
+    client = Client(await hass_ws_client(hass))
+    caplog.set_level(logging.DEBUG, logger="custom_components.laundry_hub.laundry")
+    res = (await client("washer/devices"))["result"]
+    assert res["reason"] is None
+    [washer] = res["devices"]
+    assert washer["id"] == device_id and washer["name"] == "Washer"
+    assert washer["integration"] == "Samsung SmartThings"
+    assert (washer["roles_filled"], washer["roles_total"]) == (14, 19)
+    assert washer["combo"] is True
+    assert (
+        "Washer search: 1 candidate(s): Washer (Samsung SmartThings, 14 roles)"
+        in caplog.text
+    )
+    assert hub.laundry.config()["device_id"] is None  # searching doesn't link
+
+
+async def test_find_washer_explains_when_none_is_found(
+    hass: HomeAssistant, hass_ws_client, caplog
+) -> None:
+    import logging
+
+    await setup(hass)
+    client = Client(await hass_ws_client(hass))
+    caplog.set_level(logging.DEBUG, logger="custom_components.laundry_hub.laundry")
+    res = (await client("washer/devices"))["result"]
+    assert res["devices"] == [] and "No device in Home Assistant" in res["reason"]
+    assert "Washer search: 0 candidate(s): none" in caplog.text

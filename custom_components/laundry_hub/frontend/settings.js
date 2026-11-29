@@ -164,6 +164,24 @@ const MODE_HELP = {
   off: "Loads aren't followed.",
 };
 
+// v0.3.12: "Find washer" always answers: a spinner, then a sheet of
+// candidates (name, integration, roles filled) or why none were found.
+export function washerFindSheet(ctx) {
+  const { lib, state } = ctx;
+  const s = state.sheet || {};
+  const head = `<div class="sheet-head"><h2>Find a washer</h2><button type="button" class="icon-btn plain" data-act="closeSheet" aria-label="Close">${lib.ICON.close}</button></div>`;
+  if (s.busy) return `${head}<div class="row" data-section="washer-search" style="gap:10px"><span class="spinner" aria-hidden="true"></span><span class="sub">Searching Home Assistant's devices…</span></div>`;
+  if (s.error) return `${head}<div class="stack" data-section="washer-search"><p class="hint" style="margin:0">The search failed: ${lib.esc(s.error)}</p>
+    <div class="row wrap"><button type="button" class="btn" data-act="findWasher">Try again</button><button type="button" class="btn" data-act="useManual">Use Manual mode</button></div></div>`;
+  const devices = s.devices || [];
+  if (!devices.length) return `${head}<div class="stack" data-section="washer-search"><strong>No washer found</strong>
+    <span class="hint" style="margin:0">${lib.esc(s.reason || "")}</span>
+    <div class="row wrap"><button type="button" class="btn primary" data-act="useManual">Use Manual mode</button></div></div>`;
+  return `${head}<div class="stack" data-section="washer-search">${devices.map((d) => `<button type="button" class="pick-row" data-act="pickWasher" data-device="${lib.esc(d.id)}">
+      <span class="stack" style="gap:2px;flex:1;text-align:left"><strong>${lib.esc(d.name || d.id)}</strong>
+      <span class="sub">${lib.esc(d.integration || "")} · ${d.roles_filled} of ${d.roles_total} roles${d.combo ? " · washer-dryer" : ""}</span></span>${lib.ICON.chevron}</button>`).join("")}</div>`;
+}
+
 function washerCard(ctx) {
   const { lib, data, state } = ctx;
   const w = data.washer || {};
@@ -172,7 +190,6 @@ function washerCard(ctx) {
   const roles = w.roles || {};
   const labels = w.role_labels || {};
   const entities = det ? det.entities : Object.values(roles).filter(Boolean).map((e) => ({ entity_id: e, name: e }));
-  const devices = state.washerDevices;
   const redo = w.redetect || {};
   const linked = Boolean(w.device_id);
   const offline = w.offline_text ? `<div class="banner warn" data-section="washer-offline">${lib.esc(w.offline_text)}</div>
@@ -185,7 +202,6 @@ function washerCard(ctx) {
       <span class="sub">${linked ? lib.esc(w.profile_name || "Generic") : "Link one to follow it and set its programs."}</span></span>
       <button type="button" class="btn small" data-act="findWasher">${linked ? "Change" : "Find washer"}</button>
       ${linked ? `<button type="button" class="btn small" data-act="detectWasher">Roles</button>` : ""}</div>
-    ${devices ? `<div class="stack" data-section="washer-devices">${devices.length ? devices.map((d) => `<button type="button" class="btn block" data-act="pickWasher" data-device="${lib.esc(d.id)}">${lib.esc(d.name || d.id)} <span class="sub">${lib.esc([d.manufacturer, d.model].filter(Boolean).join(" "))}</span></button>`).join("") : '<span class="hint" style="margin:0">No washer or dryer found. Use Manual or a power sensor.</span>'}</div>` : ""}
     ${det && linked ? `<form class="stack" data-submit="saveRoles" data-section="washer-roles"><span class="sub">Laundry Hub filled these from ${lib.esc(det.device.name || "the device")}. Change any that are wrong.</span>
       ${Object.keys(labels).map((role) => `<label class="field">${lib.esc(labels[role])}<select class="input" name="role_${role}"><option value="">—</option>${entities.map((e) => `<option value="${lib.esc(e.entity_id)}" ${roles[role] === e.entity_id ? "selected" : ""}>${lib.esc(e.name)} (${lib.esc(e.entity_id)})</option>`).join("")}</select></label>`).join("")}
       <button class="btn small" style="align-self:flex-start">Save roles</button></form>` : ""}`;
@@ -245,12 +261,12 @@ export function render(ctx) {
   const w = data.wardrobe || {};
   const owners = Object.entries(data.owners || {});
   return `<div class="page-head"><h1>Settings</h1>
-      <a class="btn" href="${CONFIG_PATH}" data-act="openConfig">Change in HA</a></div>
+</div>
     <div class="two-col">
       <section>
         <h2 class="section-label">Wash bins</h2><div class="card">${zoneRows(data.wash_bins) || '<span class="hint">None</span>'}</div>
         <h2 class="section-label">Dry types</h2><div class="card">${zoneRows(data.dry_types) || '<span class="hint">None</span>'}</div>
-        ${noLights ? '<p class="hint" data-section="no-lights">No lights are assigned. Add one to a wash bin or dry type in Home Assistant (Change in HA) to light it up when sorting.</p>' : ""}
+        ${noLights ? '<p class="hint" data-section="no-lights">No lights are assigned. Add one to a wash bin or dry type in Settings → Devices &amp; services → Laundry Hub to light it up when sorting.</p>' : ""}
         <h2 class="section-label">Washer</h2>${washerCard(ctx)}
       </section>
       <section>
@@ -333,14 +349,24 @@ export const actions = {
     if (await ctx.ws("washer/config", { mode: el.dataset.mode })) { ctx.toast("Saved"); ctx.reload(); }
   },
   async findWasher(ctx) {
-    const res = await ctx.ws("washer/devices", {});
-    if (res) ctx.update({ washerDevices: res.devices, powerSensors: res.power_sensors || [] });
+    ctx.update({ sheet: { kind: "washerFind", busy: true } });
+    try {
+      const res = await ctx.hass.callWS({ type: "laundry_hub/washer/devices" });
+      ctx.update({ sheet: { kind: "washerFind", devices: res.devices || [], reason: res.reason } });
+    } catch (err) {
+      console.error("Laundry Hub: washer search failed", err);
+      ctx.update({ sheet: { kind: "washerFind", error: ctx.lib.errorText(err) } });
+    }
+  },
+  async useManual(ctx) {
+    ctx.state.sheet = null;
+    if (await ctx.ws("washer/config", { mode: "manual" })) { ctx.toast("Using Manual mode"); ctx.reload(); }
   },
   async pickWasher(ctx, el) {
+    ctx.state.sheet = null;
     const res = await ctx.ws("washer/config", { device_id: el.dataset.device, mode: "device" });
     if (!res) return;
     const det = await ctx.ws("washer/detect", { device_id: el.dataset.device });
-    ctx.state.washerDevices = null;
     ctx.state.washerDetect = det || null;
     ctx.toast(`Linked ${res.device_name || "the washer"} (${res.profile_name || "Generic"})`);
     ctx.reload();

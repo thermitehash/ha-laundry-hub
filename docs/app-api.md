@@ -593,6 +593,9 @@ one-line `summary`.
 - `data.washer.power_candidates` carries the same list while `mode` is `power`.
 - `washer/config {power_entity}` is validated: `invalid_power_sensor` for anything else; `null` clears it.
 - Dry-type `summary` strings now join with " · " (e.g. "Medium · Normal dry · 60 min").
+- `washer/devices` → `{devices: [{id, name, manufacturer, model, profile, integration, roles_filled, roles_total, combo}], reason, power_sensors}`.
+  - `reason` explains an empty list: show it with a "Use Manual mode" action.
+  - Show a spinner while the call runs.
 - Suggested app layout, matching the panel:
   - the linked washer first, then mode (Manual / Power sensor / Linked washer, with a helper line), then options;
   - power fields only once a sensor is chosen;
