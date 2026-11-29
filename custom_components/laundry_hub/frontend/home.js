@@ -103,11 +103,20 @@ function refThumbs(ctx, refs) {
   }).join("")}</div>`;
 }
 
+// v0.3.9: the washer dropped off: settings become steps to do by hand.
+function offlineBanner(ctx) {
+  const w = ctx.data.washer || {};
+  return w.offline_text ? `<div class="banner warn" data-section="washer-offline">${ctx.lib.esc(w.offline_text)}</div>` : "";
+}
+
 function planBody(ctx, plan) {
-  const { lib } = ctx;
+  const { lib, data } = ctx;
+  const manual = (data.washer || {}).mode !== "device";
+  const steps = (plan.instructions || []).length && manual
+    ? `<ul class="steps" data-section="wash-steps">${plan.instructions.map((l) => `<li>${lib.esc(l)}</li>`).join("")}</ul>` : "";
   const m = plan.machine;
   const t = plan.take_out;
-  return `<span class="sub" data-section="wash-settings">${lib.esc(plan.wash_summary)} · about ${plan.cycle_minutes} min</span>
+  return `${offlineBanner(ctx)}<span class="sub" data-section="wash-settings">${lib.esc(plan.wash_summary)} · about ${plan.cycle_minutes} min</span>${steps}
     ${plan.notes ? `<span class="hint" style="margin:0">${lib.esc(plan.notes)}</span>` : ""}
     ${m.count ? `<strong>${lib.esc(m.text)}</strong>${m.reason ? `<span class="sub">${lib.esc(m.reason)}</span>` : ""}${refThumbs(ctx, m.garments)}` : ""}
     ${t.count ? `<strong>${lib.esc(t.text)}</strong>${t.groups.map((g) => `<span class="sub">${lib.esc(g.name)} (${g.count}): ${lib.esc(g.instructions)}</span>${refThumbs(ctx, g.garments)}`).join("")}` : ""}
@@ -127,7 +136,10 @@ function washCard(ctx, inWash) {
       <span class="sub">${load.mode === "manual" ? "Timer" : load.mode === "power" ? "Power sensor" : "Following the washer"}${load.combo ? " · washer-dryer" : ""}</span>
       ${machine.length ? `<span class="sub">Dry in machine: ${machine.length}${load.dry && load.dry.label ? ` (${lib.esc(load.dry.label)})` : ""}${load.dry && load.dry.reason ? ` · ${lib.esc(load.dry.reason)}` : ""}</span>${refThumbs(ctx, machine)}` : ""}
       ${take.length ? `<span class="sub">Take out before drying: ${take.length}${load.take_out_text ? ` — ${lib.esc(load.take_out_text)}` : ""}</span>${refThumbs(ctx, take)}` : ""}
+      ${offlineBanner(ctx)}
       <div class="row wrap">
+        ${load.can_pause ? `<button type="button" class="btn small" data-act="loadPause">Pause washer</button>` : ""}
+        ${load.can_resume ? `<button type="button" class="btn small primary" data-act="loadPause" data-resume="1">Resume</button>` : ""}
         ${load.phase === "washing" && machine.length ? `<button type="button" class="btn small" data-act="loadDone" data-step="wash">Wash done</button>` : ""}
         <button type="button" class="btn small primary" data-act="loadDone" data-step="all">Load done</button>
         <button type="button" class="link" data-act="loadCancel">Cancel</button></div></div>`;
@@ -188,6 +200,9 @@ export function render(ctx) {
   // v0.3.0: out of the closet (wearing, or on the pile).
   const out = garments.filter((g) => g.state === "wearing");
   const outTile = out.length ? tileBtn(ctx, { name: "Out", count: out.length, items: out, filters: { location: ["wearing"] } }) : "";
+  // v0.3.9: machine-dried after a load, waiting to be put away.
+  const clean = garments.filter((g) => g.state === "put_away" && g.location === "laundry");
+  const cleanTile = clean.length ? tileBtn(ctx, { name: "Clean (to put away)", count: clean.length, items: clean, filters: { location: ["laundry"] } }) : "";
   // One fit question at a time (the oldest), answered right here.
   const asking = garments.filter((g) => g.fit_question).sort((a, b) => String(a.fit_question.asked_at).localeCompare(String(b.fit_question.asked_at)));
   const fit = asking.length ? ctx.mods.detail.fitCard(ctx, asking[0]) : "";
@@ -196,7 +211,7 @@ export function render(ctx) {
   return `${head}
     <div class="stack">${purchases}${attention}${washCard(ctx, inWash)}${todayCard(ctx)}${fit}${retire}${stillWantCards(ctx, garments)}</div>
     <div class="two-col">
-      <section><h2 class="section-label">Closets</h2><div class="tiles">${closets}${outTile}</div>
+      <section><h2 class="section-label">Closets</h2><div class="tiles">${cleanTile}${closets}${outTile}</div>
         <h2 class="section-label">Drying</h2><div class="tiles">${dryTile}</div></section>
       <section><h2 class="section-label">In the wash</h2><div class="tiles">${bins}</div></section>
     </div>`;
@@ -214,6 +229,10 @@ export const actions = {
   async loadDone(ctx, el) {
     const res = await ctx.ws("load/done", { step: el.dataset.step });
     if (res) { ctx.toast(el.dataset.step === "wash" ? "Take out the air-dry garments" : "Load done"); ctx.reload(); }
+  },
+  async loadPause(ctx, el) {
+    const resume = Boolean(el.dataset.resume);
+    if (await ctx.ws("load/pause", { resume })) { ctx.toast(resume ? "Washer resumed" : "Washer paused: take out the air-dry garments"); ctx.reload(); }
   },
   async loadCancel(ctx) {
     if (await ctx.ws("load/cancel", {})) ctx.reload();

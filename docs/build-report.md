@@ -1,3 +1,38 @@
+# Laundry Hub build report: v0.3.9
+- Version: 0.3.9 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- After the v0.3.8 review (Q1–Q3 answered). v0.3.8 was merged in PR #20 (`f8cafce`) and released. v0.3.6 is confirmed shipped (release v0.3.6).
+
+## Summary
+- **Pause / Resume:** on the take-out notification and on Wash a bin; linked washer with remote control on only; never automatic.
+- **Heather's washer** links itself as a washer-dryer with settings auto-applied and remote start off.
+- **Offline fallback:**
+  - Manual mode after 10 minutes unavailable, quietly.
+  - Settings shown as written steps.
+  - The banner on Wash a bin and Settings → Washer.
+  - Re-detect for new washers or power sensors.
+- **"Clean (to put away)"** tile and `sensor.laundry_hub_clean_to_put_away`.
+- **"(suggested)"** in the laundry notifications and the Wash a bin lists.
+- **Appended to v0.3.9:**
+  - Try-on from an unassigned card ("Whose was this?", `tryon_assign`).
+  - Stats sensors for every garment owner, live add and remove.
+  - The station's amber "check" blink for unconfirmed care (firmware 0.3.9; older stations unchanged).
+  - `owner` in `owner/settings`.
+- **API (additive):** `load/pause {resume?}`; plan `instructions`/`offline`; load and washer `can_pause`/`can_resume`/`paused`; washer `fallback`/`offline_text`/`redetect`; capabilities `washer_pause`, `washer_fallback`, `clean_to_put_away`.
+
+## Tests
+- `tests/test_v039.py` (5):
+  - Heather's washer links itself as a combo, once.
+  - The offline fallback: entities removed, then the switch after 10 minutes, the banner, written instructions, quiet logs (one info line, no warnings), the timer finishing the load, and Re-detect of a power sensor.
+  - Pause and Resume only with remote control: the notification button, then the Resume follow-up.
+  - The Clean tile and sensor (count, names, per person; closet tap; member filtering).
+  - "(suggested)" in the plan and notifications.
+- Appended (4):
+  - Unassigned card → returning assigns the owner and creates the try-on; member restriction; assigned cards unchanged; `owner_needed`.
+  - Stats sensors with no setup: per owner, uniforms excluded, added live, removed with the person.
+  - The station sends `check` only to 0.3.9 firmware, and only for unconfirmed care.
+  - `owner/settings` has `owner`.
+- The panel smoke test covers: the Clean tile, the offline banner and steps, Pause/Resume, and Re-detect.
+
 # Laundry Hub build report: v0.3.8
 - Version: 0.3.8 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - v0.3.7 (care suggestions, part A of this request) was merged in PR #19 (`e3bcbbc`). This release is part B (washer and dryer settings, per-garment drying) and A's separate wash bin / dry type confirmation.

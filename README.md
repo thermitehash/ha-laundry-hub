@@ -185,6 +185,19 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   - Starting a load can put the bin's settings on the washer. Remote start is opt-in.
   - No integration? Use a smart plug's power sensor, or Manual mode (Start load / Load done with a timer).
 
+## Pause, offline washer, clean laundry (v0.3.9)
+
+- **Pause washer / Resume** on the take-out notification and the Wash a bin screen, only when the washer is linked
+  and its remote control is on. It never pauses by itself.
+- **If the washer goes offline** (for example when a cloud integration ends) for 10 minutes, Laundry Hub switches to
+  Manual quietly. Every setting is shown as written steps, with a "Washer not connected" banner, and Re-detect is
+  offered when a new integration or power sensor appears.
+- **Clean (to put away):** a Home tile and `sensor.laundry_hub_clean_to_put_away` for machine-dried garments.
+- Garments with unconfirmed care say "(suggested)" in laundry notifications and lists. With firmware 0.3.9 the
+  laundry station blinks amber three times for them.
+- "Tried — returning" works on unassigned purchase cards ("Whose was this?").
+- Stats sensors are created for every person who owns a garment, with no other setup.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is built for phones first and matches the

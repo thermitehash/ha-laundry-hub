@@ -174,7 +174,10 @@ async def test_first_station_tap_asks(hass: HomeAssistant) -> None:
     await hub.async_handle_tap("laundry", g.uids[0], "auto")
     await hass.async_block_till_done()
     assert g.state == "in_wash"
-    assert len(sent) == 1 and sent[0]["message"] == "Red tee: Reds · Dryer — right?"
+    assert (
+        len(sent) == 1
+        and sent[0]["message"] == "Red tee: Reds · Dryer (suggested) — right?"
+    )
     actions = [a["action"] for a in sent[0]["data"]["actions"]]
     assert actions == [f"LH_CARE|{g.id}|yes", f"LH_CARE|{g.id}|change"]
     # Asked once only.

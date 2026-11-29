@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_state_removed_domain
 from homeassistant.util import slugify
 
 from .const import (
@@ -44,6 +45,7 @@ async def async_setup_entry(
         InWashSensor(hub),
         DryingSensor(hub),
         MissingSensor(hub),
+        CleanSensor(hub),
         UnknownTagsSensor(hub),
         UnmatchedPurchasesSensor(hub),
     ]
@@ -53,25 +55,56 @@ async def async_setup_entry(
     _prune_bin_sensors(hass, entry, {b.unique_id for b in bins})
     async_add_entities([*entities, *bins])
 
-    # v0.3.1: per-person wear stats, added as people appear.
-    added: set[str] = set()
+    # Per-person wear stats (v0.3.1; v0.3.9: for every person who owns a
+    # garment, nothing else needed), added and removed without a restart.
+    added: dict[str, list[SensorEntity]] = {}
+    _prune_stat_sensors(hass, entry, hub.stat_owners())
 
     @callback
     def add_people() -> None:
-        new = [o for o in hub.all_owners() if o not in added]
+        owners = set(hub.stat_owners())
+        new = [o for o in sorted(owners) if o not in added]
+        for gone in [o for o in added if o not in owners]:
+            registry = er.async_get(hass)
+            for sensor in added.pop(gone):
+                if sensor.entity_id and registry.async_get(sensor.entity_id):
+                    registry.async_remove(sensor.entity_id)
+                elif sensor.hass is not None:
+                    hass.async_create_task(sensor.async_remove())
         if not new:
             return
-        added.update(new)
-        async_add_entities(
-            [
-                sensor
-                for owner in new
-                for sensor in (WornPctSensor(hub, owner), UnwornSensor(hub, owner))
-            ]
-        )
+        entities: list[SensorEntity] = []
+        for owner in new:
+            added[owner] = [WornPctSensor(hub, owner), UnwornSensor(hub, owner)]
+            entities += added[owner]
+        async_add_entities(entities)
 
     add_people()
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_UPDATE, add_people))
+
+    @callback
+    def person_removed(_event: Any) -> None:
+        add_people()
+
+    entry.async_on_unload(
+        async_track_state_removed_domain(hass, "person", person_removed)
+    )
+
+
+def _prune_stat_sensors(
+    hass: HomeAssistant, entry: LaundryHubConfigEntry, owners: list[str]
+) -> None:
+    """Remove stats sensors of people who no longer own a garment (or exist)."""
+    keep = {
+        f"{entry.entry_id}_{slugify(o.split('.', 1)[-1])}_{suffix}"
+        for o in owners
+        for suffix in ("worn_90d_pct", "unworn_90d")
+    }
+    registry = er.async_get(hass)
+    for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        uid = reg_entry.unique_id
+        if uid.endswith(("_worn_90d_pct", "_unworn_90d")) and uid not in keep:
+            registry.async_remove(reg_entry.entity_id)
 
 
 def _prune_bin_sensors(
@@ -191,6 +224,37 @@ class MissingSensor(_CountSensor):
                 for g in missing[:MAX_LIST]
             ],
             "truncated": len(missing) > MAX_LIST,
+        }
+
+
+class CleanSensor(_CountSensor):
+    """v0.3.9: machine-dried after a load, waiting to be put away."""
+
+    _attr_translation_key = "clean_to_put_away"
+    _attr_icon = "mdi:tshirt-crew"
+
+    def __init__(self, hub: LaundryHub) -> None:
+        """Initialize."""
+        super().__init__(hub, "clean_to_put_away")
+        self.entity_id = "sensor.laundry_hub_clean_to_put_away"
+
+    @property
+    def native_value(self) -> int:
+        """Count."""
+        return len(self.hub.clean_to_put_away())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Names (capped), and counts per person."""
+        clean = sorted(self.hub.clean_to_put_away(), key=lambda g: g.name.lower())
+        people: dict[str, int] = {}
+        for g in clean:
+            if g.owner:
+                people[g.owner] = people.get(g.owner, 0) + 1
+        return {
+            "garments": [g.name for g in clean[:MAX_LIST]],
+            "by_person": people,
+            "truncated": len(clean) > MAX_LIST,
         }
 
 

@@ -251,6 +251,14 @@ def _check_purchase(caller: Caller, hub: LaundryHub, msg: dict[str, Any]) -> Non
     card = hub.catalog.purchases.get(str(msg.get("card_id", "")))
     if card is None:
         return  # the command answers unknown_purchase
+    command = str(msg.get("type", "")).split("/", 1)[-1]
+    if (
+        command == "tryon/from_card"
+        and not card.get("owner")
+        and caller.owner is not None
+        and msg.get("owner") in (None, caller.owner)
+    ):
+        return  # v0.3.9: a member claims an unassigned card for a try-on
     if caller.owner is None or card.get("owner") != caller.owner:
         raise _deny("You can only use purchases assigned to you")
     if "garment_id" in msg:

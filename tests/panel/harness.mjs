@@ -70,6 +70,7 @@ export function data(wardrobe) {
       occasions: ["work", "casual"], wear_for: ["any", "work", "off_duty", "occasion", "athletic"], size_systems: ["letter", "numeric", "other"],
       size_cuts: ["regular", "petite", "n/a"], lifecycles: ["active"], description_fields: [], review_fields: [], review_confidence: 0.7,
     } : null,
+    me: "person.heather",
     persons: [{ entity_id: "person.heather", name: "Heather" }, { entity_id: "person.sam", name: "Sam" }],
     purchases: wardrobe ? {
       connected: true, provider: "gmail", stores: 3, last_check: iso(12), last_error: null, new_cards: 2,
@@ -158,11 +159,12 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
         // v0.3.7 care suggestions.
         if (msg.type === "laundry_hub/care/confirm") return { garment: payload.garments[0], rule: msg.wash_bin ? { id: "r1", text: "red cotton tops → Darks · Hang rod" } : null };
         // v0.3.8 washer settings, the washer and loads.
-        if (msg.type === "laundry_hub/load/plan") return { wash_bin: msg.wash_bin, name: "Darks", count: 3, wash_summary: "Normal · Cold · Medium spin · Detergent standard", notes: "Inside out; wash with like colours", cycle_minutes: 60, suggested: 1,
+        if (msg.type === "laundry_hub/load/plan") return { ...(window.__planExtra || {}), wash_bin: msg.wash_bin, name: "Darks", count: 3, wash_summary: "Normal · Cold · Medium spin · Detergent standard", notes: "Inside out; wash with like colours", cycle_minutes: 60, suggested: 1,
           machine: { count: 1, garments: [{ id: "g02", name: "Red sweater", photo_url: null, suggested: false }], heat: "low", dryness: "less", label: "Low, Less dry", reason: "Low because of the Black leggings", text: "Dry in machine: 1 (Low, Less dry)" },
           take_out: { count: 2, label: "hang 1, lay flat 1", text: "Take out before drying: 2 — hang 1, lay flat 1", groups: [{ dry_type: "d1", name: "Hang rod", method: "hang", instructions: "Hang on a hanger", count: 1, garments: [{ id: "g01", name: "Navy cardigan", suggested: true }] }, { dry_type: "d2", name: "Lay flat", method: "flat", instructions: "Lay flat on a towel", count: 1, garments: [{ id: "g04", name: "Black leggings" }] }] } };
         if (msg.type === "laundry_hub/load/start") return { load: { name: "Darks", phase: "washing" } };
         if (msg.type === "laundry_hub/load/done" || msg.type === "laundry_hub/load/cancel") return { load: null };
+        if (msg.type === "laundry_hub/load/pause") return { load: window.__payload.load };
         if (msg.type === "laundry_hub/washer/devices") return { devices: [{ id: "dev1", name: "Washer", manufacturer: "Samsung Electronics", model: "WD53", profile: "smartthings" }] };
         if (msg.type === "laundry_hub/washer/detect") return { device: { id: "dev1", name: "Washer" }, profile_name: "Samsung SmartThings", roles: { job_state: "sensor.washer_job_state" }, entities: [{ entity_id: "sensor.washer_job_state", name: "Job state" }, { entity_id: "select.washer_spin_level", name: "Spin level" }] };
         if (msg.type === "laundry_hub/washer/config") return { ...window.__payload.washer, device_id: msg.device_id || window.__payload.washer.device_id, device_name: "Washer", profile_name: "Samsung SmartThings" };

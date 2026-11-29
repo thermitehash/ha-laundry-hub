@@ -7,7 +7,7 @@ from typing import Final
 
 DOMAIN: Final = "laundry_hub"
 NAME: Final = "Laundry Hub"
-VERSION: Final = "0.3.8"
+VERSION: Final = "0.3.9"
 
 # Event fired by the tap stations (ESPHome `homeassistant.event`).
 TAP_EVENT: Final = "esphome.laundry_tap"
@@ -105,6 +105,9 @@ FEEDBACK_KNOWN: Final = "known"
 FEEDBACK_UNKNOWN: Final = "unknown"
 FEEDBACK_ERROR: Final = "error"
 FEEDBACK_MOVED: Final = "moved"
+# v0.3.9: known, but its care is still a suggestion (firmware 0.3.9+).
+FEEDBACK_CHECK: Final = "check"
+CHECK_FIRMWARE: Final = (0, 3, 9)
 
 # Event entity types.
 EVENT_IN_WASH: Final = "in_wash"

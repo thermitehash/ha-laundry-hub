@@ -306,6 +306,9 @@
       "missing": {
         "name": "Missing"
       },
+      "clean_to_put_away": {
+        "name": "Clean (to put away)"
+      },
       "unknown_tags": {
         "name": "Unknown tags"
       },

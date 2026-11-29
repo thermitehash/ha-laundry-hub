@@ -541,6 +541,25 @@ one-line `summary`.
 - `data.washer` is the config plus `role_labels` and `status: {running, phase, job, ends}`.
   Members get only `{mode, combo, status, profile_name}`.
 
+## Pause, offline fallback, clean to put away (0.3.9, capabilities `washer_pause`, `washer_fallback`, `clean_to_put_away`)
+
+- `load/pause {resume?: bool}` (tap) → `{load}`. Pauses the linked washer, or resumes it with `resume: true`.
+  - `cant_pause` unless the washer is linked, its remote control is on and it's running (or paused, for resume).
+  - `data.load` and `data.washer` gain `can_pause` and `can_resume`; `data.load` gains `paused`. Show the buttons only when these are true. Never pause automatically.
+- **Offline fallback:** after 10 minutes with every mapped washer entity unavailable, `data.washer.mode` becomes `manual`.
+  - `data.washer` then carries `fallback: {since, previous_mode, device_name, device_id}`, `offline_text: "Washer not connected — settings shown as instructions"` (show it as a banner) and `redetect: {devices: [...], power_sensors: [{entity_id, name}]}`.
+  - Re-detect with `washer/config {device_id}` or `washer/config {mode: "power", power_entity}`. Any change to mode, device or roles clears `fallback`.
+- `load/plan` gains `instructions` (written steps: cycle, temperature, spin, soil, detergent, softener, options, dry, notes) and `offline`.
+- Garment refs' `suggested` is now true while any of the garment's care is unconfirmed (it was the dry type only).
+- **Try-on from an unassigned card (`tryon_assign`):** `tryon/from_card {card_id, owner?, reasons?, note?}`.
+  - If the card has no owner, it's assigned first: to `owner` (admins), or to the acting person.
+  - Members may only use themselves (`unauthorized`). An admin who isn't a household person must pass `owner` (`owner_needed`).
+  - Assigned cards keep their owner.
+  - `data.me` is the acting person's id (or `null`): preselect it in "Whose was this?".
+- `owner/settings` and each `data.owners[...]` include `owner` (the person id the settings belong to).
+- Stats sensors exist for every person who owns a garment: `sensor.laundry_hub_<slug>_worn_90d_pct`, `_unworn_90d`. `data.unowned_garments` counts active garments without an owner.
+- **Clean, not put away:** garments with `state: "put_away"` and `location: "laundry"`. `sensor.laundry_hub_clean_to_put_away` gives the count, with attributes `garments` (names), `by_person` and `truncated`.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:
