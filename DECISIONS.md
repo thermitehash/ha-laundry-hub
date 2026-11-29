@@ -1,3 +1,30 @@
+# Decisions (v0.3.13)
+
+Heather checked v0.3.12 on her phone: Find washer works and linked her SmartThings washer. These are the fixes from that check. Choices made without asking. Each line: decision, then reason.
+
+1. **Find washer:**
+   - Never offered: Laundry Hub's own device(s) (any entity from this integration, or an entity id with `laundry_hub`, which covers HACS's update entity), and devices whose entities are all media players.
+   - A **candidate** needs a washer signal: a filled machine-state or job role, or "washer", "dryer" or "washing" in the model or entity ids. "Laundry" alone doesn't count, since a speaker can be called that. It also needs at least 4 roles filled.
+   - Candidates sort by roles filled, and the first is marked `best`. Everything else is returned as `others`, shown under a collapsed "Other devices (N)" and still pickable.
+   - With no candidate, the reason now describes these rules.
+2. **One entity per role:**
+   - Detection already gave each entity one role, and Heather's fixture reproduces no duplicate, so where her duplicate came from isn't confirmed.
+   - It's now guarded at every layer: saved configs drop a duplicate (the later role in the role order loses) when read, and saving roles refuses one (`duplicate_role`).
+   - Machine state and job may share one entity, because some brands report the phase there.
+   - "Time remaining" with no sensor of its own but a completion time is reported as derived ("Calculated from Completion time"). The machine's end time was already worked out from the completion time first.
+3. **Role names:**
+   - A pick shows the entity's friendly name, with its id on a second, smaller line under the picker.
+   - An entity without a name of its own shows as the device name and the role ("Washer · Start"), or the domain if it has no role.
+   - Native pickers can't show two lines per option, so options show names only and the chosen entity's id sits below.
+4. **Roles collapsed:**
+   - Picking a washer no longer opens the roles form; Roles opens it.
+   - The washer config carries `roles_text`, `roles_filled`, `roles_missing` and `roles_derived`.
+   - Unfilled roles are listed as "Not exposed by this washer: …", each still pickable by hand.
+5. **Drying by hand:**
+   - For a washer-dryer, the machine-dry group is flagged `by_hand` unless a linked washer in device mode exposes a dryer heat, dryness or dry-time role.
+   - The plan and load carry `hand_text` ("Set drying on the washer: Low · Less dry · 60 min"), shown on the plan and load card, and the take-out notification adds "set them by hand".
+   - Nothing about drying is listed under `applied` unless it really was applied.
+
 # Decisions (v0.3.12)
 
 Settings page cleanup (the iOS app will match). Choices made while building v0.3.12 without asking. Each line: decision, then reason.

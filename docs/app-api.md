@@ -602,6 +602,21 @@ one-line `summary`.
   - "Put the bin's settings on the washer" and "Start it remotely" disabled with "Link a washer first" until linked;
   - remote start only when `remote_start_allowed`.
 
+## Find washer and roles (0.3.13)
+
+- `washer/devices` → `{devices, others, reason, power_sensors}`.
+  - `devices` are candidates: a washer signal (a machine-state or job role, or washer/dryer in the model or entity ids) and at least 4 roles filled, sorted by `roles_filled`, the first with `best: true`.
+  - `others` are the rest, offered under "Other devices (N)". Media players and Laundry Hub itself are never listed.
+  - Each item adds `candidate`.
+- `washer/detect` and the washer config (when linked) add:
+  - `roles_text` ("14 of 19 roles filled · 5 not available on this washer");
+  - `roles_filled` / `roles_total`;
+  - `roles_missing` (role labels);
+  - `roles_derived` (`[{role, from, label, text: "Calculated from Completion time"}]`).
+- `washer/detect` entities' `name` is the friendly name, or "Washer · Start" for an entity without a name of its own. Show the entity id on a second line.
+- Roles: one entity per role (`machine_state` and `job_state` may share). `washer/config {roles}` refuses a duplicate with `duplicate_role`.
+- Plans' `machine` and loads' `dry` add `by_hand` and `hand_text` ("Set drying on the washer: Low · Less dry · 60 min") when a washer-dryer can't take drying settings. Show the steps; don't imply they were applied.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

@@ -453,7 +453,10 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
   if (!uc || uc.device_id !== "dev1" || uc.mode !== "device") fail(`${tag}: pick washer ${JSON.stringify(uc)}`);
   t = await text(page);
-  if (!t.includes("Laundry Hub filled these from Washer") || !t.includes("Job / phase")) fail(`${tag}: washer roles`);
+  if (t.includes("Filled from Washer")) fail(`${tag}: roles form open after linking`);
+  await click(page, '[data-act="detectWasher"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Filled from Washer") || !t.includes("Job / phase")) fail(`${tag}: washer roles`);
   await noHScroll(page, `${tag} washer`);
   await shot(page, `${tag}-washer`);
   await sr(page, "const f = root.querySelector('form[data-submit=saveRoles]'); f.querySelector('select[name=role_spin]').value = 'select.washer_spin_level'; f.requestSubmit();");
@@ -663,6 +666,28 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
   if (!uc || uc.mode !== "manual") fail(`${tag}: use manual ${JSON.stringify(uc)}`);
   await page.evaluate(() => { window.__noWasher = false; });
+  // v0.3.13: "Best match" first, other devices collapsed; roles behind
+  // "Roles" with a summary, two-line picks, a calculated Time remaining.
+  await click(page, '[data-act="findWasher"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Best match") || !t.includes("Other devices (2)") || t.includes("Fridge")) fail(`${tag}: best match / others collapsed`);
+  await click(page, '[data-act="toggleOtherWashers"]'); await settle(page);
+  if (!(await text(page)).includes("Fridge")) fail(`${tag}: other devices expand`);
+  await click(page, '[data-act="pickWasher"][data-device="dev1"]'); await settle(page);
+  await page.evaluate(() => { Object.assign(window.__payload.washer, { roles_text: "14 of 19 roles filled · 5 not available on this washer", roles: { job_state: "sensor.washer_job_state", completion_time: "sensor.washer_washer_completion_time", start: "select.washer" }, role_labels: { job_state: "Job / phase", completion_time: "Completion time", time_remaining: "Time remaining", extra_rinse: "Extra rinse", start: "Start (remote start)" } }); window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
+  t = await text(page);
+  if (!t.includes("14 of 19 roles filled · 5 not available on this washer") || t.includes("Filled from Washer")) fail(`${tag}: roles summary / collapsed`);
+  await click(page, '[data-act="detectWasher"]'); await settle(page);
+  t = await text(page);
+  for (const s of ["Calculated from Completion time", "Not exposed by this washer: Extra rinse", "Washer · Start", "sensor.washer_washer_completion_time"]) if (!t.includes(s)) fail(`${tag} roles form: missing "${s}"`);
+  const dup = await sr(page, "return [...root.querySelectorAll('[data-section=washer-roles] select')].map((s) => s.value).filter(Boolean);");
+  if (new Set(dup).size !== dup.length) fail(`${tag}: duplicate role picks ${dup}`);
+  const cut = await sr(page, "return [...root.querySelectorAll('.role-row, .role-entity')].filter((e) => e.scrollWidth > e.clientWidth + 1).length;");
+  if (cut) fail(`${tag}: roles truncated`);
+  await noHScroll(page, `${tag} roles`);
+  await shot(page, `${tag}-roles`);
+  await click(page, '[data-act="detectWasher"]'); await settle(page);
   // The whole zone row opens its settings.
   await click(page, '.zone-btn[data-zone="d1"]'); await settle(page);
   if (!(await sr(page, "return Boolean(root.querySelector('form[data-submit=saveZone][data-zone=d1]'));"))) fail(`${tag}: zone row opens`);
@@ -675,6 +700,19 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.evaluate(() => { const p = window.__payload; p.wash_bins.forEach((b, i) => { b.light_entity = window.__lights[i]; }); p.washer = { mode: "manual", roles: {}, role_labels: {}, status: {} }; window.__push({ changed: true }); });
   await page.waitForTimeout(300);
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+
+  // v0.3.13: drying the washer can't take is shown to set by hand.
+  await page.evaluate(() => {
+    window.__payload.load = { name: "Darks", phase: "washing", mode: "device", combo: true, wash_ends: new Date(Date.now() + 3600e3).toISOString(),
+      dry: { label: "Low, Less dry", by_hand: true, hand_text: "Set drying on the washer: Low · Less dry · 60 min" }, machine: [{ id: "g02", name: "Red sweater" }], take_out: [] };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+  if (!(await text(page)).includes("Set drying on the washer: Low · Less dry · 60 min (this washer can't take drying settings)")) fail(`${tag}: dry by hand`);
+  await shot(page, `${tag}-dry-by-hand`);
+  await page.evaluate(() => { window.__payload.load = null; window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
 
   // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
   // a screenshot when blocked, the drafts queue, and the garment's store page.

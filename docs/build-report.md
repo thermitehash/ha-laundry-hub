@@ -1,3 +1,25 @@
+# Laundry Hub build report: v0.3.13
+- Version: 0.3.13 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Fixes from Heather's check of v0.3.12 (PR #24, `54acfe2`) on her phone.
+
+## Summary
+- **Find washer:** candidates only (a washer signal and at least 4 roles), best first with "Best match", the rest under "Other devices (N)". Never media players or Laundry Hub itself.
+- **One entity per role:** saved duplicates dropped, new ones refused; "Time remaining" shown as calculated from Completion time.
+- **Role picks:** friendly name, then the entity id; "Washer · Start" for unnamed entities.
+- **Roles collapsed** behind Roles, with "14 of 19 roles filled · 5 not available on this washer" and "Not exposed by this washer: …".
+- **Washer-dryer drying:** shown to set by hand when the washer exposes no dryer controls.
+
+## Tests
+- `tests/test_v0313.py` (3):
+  - Find washer with Heather's washer, Sonos and Music Assistant "Laundry" speakers, Laundry Hub's HACS update entity, and GE Home fridge and oven. Only the washer is a candidate, marked best; the GE appliances are under others; no speakers or Laundry Hub.
+  - One entity per role, the derived Time remaining, the missing list and summary text, "Washer · Start", a saved duplicate dropped, a new duplicate refused, machine state and job allowed to share.
+  - Drying by hand on her washer (plan, load and notification), and not by hand once a dryer heat select is mapped.
+- The panel smoke test covers:
+  - "Best match" and the collapsed "Other devices";
+  - roles closed after linking, the summary, and the calculated Time remaining;
+  - the not-exposed list and the two-line picks (no duplicates, nothing truncated);
+  - the by-hand drying banner.
+
 # Laundry Hub build report: v0.3.12
 - Version: 0.3.12 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - Settings page cleanup after v0.3.11 (PR #23, `c1897ed`).
