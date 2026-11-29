@@ -160,8 +160,12 @@ function washerCard(ctx) {
       <div class="row wrap"><label class="check"><input type="checkbox" name="combo" ${w.combo ? "checked" : ""}> Washer-dryer (washes and dries in one drum)</label>
         <label class="check"><input type="checkbox" name="apply_settings" ${w.apply_settings ? "checked" : ""}> Put the bin's settings on the washer</label>
         <label class="check"><input type="checkbox" name="remote_start" ${w.remote_start ? "checked" : ""}> Start it remotely when allowed</label></div>
-      <div class="row wrap"><label class="field">Power sensor<input class="input" name="power_entity" placeholder="sensor.washer_plug_power" value="${lib.esc(w.power_entity || "")}"></label>
-        <label class="field">Running above (W)<input class="input" type="number" min="0.1" step="0.1" name="power_threshold" value="${lib.esc(w.power_threshold ?? 5)}"></label></div>
+      <div class="row wrap"><label class="field">Power sensor<input class="input" name="power_entity" list="lh-power-sensors" placeholder="sensor.washer_plug_power" value="${lib.esc(w.power_entity || "")}"></label>
+        <datalist id="lh-power-sensors">${(state.powerSensors || []).map((p) => `<option value="${lib.esc(p.entity_id)}">${lib.esc(p.name)}</option>`).join("")}</datalist>
+        <label class="field">Running above (W)<input class="input" type="number" min="0.1" step="0.1" name="power_threshold" value="${lib.esc(w.power_threshold ?? 5)}"></label>
+        <label class="field">Finished after quiet (min)<input class="input" type="number" min="1" max="60" step="1" name="power_quiet_minutes" value="${lib.esc(w.power_quiet_minutes ?? 5)}"></label>
+        <label class="field">Drying draws above (W)<input class="input" type="number" min="10" step="10" name="power_dry_watts" value="${lib.esc(w.power_dry_watts ?? 700)}"></label></div>
+      <span class="hint" style="margin:0" data-section="power-help">Washer on a normal 120 V outlet: a power-monitoring smart plug rated for the load (15 A). On a 240 V circuit: a CT-clamp energy monitor or your panel's circuit sensor (for example SPAN). Any sensor in W works. On a washer-dryer, a sustained draw above the drying level after the spin is taken as the dry phase.</span>
       <button class="btn small" style="align-self:flex-start">Save</button></form>
     <div class="row wrap"><span style="flex:1">${w.device_name ? `${lib.esc(w.device_name)} · ${lib.esc(w.profile_name || "Generic")}` : "No washer linked"}</span>
       <button type="button" class="btn small" data-act="findWasher">${w.device_id ? "Change washer" : "Find washer"}</button>
@@ -200,7 +204,10 @@ export function render(ctx) {
       <section>
         <h2 class="section-label">Stations</h2><div class="card">${stations}</div>
         <h2 class="section-label">Wardrobe</h2><div class="card stack">
-          ${data.unowned_garments ? `<span class="hint" style="margin:0" data-section="stats-note">Stats sensors (worn in 90 days, unworn) are made for each person who owns a garment. ${data.unowned_garments} garment${data.unowned_garments === 1 ? " has" : "s have"} no owner yet: choose one in Closet → Select → Owner.</span>` : ""}
+          ${data.unowned_garments ? `<div class="stack" data-section="stats-note"><span class="hint" style="margin:0">Stats sensors (worn in 90 days, unworn) are made for each person who owns a garment. ${data.unowned_garments} garment${data.unowned_garments === 1 ? " has" : "s have"} no owner yet.</span>
+            ${data.role !== "member" ? `<div class="row wrap"><label class="field" style="flex:1 1 160px">Assign all to<select class="input">${(data.persons || []).map((p) => `<option value="${lib.esc(p.entity_id)}" ${p.entity_id === data.me ? "selected" : ""}>${lib.esc(p.name)}</option>`).join("")}</select></label>
+              <button type="button" class="btn small primary" style="align-self:flex-end" data-act="assignAllUnowned">Assign all</button>
+              <button type="button" class="btn small" style="align-self:flex-end" data-act="reviewUnowned">Review one by one</button></div>` : ""}</div>` : ""}
           <div class="kv"><span>Wardrobe catalog</span><span>${w.enabled ? "On" : "Off"}</span></div>
           ${w.enabled ? `<div class="kv"><span>AI descriptions</span><span>${w.ai_entity ? lib.esc(w.ai_entity) : "Not set"}</span></div>
             <p class="hint" style="margin:0">When describing a garment, its photos and details are sent to the AI provider you chose.</p>`
@@ -267,12 +274,14 @@ export const actions = {
       mode: fd.get("mode"), combo: fd.has("combo"), apply_settings: fd.has("apply_settings"),
       remote_start: fd.has("remote_start"), power_entity: (fd.get("power_entity") || "").toString().trim() || null,
       power_threshold: Number(fd.get("power_threshold")) || 5,
+      power_quiet_minutes: Number(fd.get("power_quiet_minutes")) || 5,
+      power_dry_watts: Number(fd.get("power_dry_watts")) || 700,
     });
     if (res) { ctx.toast("Washer saved"); ctx.reload(); }
   },
   async findWasher(ctx) {
     const res = await ctx.ws("washer/devices", {});
-    if (res) ctx.update({ washerDevices: res.devices });
+    if (res) ctx.update({ washerDevices: res.devices, powerSensors: res.power_sensors || [] });
   },
   async pickWasher(ctx, el) {
     const res = await ctx.ws("washer/config", { device_id: el.dataset.device, mode: "device" });
@@ -296,6 +305,19 @@ export const actions = {
     const roles = {};
     for (const [k, v] of fd.entries()) if (k.startsWith("role_")) roles[k.slice(5)] = v || null;
     if (await ctx.ws("washer/config", { roles })) { ctx.toast("Roles saved"); ctx.reload(); }
+  },
+  async assignAllUnowned(ctx, el) {
+    const owner = el.closest("[data-section=stats-note]")?.querySelector("select")?.value;
+    if (!owner) return;
+    const n = ctx.data.unowned_garments;
+    if (!window.confirm(`Give all ${n} garments without an owner to ${ctx.personName(owner)}?`)) return;
+    const res = await ctx.ws("garment/assign_unowned", { owner });
+    if (res) { ctx.toast(`${res.updated} garments assigned`); ctx.reload(); }
+  },
+  reviewUnowned(ctx) {
+    const base = { owner: ["__none"], location: [], bin: [], needsPhoto: false, needsReview: false, tax: {}, q: "" };
+    ctx.state.filters = { ...ctx.state.filters, ...base };
+    ctx.go("closet");
   },
   async deleteCareRule(ctx, el) {
     if (!window.confirm("Forget this care rule?")) return;

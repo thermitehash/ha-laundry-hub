@@ -198,6 +198,16 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 - "Tried — returning" works on unassigned purchase cards ("Whose was this?").
 - Stats sensors are created for every person who owns a garment, with no other setup.
 
+## Power meters and owners (v0.3.10)
+
+- **No washer integration? Use a power meter.** A power-monitoring smart plug rated for the load (15 A) on a normal
+  120 V outlet, or a CT-clamp energy monitor or your panel's circuit sensor (for example SPAN) on a 240 V circuit.
+  Any sensor in W works. The running threshold, quiet period and drying level are in Settings → Washer.
+- **Washer-dryers:** the drying phase is spotted from power (a drop after the spin, then a sustained higher draw),
+  so "take out before drying" still arrives.
+- **Owners:** matched purchase cards give their person to the garment. Settings → Wardrobe can assign all garments
+  without an owner in one step, or open them one by one. Garments you add are yours by default.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is built for phones first and matches the

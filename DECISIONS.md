@@ -1,3 +1,29 @@
+# Decisions (v0.3.10)
+
+Heather's answers to the v0.3.9 questions:
+- Q1: yes after Dec 15. The meter depends on the wiring: a 15 A smart plug on 120 V, or a CT clamp or SPAN circuit on 240 V (SPAN isn't set up in HA yet). Accept any W sensor, make the threshold and quiet period adjustable, and detect a combo's drying phase from power.
+- Q2: a matched card's person goes to its garment (new matches), plus a one-time "Assign all to…" and "Review one by one". New garments default to their creator.
+- Q3: no laundry station yet. Flash 0.3.9+ when the stations are built; older firmware stays compatible.
+
+Choices made while building v0.3.10 without asking. Each line: decision, then reason.
+
+1. **Power sensors:**
+   - Any live sensor in W or kW (or device class power) is offered, at most 40.
+   - Likely meters sort first: names with washer, laundry, dryer, plug, outlet, clamp, CT, circuit or SPAN.
+   - kW readings are converted to W. `washer/devices` now also returns `power_sensors`.
+2. **Settings:** `power_threshold` (5 W), `power_quiet_minutes` (5, 1–60) and `power_dry_watts` (700 W) are all in Settings → Washer. The 120 V / 240 V wiring advice is shown there and in the docs.
+3. **Drying from power** (washer-dryer, power mode):
+   - A "spin drop" is a reading under the running threshold after at least 15 minutes running.
+   - After a spin drop, a draw at or above the drying level for 5 minutes counts as drying, and "take out before drying" goes out.
+   - The 5 minutes and the 700 W default sit above a final spin's burst. Early pauses and water heating don't count, because no spin drop has happened yet.
+   - The cycle-length timer stays as a backup, 30 minutes after the expected end of the wash.
+   - These are heuristics, adjustable by the drying level; not tested on real hardware.
+4. **Owners from cards:**
+   - On match, a card with a person gives that person to an unowned garment. Assigning a person to an already-matched card does the same.
+   - A garment that belongs to someone else is never changed. Older matches aren't changed retroactively; "Assign all to…" covers them.
+5. **Assign all:** `garment/assign_unowned {owner}` (admin) gives every active garment without an owner to one person, after a confirm. "Review one by one" opens the Closet with the new "No owner" filter.
+6. **Creator default:** admins creating a garment without saying whose get themselves; sending `owner: null` (the Add form's "No owner") keeps none. The Add form preselects the acting person. Members always own what they create, and smart add already defaulted to the person adding.
+
 # Decisions (v0.3.9)
 
 Heather's answers to the v0.3.8 questions:

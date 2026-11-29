@@ -529,6 +529,34 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.waitForTimeout(300);
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
 
+  // v0.3.10: "Assign all to…" / "Review one by one" for garments without an
+  // owner, the "No owner" chip, power-sensor settings and wiring help.
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.unowned_garments = 1;
+    p.washer = { mode: "power", roles: {}, role_labels: {}, status: {}, power_threshold: 5, power_quiet_minutes: 5, power_dry_watts: 700 };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  t = await text(page);
+  for (const s of ["1 garment has no owner yet", "Assign all", "Review one by one", "Finished after quiet (min)", "Drying draws above (W)", "CT-clamp energy monitor"]) if (!t.includes(s)) fail(`${tag} settings v0.3.10: missing "${s}"`);
+  await click(page, '[data-act="assignAllUnowned"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/assign_unowned").pop());
+  if (!uc || uc.owner !== "person.heather") fail(`${tag}: assign all ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="findWasher"]'); await settle(page);
+  if (!(await page.evaluate(() => document.querySelector("laundry-hub-panel").shadowRoot.querySelector("#lh-power-sensors option[value='sensor.span_circuit_7_power']")))) fail(`${tag}: power sensor list`);
+  await sr(page, "const f = root.querySelector('form[data-submit=saveWasher]'); f.querySelector('input[name=power_quiet_minutes]').value = '3'; f.requestSubmit();");
+  await page.waitForTimeout(200);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
+  if (!uc || uc.power_quiet_minutes !== 3 || uc.power_dry_watts !== 700) fail(`${tag}: power settings ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="reviewUnowned"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("No owner")) fail(`${tag}: no owner chip`);
+  await page.evaluate(() => { document.querySelector("laundry-hub-panel").state.filters.owner = []; const p = window.__payload; p.unowned_garments = 0; p.washer = { mode: "manual", roles: {}, role_labels: {}, status: {} }; window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+
   // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
   // a screenshot when blocked, the drafts queue, and the garment's store page.
   await page.evaluate(() => { window.__clip = "https://shop.example.com/products/ferrosi-pants?utm_source=ig"; });

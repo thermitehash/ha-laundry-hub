@@ -618,6 +618,21 @@ class LaundryHub:
             and self.hass.is_running
         }
 
+    def assign_unowned(self, owner: str) -> int:
+        """v0.3.10: every active garment without an owner goes to ``owner``."""
+        person = self.validate_owner(owner)
+        if person is None:
+            raise validation_error("invalid_owner", "Choose a person")
+        count = 0
+        for g in self.catalog.garments.values():
+            if not g.owner and g.lifecycle == "active":
+                g.owner = person
+                count += 1
+        if count:
+            self.catalog.schedule_save()
+            self.notify_changed()
+        return count
+
     def clean_to_put_away(self) -> list[Garment]:
         """v0.3.9: clean after a load (put away, location laundry), not in a closet."""
         return [

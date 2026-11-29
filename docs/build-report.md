@@ -1,3 +1,23 @@
+# Laundry Hub build report: v0.3.10
+- Version: 0.3.10 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- After the v0.3.9 review (Q1–Q3 answered). v0.3.9 was merged in PR #21 (`61c5904`) and released.
+
+## Summary
+- **Any power sensor** in W or kW for Re-detect and Settings, with wiring help: 120 V plug (15 A), or a 240 V CT clamp or SPAN circuit.
+- **Adjustable** running threshold, quiet period and drying level.
+- **Washer-dryer drying phase from power alone** (a spin drop, then a sustained draw), so "take out before drying" still fires. The timer remains as a backup.
+- **Owners:** a matched card's person goes to an unowned garment; "Assign all to…" and "Review one by one"; a "No owner" chip; new garments default to their creator.
+- **API (additive):** `garment/assign_unowned`; `washer/config` `power_quiet_minutes`/`power_dry_watts`; `washer/devices` `power_sensors`; capability `assign_unowned`.
+
+## Tests
+- `tests/test_v0310.py` (5):
+  - Any W/kW sensor is offered, likely ones first, and the settings are stored.
+  - The quiet period is adjustable.
+  - Combo drying is detected from power, with no false trigger early in the wash, and the load finishes when quiet.
+  - A card's owner goes to the garment, never overwriting another person's.
+  - Assign all unowned, and the creator default ("No owner" still possible).
+- The panel smoke test covers the bulk assign, "Review one by one" and the No owner chip, the power settings, and the sensor list.
+
 # Laundry Hub build report: v0.3.9
 - Version: 0.3.9 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - After the v0.3.8 review (Q1–Q3 answered). v0.3.8 was merged in PR #20 (`f8cafce`) and released. v0.3.6 is confirmed shipped (release v0.3.6).

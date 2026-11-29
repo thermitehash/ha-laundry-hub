@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, EventStateChangedData, callback
@@ -76,7 +77,22 @@ CONNECTION_CHECK = timedelta(minutes=1)
 AUTOLINK_TRIES = 30  # v0.3.9: look for a washer for the first 30 minutes
 ACTION_PREFIX = "LH_LOAD"
 OFFLINE_TEXT = "Washer not connected — settings shown as instructions"
-POWER_OFF_MINUTES = 5
+POWER_OFF_MINUTES = 5  # default quiet period (Settings → Washer)
+POWER_DRY_WATTS = 700.0  # v0.3.10: sustained draw that means "drying" on a combo
+DRY_SUSTAIN = timedelta(minutes=5)  # longer than a final spin's burst
+SPIN_AFTER = timedelta(minutes=15)  # a drop only counts after this long running
+POWER_BACKUP = timedelta(minutes=30)  # combo + power: the timer is only a backup
+LIKELY_POWER = (
+    "wash",
+    "laundry",
+    "dryer",
+    "plug",
+    "outlet",
+    "clamp",
+    "ct",
+    "circuit",
+    "span",
+)
 
 WASH_FIELDS: dict[str, Any] = {
     "cycle": str,
@@ -260,6 +276,8 @@ class Laundry:
         self._timer: Any = None
         self._power_low_since: datetime | None = None
         self._power_timer: Any = None
+        self._dry_since: datetime | None = None
+        self._dry_timer: Any = None
         # v0.3.9: the washer's connection.
         self._offline_since: datetime | None = None
         self._autolink_tries = 0
@@ -534,6 +552,8 @@ class Laundry:
             "remote_start": False,
             "power_entity": None,
             "power_threshold": POWER_THRESHOLD,
+            "power_quiet_minutes": POWER_OFF_MINUTES,  # v0.3.10
+            "power_dry_watts": POWER_DRY_WATTS,  # v0.3.10
             "fallback": None,  # v0.3.9: {since, previous_mode, device_name}
             **stored,
         }
@@ -574,6 +594,8 @@ class Laundry:
             "remote_start",
             "power_entity",
             "power_threshold",
+            "power_quiet_minutes",
+            "power_dry_watts",
         ):
             if key in changes:
                 cfg[key] = changes[key]
@@ -744,19 +766,50 @@ class Laundry:
             return (dt_util.utcnow() + timedelta(minutes=minutes)).isoformat()
         return None
 
-    def _power_running(self) -> bool | None:
+    def _watts(self) -> float | None:
+        """The power sensor's reading in W (kW converted), or None."""
         cfg = self.config()
         eid = cfg.get("power_entity") or cfg["roles"].get("power")
         state = self.hub.hass.states.get(eid) if eid else None
         try:
             watts = float(state.state) if state else None
         except ValueError:
-            watts = None
+            return None
+        if (
+            watts is not None
+            and state is not None
+            and state.attributes.get("unit_of_measurement") == "kW"
+        ):
+            watts *= 1000
+        return watts
+
+    def _power_running(self) -> bool | None:
+        watts = self._watts()
         if watts is None:
             return None
-        if (state.attributes.get("unit_of_measurement") if state else None) == "kW":
-            watts *= 1000
-        return watts >= float(cfg.get("power_threshold") or POWER_THRESHOLD)
+        return watts >= float(self.config().get("power_threshold") or POWER_THRESHOLD)
+
+    def power_sensors(self) -> list[dict[str, Any]]:
+        """v0.3.10: every live power sensor in W/kW (likely washer meters first).
+
+        A smart plug on a 120 V outlet, a CT-clamp energy monitor or a panel's
+        circuit sensor (SPAN, etc.) on a 240 V circuit all qualify.
+        """
+        out = []
+        for st in self.hub.hass.states.async_all("sensor"):
+            if st.state in ("unavailable", "unknown"):
+                continue
+            unit = st.attributes.get("unit_of_measurement")
+            if unit not in ("W", "kW") and st.attributes.get("device_class") != "power":
+                continue
+            if unit not in (None, "W", "kW"):
+                continue
+            text = f"{st.entity_id} {st.attributes.get('friendly_name', '')}".lower()
+            words = set(re.split(r"[^a-z0-9]+", text))
+            likely = any(w in words or (len(w) > 3 and w in text) for w in LIKELY_POWER)
+            out.append({"entity_id": st.entity_id, "name": st.name, "likely": likely})
+        out.sort(key=lambda p: (not p["likely"], str(p["name"]).lower()))
+        return out[:40]
 
     # --- loads ------------------------------------------------------------------------
 
@@ -1097,6 +1150,7 @@ class Laundry:
         self._unsubs.clear()
         self._cancel_timer()
         self._cancel_power_timer()
+        self._reset_dry()
         if self._check_unsub is not None:
             self._check_unsub()
             self._check_unsub = None
@@ -1141,6 +1195,8 @@ class Laundry:
         due = None
         if load["phase"] == "washing" and load["mode"] in ("manual", "power"):
             due = dt_util.parse_datetime(load["wash_ends"])
+            if due is not None and load["mode"] == "power" and load["combo"]:
+                due += POWER_BACKUP  # power finds the drying phase; this is a backup
         elif load["phase"] == "drying" and self._dryer_timed(load) and load.get("ends"):
             due = dt_util.parse_datetime(load["ends"])
         if due is not None:
@@ -1210,13 +1266,22 @@ class Laundry:
         )
 
     async def async_power_changed(self, now: datetime | None = None) -> None:
-        """Power above the threshold = running; low for 5 minutes after = done."""
+        """Power above the threshold = running; low for the quiet period = done.
+
+        v0.3.10, washer-dryer: after a spin drop (power under the threshold
+        after 15 minutes running), a sustained higher draw (the drying level
+        for 5 minutes) is the drying phase: "take out before drying" fires.
+        """
         load = self.load
         if not load or load["phase"] == "done":
             return
         now = now or dt_util.utcnow()
         running = self._power_running()
+        if load["combo"] and load["phase"] == "washing":
+            await self._detect_drying(load, now)
         if running:
+            if not load.get("seen_running"):
+                load["power_started"] = now.isoformat()
             load["seen_running"] = True
             self._power_low_since = None
             self._cancel_power_timer()
@@ -1226,9 +1291,9 @@ class Laundry:
                 self._power_timer = async_track_point_in_utc_time(
                     self.hub.hass,
                     self._on_power_quiet,
-                    now + timedelta(minutes=POWER_OFF_MINUTES),
+                    now + self._quiet(),
                 )
-            elif now - self._power_low_since >= timedelta(minutes=POWER_OFF_MINUTES):
+            elif now - self._power_low_since >= self._quiet():
                 self._power_low_since = None
                 self._cancel_power_timer()
                 if load["phase"] == "washing":
@@ -1237,6 +1302,57 @@ class Laundry:
                     await self._finish()
                 self._listen()
         self._save()
+
+    def _quiet(self) -> timedelta:
+        return timedelta(
+            minutes=int(self.config().get("power_quiet_minutes") or POWER_OFF_MINUTES)
+        )
+
+    async def _detect_drying(self, load: dict[str, Any], now: datetime) -> None:
+        """A combo's drying phase from power alone (spin drop, then sustained draw)."""
+        watts = self._watts()
+        if watts is None:
+            return
+        cfg = self.config()
+        started = dt_util.parse_datetime(str(load.get("power_started") or ""))
+        threshold = float(cfg.get("power_threshold") or POWER_THRESHOLD)
+        dry_watts = float(cfg.get("power_dry_watts") or POWER_DRY_WATTS)
+        if watts < threshold:
+            if started is not None and now - started >= SPIN_AFTER:
+                load["spin_drop"] = now.isoformat()
+            self._reset_dry()
+            return
+        if not load.get("spin_drop") or watts < dry_watts:
+            self._reset_dry()
+            return
+        if self._dry_since is None:
+            self._dry_since = now
+            self._dry_timer = async_track_point_in_utc_time(
+                self.hub.hass, self._on_dry_check, now + DRY_SUSTAIN
+            )
+        elif now - self._dry_since >= DRY_SUSTAIN:
+            self._reset_dry()
+            load["dried"] = True
+            load["power_drying"] = True
+            await self._wash_done()
+
+    def _reset_dry(self) -> None:
+        self._dry_since = None
+        if self._dry_timer is not None:
+            self._dry_timer()
+            self._dry_timer = None
+
+    @callback
+    def _on_dry_check(self, now: datetime) -> None:
+        self._dry_timer = None
+        since = self._dry_since
+        self.hub.entry.async_create_background_task(
+            self.hub.hass, self._dry_check(since, now), "laundry_hub drying check"
+        )
+
+    async def _dry_check(self, since: datetime | None, now: datetime) -> None:
+        self._dry_since = since
+        await self.async_power_changed(now)
 
     def _cancel_power_timer(self) -> None:
         if self._power_timer is not None:
@@ -1455,15 +1571,9 @@ class Laundry:
             ):
                 devices.append(d)
         power = []
-        for st in self.hub.hass.states.async_all("sensor"):
-            if st.state in ("unavailable", "unknown"):
+        for p in self.power_sensors():
+            entry = reg.async_get(p["entity_id"])
+            if entry is not None and old and entry.device_id == old:
                 continue
-            if st.attributes.get("device_class") != "power":
-                continue
-            text = f"{st.entity_id} {st.attributes.get('friendly_name', '')}".lower()
-            if any(w in text for w in ("wash", "laundry", "dryer")):
-                entry = reg.async_get(st.entity_id)
-                if entry is not None and old and entry.device_id == old:
-                    continue
-                power.append({"entity_id": st.entity_id, "name": st.name})
+            power.append({"entity_id": p["entity_id"], "name": p["name"]})
         return {"devices": devices, "power_sensors": power}
