@@ -268,7 +268,7 @@ Each person's `schedule` (in `owners[...]` and `owner/settings`):
  "week": {"mon": "work", "tue": "work", "wed": "work", "thu": "work", "fri": "work",
           "sat": "off", "sun": "off"},
  "rotation": {"anchor": "2026-11-30", "pattern": ["uniform", "off", "off"]},
- "shift_start": "07:00", "uniform": true,
+ "shift_start": "07:00", "shift_hours": 12, "uniform": true,
  "deliver": "before_shift", "morning": "07:00",
  "overrides": {"2026-12-24": "away"}}
 ```
@@ -284,7 +284,12 @@ Each person's `schedule` (in `owners[...]` and `owner/settings`):
 ### Suggestions
 
 - `suggest/get {owner?, context?: "auto"|"work"|"off"|"uniform"|"occasion"|"athletic",
-  refresh?: true}` (read; members: their own) →
+  refresh?: true}` (read; members: their own). 0.3.5: the weather is the forecast for the
+  next 12 hours (pushes: the shift, or the morning to 21:00). `weather` adds `high_c`,
+  `low_c`, `precip_chance`, `wind_kmh`, `layer`, `source` (`forecast`|`current`) and
+  `window`. The latest answer per person survives restarts and is regenerated (local
+  ranking) after midnight, a day-type change or a forecast change that changes the clothes;
+  `refreshed_because` says which. Returns →
 
 ```json
 {"owner": "person.heather", "date": "2026-11-30", "day_type": "uniform",
@@ -404,10 +409,21 @@ person). A preview is kept for 30 minutes and nothing is saved until `import/sav
 - `garment/refresh_from_link {garment_id}` (own) → `{filled: [...], method, garment}`.
   Re-reads `purchase.product_url`, fills only empty fields and never touches fields the
   user edited. `no_link` if there's no link.
-- `garment/drafts {action: "list"|"create"|"keep"|"discard", photos?, garment_ids?,
-  owner?}` (read) → `{drafts}`. `create` turns up to 20 photos into drafts
-  (`lifecycle: "draft"`). Drafts are left out of `data.garments` and `changes` and listed in
-  `data.drafts`. `keep` makes them normal garments, `discard` deletes them.
+- `garment/drafts {action: "list"|"create"|"edit"|"keep"|"discard", photos?,
+  garment_ids?, edits?, owner?}` (read) → `{drafts, count, action, done}` (0.3.5: `edit`,
+  `edits` on `keep`, `count`/`action`/`done`, the `draft` block).
+  - `create`: up to 20 photos become drafts (`lifecycle: "draft"`), each read like
+    `garment/from_photos`. `done` lists the new ids.
+  - `edit`: `edits` (`name, brand, size, color, material, care, type, subtype, wash_bin,
+    dry_type`, and `owner` for admins only: members get `owner_not_allowed`) on
+    `garment_ids`; they stay drafts.
+  - `keep`: optional `edits` first, then they become normal untagged garments.
+    `discard`: deleted with their photos.
+  - Each draft is a full garment view (signed `photo_urls` with `thumb`/`full`, `brand`,
+    `size`, `description` with `type`/`subtype`/`colors`/`material`, `care`, `owner`) plus
+    `draft: {created, read_by: "ai"|"none", fields_read: [...], duplicates}`, oldest first.
+    Members get their own; admins all, or one person's with `owner`.
+  - Drafts are never in `data.garments` or `changes`. `data.drafts` has the same views.
 - `purchases/new_garment {card_id}` (purchase) → the garment. It's matched to the card (whose
   size, colour, price and order date win) and, if the card has a product link, the link fills
   in photos, material, care, styling and related items.

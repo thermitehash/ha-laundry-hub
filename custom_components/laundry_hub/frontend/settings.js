@@ -74,6 +74,7 @@ function scheduleForm(ctx, id, s) {
     <div class="row wrap"><label class="field" style="flex:2 1 180px">Rotation (instead of the week)<input class="input" name="rotation" placeholder="uniform, off, off" value="${lib.esc((rot.pattern || []).join(", "))}"></label>
       <label class="field" style="flex:1 1 130px">Starting<input class="input" type="date" name="anchor" value="${lib.esc(rot.anchor || "")}"></label></div>
     <div class="row wrap"><label class="field">Shift starts<input class="input" type="time" name="shift_start" value="${lib.esc(c.shift_start || "07:00")}"></label>
+      <label class="field">Shift length (hours)<input class="input" type="number" min="1" max="48" step="1" name="shift_hours" value="${lib.esc(c.shift_hours ?? 12)}"></label>
       <label class="check" style="align-self:flex-end"><input type="checkbox" name="uniform" ${c.uniform ? "checked" : ""}> Work days are uniform days</label></div>
     <div class="row wrap" data-section="overrides">${Object.entries(c.overrides || {}).sort().map(([d, k]) => `<button type="button" class="chip" data-act="removeOverride" data-owner="${lib.esc(id)}" data-day="${lib.esc(d)}" aria-label="Remove ${lib.esc(d)}">${lib.esc(lib.shortDate(d))}: ${lib.esc(k)} ✕</button>`).join("")}</div>
     <div class="row wrap"><label class="field" style="flex:1 1 140px">Change one day<input class="input" type="date" name="override_day"></label>
@@ -159,6 +160,7 @@ export const actions = {
       week,
       rotation: pattern.length ? { anchor: text("anchor") || new Date().toISOString().slice(0, 10), pattern } : null,
       shift_start: text("shift_start") || "07:00",
+      shift_hours: Number(text("shift_hours")) || 12,
       uniform: fd.has("uniform"),
       deliver: text("deliver") || "off",
       morning: text("morning") || "07:00",

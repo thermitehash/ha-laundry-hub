@@ -63,6 +63,10 @@ _SEASON = {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "spring",
            5: "spring", 6: "summer", 7: "summer", 8: "summer", 9: "fall",
            10: "fall", 11: "fall"}  # fmt: skip
 _RAIN = {"rainy", "pouring", "lightning-rainy", "snowy-rainy", "hail"}
+RAIN_CHANCE = 50  # % chance of rain that counts as rain (v0.3.5)
+LAYER_BELOW_C = 12  # a low below this suggests an outer layer
+WINDY_KMH = 30
+ON_DEMAND_HOURS = 12  # on-demand suggestions look at the next 12 hours
 
 
 def slot_of(garment: Garment) -> str | None:
@@ -107,14 +111,24 @@ def _days_since(when: datetime | None, now: datetime) -> float:
 
 @dataclass
 class Weather:
-    """What the weather means for clothes."""
+    """What the weather means for clothes.
+
+    From a forecast (v0.3.5) for the hours the person is out: high, low, the
+    highest chance of rain and the strongest wind; or the current reading.
+    """
 
     temperature_c: float | None = None
     condition: str | None = None
+    high_c: float | None = None
+    low_c: float | None = None
+    precip_chance: int | None = None
+    wind_kmh: float | None = None
+    source: str | None = None  # forecast | current
+    window: tuple[str, str] | None = None
 
     @property
     def warmth(self) -> int | None:
-        """Target warmth 1 (light) .. 5 (very warm)."""
+        """Target warmth 1 (light) .. 5 (very warm), from the day's average."""
         t = self.temperature_c
         if t is None:
             return None
@@ -125,8 +139,21 @@ class Weather:
 
     @property
     def rain(self) -> bool:
-        """Rain or similar expected."""
-        return (self.condition or "") in _RAIN
+        """Rain or similar expected (a 50 %+ chance counts)."""
+        return (self.condition or "") in _RAIN or (
+            self.precip_chance or 0
+        ) >= RAIN_CHANCE
+
+    @property
+    def layer(self) -> bool:
+        """An outer layer is worth it: cool, a cold low, rain or wind."""
+        warmth = self.warmth
+        return (
+            self.rain
+            or (warmth is not None and warmth >= 3)
+            or (self.low_c is not None and self.low_c < LAYER_BELOW_C)
+            or (self.wind_kmh or 0) >= WINDY_KMH
+        )
 
     def view(self) -> dict[str, Any] | None:
         """For answers (None without a weather entity)."""
@@ -137,7 +164,58 @@ class Weather:
             "condition": self.condition,
             "warmth": self.warmth,
             "rain": self.rain,
+            "high_c": self.high_c,
+            "low_c": self.low_c,
+            "precip_chance": self.precip_chance,
+            "wind_kmh": self.wind_kmh,
+            "layer": self.layer,
+            "source": self.source,
+            "window": list(self.window) if self.window else None,
         }
+
+    def differs(self, other: Weather) -> bool:
+        """A change that would change the clothes (warmth, rain or layering)."""
+        return (
+            self.warmth != other.warmth
+            or self.rain != other.rain
+            or self.layer != other.layer
+        )
+
+    @classmethod
+    def from_view(cls, view: dict[str, Any] | None) -> Weather:
+        """Back from a stored answer."""
+        if not view:
+            return cls()
+        window = view.get("window")
+        return cls(
+            temperature_c=view.get("temperature_c"),
+            condition=view.get("condition"),
+            high_c=view.get("high_c"),
+            low_c=view.get("low_c"),
+            precip_chance=view.get("precip_chance"),
+            wind_kmh=view.get("wind_kmh"),
+            source=view.get("source"),
+            window=(window[0], window[1]) if window else None,
+        )
+
+
+def _to_c(value: Any, unit: str) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round((number - 32) * 5 / 9, 1) if "F" in unit else round(number, 1)
+
+
+def _to_kmh(value: Any, unit: str) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    factor = {"mph": 1.609, "m/s": 3.6, "kn": 1.852, "ft/s": 1.097}.get(
+        unit.strip(), 1.0
+    )
+    return round(number * factor, 1)
 
 
 @dataclass
@@ -163,6 +241,84 @@ class Suggester:
 
     # --- inputs --------------------------------------------------------------------
 
+    async def async_forecast(self, start: datetime, end: datetime) -> Weather:
+        """The forecast for ``start``..``end`` (hourly, else twice daily).
+
+        Falls back to the current reading when the entity has no forecast.
+        """
+        entity = self.hub.options.get(CONF_WEATHER_ENTITY)
+        state = self.hub.hass.states.get(entity) if entity else None
+        if state is None:
+            return Weather()
+        t_unit = str(state.attributes.get("temperature_unit") or "°C")
+        w_unit = str(state.attributes.get("wind_speed_unit") or "km/h")
+        for kind, span in (
+            ("hourly", timedelta(hours=1)),
+            ("twice_daily", timedelta(hours=12)),
+        ):
+            try:
+                response = await self.hub.hass.services.async_call(
+                    "weather",
+                    "get_forecasts",
+                    {"entity_id": entity, "type": kind},
+                    blocking=True,
+                    return_response=True,
+                )
+            except Exception as err:
+                _LOGGER.debug("No %s forecast for %s: %s", kind, entity, err)
+                continue
+            found: Any = (
+                response.get(str(entity)) if isinstance(response, dict) else None
+            )
+            rows = found.get("forecast") if isinstance(found, dict) else None
+            picked = []
+            for row in rows if isinstance(rows, list) else []:
+                when = (
+                    dt_util.parse_datetime(str(row.get("datetime") or ""))
+                    if isinstance(row, dict)
+                    else None
+                )
+                if when is not None and when < end and when + span > start:
+                    picked.append(row)
+            if not picked:
+                continue
+            temps = [
+                t
+                for r in picked
+                if (t := _to_c(r.get("temperature"), t_unit)) is not None
+            ]
+            lows = [
+                t for r in picked if (t := _to_c(r.get("templow"), t_unit)) is not None
+            ]
+            winds = [
+                w
+                for r in picked
+                if (w := _to_kmh(r.get("wind_speed"), w_unit)) is not None
+            ]
+            chances = [
+                int(c)
+                for r in picked
+                if isinstance(c := r.get("precipitation_probability"), (int, float))
+            ]
+            if not temps:
+                continue
+            high, low = max(temps), min(temps + lows)
+            conditions = [str(r.get("condition") or "") for r in picked]
+            wet = next((c for c in conditions if c in _RAIN), None)
+            return Weather(
+                temperature_c=round((high + low) / 2, 1),
+                condition=wet or max(set(conditions), key=conditions.count) or None,
+                high_c=high,
+                low_c=low,
+                precip_chance=max(chances) if chances else None,
+                wind_kmh=max(winds) if winds else None,
+                source="forecast",
+                window=(start.isoformat(), end.isoformat()),
+            )
+        current = self.weather()
+        current.window = (start.isoformat(), end.isoformat())
+        return current
+
     def weather(self) -> Weather:
         """Current conditions from the configured weather entity."""
         entity = self.hub.options.get(CONF_WEATHER_ENTITY)
@@ -177,7 +333,11 @@ class Suggester:
         unit = str(state.attributes.get("temperature_unit") or "°C")
         if value is not None and "F" in unit:
             value = round((value - 32) * 5 / 9, 1)
-        return Weather(value, state.state)
+        wind = _to_kmh(
+            state.attributes.get("wind_speed"),
+            str(state.attributes.get("wind_speed_unit") or "km/h"),
+        )
+        return Weather(value, state.state, wind_kmh=wind, source="current")
 
     def plan(
         self,
@@ -186,6 +346,7 @@ class Suggester:
         context: str = "auto",
         when: datetime | None = None,
         anchor: str | None = None,
+        weather: Weather | None = None,
     ) -> Plan:
         """Work out the day, the context and the weather."""
         local = dt_util.as_local(when or dt_util.utcnow())
@@ -193,7 +354,14 @@ class Suggester:
         effective = context
         if context == "auto":
             effective = {"away": "off"}.get(day["type"], day["type"])
-        return Plan(owner, local.date(), day["type"], effective, self.weather(), anchor)
+        return Plan(
+            owner,
+            local.date(),
+            day["type"],
+            effective,
+            weather or self.weather(),
+            anchor,
+        )
 
     # --- candidates and ranking ----------------------------------------------------
 
@@ -302,8 +470,7 @@ class Suggester:
         )
 
     def _needs_outer(self, plan: Plan) -> bool:
-        warmth = plan.weather.warmth
-        return plan.weather.rain or (warmth is not None and warmth >= 3)
+        return plan.weather.layer
 
     def compose(
         self, plan: Plan, ranked: list[Garment], now: datetime
@@ -536,10 +703,19 @@ class Suggester:
         anchor: str | None = None,
         use_ai: bool = True,
         now: datetime | None = None,
+        window: tuple[datetime, datetime] | None = None,
     ) -> dict[str, Any]:
-        """Today's suggestions for one person."""
+        """Suggestions for one person, for the hours in ``window``.
+
+        Pushes pass the hours the person is out (the shift, or the day); on
+        demand it's the next 12 hours.
+        """
         now = now or dt_util.utcnow()
-        plan = self.plan(owner, context=context, when=now, anchor=anchor)
+        start, end = window or (now, now + timedelta(hours=ON_DEMAND_HOURS))
+        weather = await self.async_forecast(start, end)
+        plan = self.plan(
+            owner, context=context, when=now, anchor=anchor, weather=weather
+        )
         cands = self.candidates(plan, now)
         anchor_g = self.hub.catalog.garments.get(anchor or "")
         if anchor_g is not None and anchor_g not in cands and anchor_g.owner == owner:
@@ -576,7 +752,74 @@ class Suggester:
             "generated_at": now.isoformat(),
         }
         self.latest[owner] = answer
+        self._save(owner)
         return answer
+
+    # --- the latest suggestions, kept across restarts (v0.3.5) ------------------
+
+    def load(self) -> None:
+        """Read the stored latest suggestions (after the catalog loaded)."""
+        for owner, settings in self.hub.catalog.owners.items():
+            stored = (
+                settings.get("suggestions_latest")
+                if isinstance(settings, dict)
+                else None
+            )
+            if isinstance(stored, dict) and stored.get("outfits") is not None:
+                self.latest[owner] = stored
+
+    def _save(self, owner: str) -> None:
+        if owner in self.latest:
+            self.hub.catalog.set_owner_settings(
+                owner, suggestions_latest=self.latest[owner]
+            )
+
+    def stale_reason(
+        self, answer: dict[str, Any], now: datetime, weather: Weather | None = None
+    ) -> str | None:
+        """Why a stored answer is out of date: ``day``, ``day_type``, ``weather``."""
+        owner = str(answer.get("owner") or "")
+        local = dt_util.as_local(now)
+        generated = dt_util.parse_datetime(str(answer.get("generated_at") or ""))
+        day_start = dt_util.start_of_local_day(local)
+        if generated is None or generated < day_start:
+            return "day"
+        if self.hub.schedule.day_type(owner, local.date())["type"] != answer.get(
+            "day_type"
+        ):
+            return "day_type"
+        if (
+            weather is not None
+            and weather.view() is not None
+            and weather.differs(Weather.from_view(answer.get("weather")))
+        ):
+            return "weather"
+        return None
+
+    async def async_refresh_stale(self, now: datetime) -> list[str]:
+        """Regenerate stored answers that are out of date (local ranking only)."""
+        refreshed = []
+        for owner, answer in list(self.latest.items()):
+            window = (answer.get("weather") or {}).get("window")
+            end = dt_util.parse_datetime(str(window[1])) if window else None
+            if end is None or end <= now:
+                end = now + timedelta(hours=ON_DEMAND_HOURS)
+            reason = self.stale_reason(answer, now)
+            if reason is None:
+                weather = await self.async_forecast(now, end)
+                reason = self.stale_reason(answer, now, weather)
+            if reason is None:
+                continue
+            window_kept = (now, end) if reason == "weather" else None
+            await self.async_suggest(
+                owner, context="auto", use_ai=False, now=now, window=window_kept
+            )
+            self.latest[owner]["refreshed_because"] = reason
+            self._save(owner)
+            refreshed.append(owner)
+        if refreshed:
+            self.hub.notify_changed()
+        return refreshed
 
     # --- skips and "Still want this?" ----------------------------------------------
 
@@ -603,6 +846,7 @@ class Suggester:
                 state["chosen_at"] = now.isoformat()
             garment.suggest_state = state
         found["response"] = response
+        self._save(owner)
         self.hub.catalog.schedule_save()
         self.hub.notify_changed()
         return dict(found)

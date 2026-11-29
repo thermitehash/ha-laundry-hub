@@ -1476,6 +1476,9 @@ _SCHEDULE = vol.Schema(
             ),
         ),
         vol.Optional("shift_start"): _HHMM,
+        vol.Optional("shift_hours"): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=48)
+        ),
         vol.Optional("uniform"): bool,
         vol.Optional("deliver"): vol.In(list(DELIVERY)),
         vol.Optional("morning"): _HHMM,
@@ -2108,12 +2111,24 @@ async def ws_refresh_from_link(
     return {**result, "garment": view}
 
 
+_DRAFT_EDITS = vol.Schema(
+    {
+        vol.Optional(k): vol.Any(None, vol.All(str, vol.Length(max=300)))
+        for k in (
+            "name", "brand", "size", "color", "material", "care", "type", "subtype",
+            "owner", "wash_bin", "dry_type",
+        )
+    }
+)  # fmt: skip
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/garment/drafts",
-        vol.Required("action"): vol.In(["list", "create", "keep", "discard"]),
+        vol.Required("action"): vol.In(["list", "create", "edit", "keep", "discard"]),
         vol.Optional("photos"): vol.All([_PHOTO], vol.Length(min=1, max=20)),
         vol.Optional("garment_ids"): vol.All([_str], vol.Length(min=1, max=20)),
+        vol.Optional("edits"): _DRAFT_EDITS,
         vol.Optional("owner"): _str,
     }
 )
@@ -2125,31 +2140,56 @@ async def ws_drafts(
     msg: _Msg,
     hub: LaundryHub,
 ) -> Any:
-    """Bulk add: up to 20 photos become drafts, kept or discarded one by one."""
+    """Bulk add: up to 20 photos become drafts, reviewed one by one.
+
+    ``create`` (photos), ``edit`` (``edits`` on ``garment_ids``), ``keep``
+    (optionally with ``edits`` applied first) and ``discard``; every answer
+    lists the remaining drafts with signed photos, the AI-read fields, the
+    owner and a ``draft`` block (what was read, duplicates).
+    """
     hub.wardrobe.require()
     caller = caller_of(msg)
     sign = _signer(hass, connection)
+    done: list[str] = []
     if msg["action"] == "create":
         if not msg.get("photos"):
             raise hub_validation("invalid_format", "Add photos")
         raws = [hub.decode_upload(p["content_type"], p["data"]) for p in msg["photos"]]
-        await hub.smart.async_bulk_drafts(raws, owner=_add_owner(hub, msg))
-    elif msg["action"] in ("keep", "discard"):
-        for gid in msg.get("garment_ids") or []:
+        created = await hub.smart.async_bulk_drafts(raws, owner=_add_owner(hub, msg))
+        done = [g.id for g in created]
+    elif msg["action"] in ("edit", "keep", "discard"):
+        if not msg.get("garment_ids"):
+            raise hub_validation("invalid_format", "Choose drafts")
+        if msg["action"] == "edit" and not msg.get("edits"):
+            raise hub_validation("invalid_format", "Nothing to change")
+        targets = []
+        for gid in msg["garment_ids"]:
             garment = hub.resolve_garment(gid)
             if garment.lifecycle != "draft" or not can_see_garment(caller, garment):
                 raise Forbidden("That isn't one of your drafts")
+            targets.append(garment)
+        for garment in targets:
+            if msg.get("edits") and msg["action"] in ("edit", "keep"):
+                hub.smart.edit_draft(
+                    garment, msg["edits"], may_set_owner=caller.is_admin
+                )
             if msg["action"] == "keep":
                 await hub.smart.async_keep(garment)
-            else:
+            elif msg["action"] == "discard":
                 await hub.smart.async_discard(garment)
-    owner = None if caller.is_admin else caller.owner
+            done.append(garment.id)
+    if caller.is_admin:
+        owner = hub.validate_owner(msg["owner"]) if msg.get("owner") else None
+    else:
+        owner = caller.owner
     views = []
     for garment in hub.smart.drafts(owner):
         view = hub.garment_view(garment)
         _sign_garment(view, sign)
+        view["draft"] = hub.smart.draft_view(garment)
         views.append(view)
-    return {"drafts": views}
+    views.sort(key=lambda v: v["draft"]["created"])
+    return {"drafts": views, "count": len(views), "action": msg["action"], "done": done}
 
 
 @websocket_api.websocket_command(

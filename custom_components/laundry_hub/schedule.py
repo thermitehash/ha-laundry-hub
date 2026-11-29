@@ -52,6 +52,7 @@ DEFAULT_SCHEDULE: dict[str, Any] = {
     },
     "rotation": None,  # {"anchor": "2026-11-29", "pattern": ["uniform", "off", "off"]}
     "shift_start": "07:00",
+    "shift_hours": 12,  # v0.3.5: how long a work/uniform day keeps you out
     "uniform": False,  # work days are uniform days (calendar/inferred work → uniform)
     "deliver": "off",
     "morning": "07:00",
@@ -207,7 +208,12 @@ class Schedules:
     def day_type(self, owner: str | None, day: date) -> dict[str, Any]:
         """``{type, source, shift_start}`` for one person and local date."""
         if owner is None:
-            return {"type": "off", "source": "default", "shift_start": None}
+            return {
+                "type": "off",
+                "source": "default",
+                "shift_start": None,
+                "shift_end": None,
+            }
         cfg = self.config(owner)
         shift = parse_hhmm(cfg.get("shift_start"))
         tz = dt_util.get_default_time_zone()
@@ -225,10 +231,17 @@ class Schedules:
                 kind = "uniform"
         else:
             kind, source, start = _planned(cfg, day), "schedule", default_start
+        working = kind in ("work", "uniform")
+        hours = cfg.get("shift_hours") or DEFAULT_SCHEDULE["shift_hours"]
+        try:
+            span = timedelta(hours=max(1, min(48, float(hours))))
+        except (TypeError, ValueError):
+            span = timedelta(hours=12)
         return {
             "type": kind,
             "source": source,
-            "shift_start": start.isoformat() if kind in ("work", "uniform") else None,
+            "shift_start": start.isoformat() if working else None,
+            "shift_end": (start + span).isoformat() if working else None,
         }
 
 

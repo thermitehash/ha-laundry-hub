@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 import logging
 from typing import Any
 
@@ -96,6 +96,7 @@ BASE_VIEW_KEYS = (
 )  # fmt: skip
 MISSING_REFRESH = timedelta(hours=1)
 OUTING_CHECK = timedelta(minutes=15)  # "out 4 h without a closet return = worn"
+DAY_ENDS = time(21, 0)  # v0.3.5: a day off's "out" window: the morning to 21:00
 LOCATIONS = (*CLOSET_STATIONS, STATE_IN_WASH, STATE_DRYING)
 LINK_WINDOW = timedelta(minutes=2)  # "Attach tag": the next unknown tap links
 # How much a manually set state is trusted as it ages (v0.2.8). Station taps
@@ -335,6 +336,7 @@ class LaundryHub:
     async def async_setup(self) -> None:
         """Load the catalog and start listening for taps."""
         await self.catalog.async_load()
+        self.suggest.load()  # v0.3.5: the latest suggestions survive a restart
         self._repair_dangling_zones()
         self.revs.sync()
         self.entry.async_create_background_task(
@@ -419,7 +421,24 @@ class LaundryHub:
             self.suggest.count_eligible_day(now)
             self.suggest.ask_still_want(now)
         await self.async_suggestion_push(now)
+        await self.suggest.async_refresh_stale(now)  # v0.3.5: day, day type, weather
         await self.tryons.async_reminders(now)  # v0.3.2: still returning after 14 days
+
+    @staticmethod
+    def _out_window(
+        owner: str, local: datetime, day: dict[str, Any], cfg: dict[str, Any]
+    ) -> tuple[datetime, datetime]:
+        """The hours the person will be out today (v0.3.5): the shift, or the day."""
+        del owner
+        start = dt_util.parse_datetime(day.get("shift_start") or "")
+        end = dt_util.parse_datetime(day.get("shift_end") or "")
+        if start is not None and end is not None and end > local:
+            return max(start, local), end
+        morning = datetime.combine(
+            local.date(), parse_hhmm(cfg.get("morning")), tzinfo=local.tzinfo
+        )
+        evening = datetime.combine(local.date(), DAY_ENDS, tzinfo=local.tzinfo)
+        return max(morning, local), max(evening, local + timedelta(hours=1))
 
     async def async_suggestion_push(self, now: datetime) -> None:
         """Push today's suggestion: in the morning or an hour before the shift."""
@@ -445,7 +464,9 @@ class LaundryHub:
             if local < due:
                 continue
             self.catalog.set_owner_settings(owner, suggest_last_push=today)
-            answer = await self.suggest.async_suggest(owner, now=now)
+            answer = await self.suggest.async_suggest(
+                owner, now=now, window=self._out_window(owner, local, day, cfg)
+            )
             if not answer["outfits"]:
                 continue
             first = answer["outfits"][0]
@@ -1933,7 +1954,10 @@ class LaundryHub:
                 if g.lifecycle != DRAFT
             ],
             "drafts": [
-                self.garment_view(g, now, synced=True)
+                {
+                    **self.garment_view(g, now, synced=True),
+                    "draft": self.smart.draft_view(g),
+                }
                 for g in self.catalog.garments.values()
                 if g.lifecycle == DRAFT
             ],
@@ -1955,7 +1979,11 @@ class LaundryHub:
             "station_health": self.station_health(),
             "owners": {owner: self.owner_view(owner) for owner in self.all_owners()},
             # v0.3.1: the latest suggestions and wear stats, per person.
-            "suggestions": dict(self.suggest.latest),
+            "suggestions": {
+                owner: answer
+                for owner, answer in self.suggest.latest.items()
+                if self.suggest.stale_reason(answer, now) is None
+            },
             "stats": {owner: self.stats(owner) for owner in self.all_owners()},
             # v0.3.2: Tried & returned, per person.
             "tryons": {
@@ -2091,7 +2119,10 @@ class LaundryHub:
     def owner_view(self, owner: str) -> dict[str, Any]:
         """Owner settings for views: internal samples and ask times left out."""
         settings = self.catalog.owner_settings(owner)
-        hidden = ("weight_samples", "fit_asks", "still_want_asks", "suggest_last_push")
+        hidden = (
+            "weight_samples", "fit_asks", "still_want_asks", "suggest_last_push",
+            "suggestions_latest",
+        )  # fmt: skip
         view = {k: v for k, v in settings.items() if k not in hidden}
         view["schedule"] = self.schedule.config(owner)
         return view

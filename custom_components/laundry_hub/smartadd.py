@@ -774,6 +774,19 @@ class SmartAdd:
                 desc = dict(garment.description or dict.fromkeys(tx.DESCRIPTION_FIELDS))
                 desc["type"], desc["subtype"] = pending_type, preview.get("subtype")
                 garment.description = desc
+            # v0.3.5: what the app's review queue shows about the read.
+            read = [
+                k
+                for k in ("brand", "size", "colors", "material", "care", "type")
+                if preview.get(k)
+            ]
+            garment.extra["draft"] = {
+                "created": garment.created.isoformat(),
+                "read_by": "ai"
+                if preview["method_label"] == METHOD_LABEL["ai_photo"]
+                else "none",
+                "fields_read": read,
+            }
             drafts.append(garment)
         self.hub.catalog.schedule_save()
         self.hub.notify_changed()
@@ -787,9 +800,96 @@ class SmartAdd:
             if g.lifecycle == DRAFT and (owner is None or g.owner == owner)
         ]
 
+    def draft_view(self, garment: Garment) -> dict[str, Any]:
+        """The ``draft`` block for the review queue (what was read, duplicates)."""
+        info = dict(garment.extra.get("draft") or {})
+        desc = garment.description or {}
+        dup = self.duplicates(garment.owner, desc.get("subtype"), desc.get("colors"))
+        if dup:
+            ids = [i for i in dup["garment_ids"] if i != garment.id]
+            dup = {**dup, "garment_ids": ids, "count": len(ids)} if ids else None
+            if dup:
+                noun = str(desc.get("subtype") or "")
+                color = next(
+                    (
+                        str(c.get("name"))
+                        for c in desc.get("colors") or []
+                        if isinstance(c, dict)
+                    ),
+                    None,
+                )
+                plural = noun if dup["count"] == 1 or noun.endswith("s") else f"{noun}s"
+                dup["text"] = (
+                    f"You have {dup['count']} {(color + ' ') if color else ''}{plural}"
+                )
+        return {
+            "created": info.get("created") or garment.created.isoformat(),
+            "read_by": info.get("read_by", "none"),
+            "fields_read": list(info.get("fields_read") or []),
+            "duplicates": dup,
+        }
+
+    def edit_draft(
+        self, garment: Garment, edits: dict[str, Any], *, may_set_owner: bool
+    ) -> Garment:
+        """Edit a draft in the review queue (before or while keeping it)."""
+        from .hub import validation_error  # noqa: PLC0415
+
+        if edits.get("name"):
+            garment.name = str(_text(edits["name"], 100))
+        if "brand" in edits:
+            garment.brand = _text(edits["brand"], 60)
+            garment.description_provenance["brand"] = "user"
+        if "size" in edits:
+            label = _text(edits["size"], 30)
+            garment.size = self.hub.wardrobe.clean_size(
+                {"label": label, "system": "other"} if label else None
+            )
+            garment.description_provenance["size"] = "user"
+        if "care" in edits:
+            garment.care = _text(edits["care"], 300)
+        desc = dict(garment.description or dict.fromkeys(tx.DESCRIPTION_FIELDS))
+        if "color" in edits:
+            desc["colors"] = tx.coerce_field(
+                "colors", tx.extract(edits["color"], "colors")
+            )
+            garment.description_provenance["colors"] = "user"
+        if "material" in edits:
+            desc["material"] = tx.extract(edits["material"], "material")
+            garment.description_provenance["material"] = "user"
+        if "type" in edits:
+            desc["type"] = edits["type"] if edits["type"] in tx.TYPES else None
+            garment.description_provenance["type"] = "user"
+        if "subtype" in edits:
+            desc["subtype"] = tx.coerce_field(
+                "subtype", edits["subtype"], type_=desc.get("type")
+            )
+            garment.description_provenance["subtype"] = "user"
+        garment.description = desc
+        for key in ("wash_bin", "dry_type"):
+            if edits.get(key):
+                garment_zone = self.hub.resolve_zone(
+                    str(edits[key]),
+                    SUBENTRY_WASH_BIN if key == "wash_bin" else SUBENTRY_DRY_TYPE,
+                )
+                setattr(garment, key, garment_zone.id)
+        if "owner" in edits:
+            if not may_set_owner:
+                raise validation_error(
+                    "owner_not_allowed", "You can only add garments for yourself"
+                )
+            owner = self.hub.validate_owner(edits["owner"]) if edits["owner"] else None
+            if edits["owner"] and owner is None:
+                raise validation_error("invalid_owner", "Choose a person")
+            garment.owner = owner
+        self.hub.catalog.schedule_save()
+        self.hub.notify_changed()
+        return garment
+
     async def async_keep(self, garment: Garment) -> Garment:
         """Keep a draft: it becomes a normal (untagged) garment."""
         garment.lifecycle = "active"
+        garment.extra.pop("draft", None)
         self.hub.catalog.schedule_save()
         self.hub.notify_changed()
         return garment
