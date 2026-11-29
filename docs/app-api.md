@@ -584,6 +584,24 @@ one-line `summary`.
   - `data.washer.remote_start_allowed` is always false for members.
   - Members' loads still get the bin's settings applied.
 
+## Power sensor picker (0.3.12, capability `power_candidates`)
+
+- `washer/power_candidates` (admin) → `{sensors: [{entity_id, name, watts, source: "span"|"likely"|"other"}]}`.
+  - Only live sensors with device class `power` in W or kW (`watts` converted to W).
+  - SPAN circuits first, then likely washer meters, then the rest by name.
+  - Show it as a picker with "None"; don't offer free text.
+- `data.washer.power_candidates` carries the same list while `mode` is `power`.
+- `washer/config {power_entity}` is validated: `invalid_power_sensor` for anything else; `null` clears it.
+- Dry-type `summary` strings now join with " · " (e.g. "Medium · Normal dry · 60 min").
+- `washer/devices` → `{devices: [{id, name, manufacturer, model, profile, integration, roles_filled, roles_total, combo}], reason, power_sensors}`.
+  - `reason` explains an empty list: show it with a "Use Manual mode" action.
+  - Show a spinner while the call runs.
+- Suggested app layout, matching the panel:
+  - the linked washer first, then mode (Manual / Power sensor / Linked washer, with a helper line), then options;
+  - power fields only once a sensor is chosen;
+  - "Put the bin's settings on the washer" and "Start it remotely" disabled with "Link a washer first" until linked;
+  - remote start only when `remote_start_allowed`.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

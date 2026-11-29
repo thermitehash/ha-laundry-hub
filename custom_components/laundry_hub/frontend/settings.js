@@ -46,9 +46,9 @@ function wearFitForm(ctx, id, s) {
     <label class="check"><input type="checkbox" name="child" ${s.child ? "checked" : ""}> Child (a “Still fits?” check every 3 months, no weight)</label>
     <label class="check"><input type="checkbox" name="show_fit_scores" ${s.show_fit_scores ? "checked" : ""}> Show fit scores</label>
     ${paused ? `<span class="hint">Fit checks paused until ${lib.esc(lib.shortDate(s.fit_paused_until))}.</span>` : ""}
-    <label class="field">Weight sensor (optional)<input class="input" name="weight_entity" placeholder="sensor.weight" value="${lib.esc(s.weight_entity || "")}" ${s.child ? "disabled" : ""}></label>
+    <label class="field">Weight sensor (optional)<input class="input" name="weight_entity" placeholder="Weight sensor (optional)" value="${lib.esc(s.weight_entity || "")}" ${s.child ? "disabled" : ""}></label>
     <details class="more"><summary>Body measurements (optional, cm)</summary><div class="row wrap">${num("chest", "Chest")}${num("waist", "Waist")}${num("hips", "Hips")}${num("inseam", "Inseam")}${num("height", "Height")}</div></details>
-    <label class="field">Notify (for questions and reminders)<input class="input" name="notify" placeholder="notify.mobile_app_phone" value="${lib.esc(s.notify || "")}"></label>
+    <label class="field">Notify (for questions and reminders)<input class="input" name="notify" placeholder="Phone notify service" value="${lib.esc(s.notify || "")}"></label>
     <div class="row wrap"><label class="check" style="flex:1"><input type="checkbox" name="pile_enabled" ${pile.enabled ? "checked" : ""}> Daily reminder of what's out</label>
       <input class="input" type="time" name="pile_time" value="${lib.esc(pile.time || "20:00")}" style="max-width:130px" aria-label="Reminder time"></div>
     <p class="hint" style="margin:0">Weight, measurements and fit answers stay in Home Assistant: never sent to the AI, never in notifications.</p>
@@ -85,7 +85,7 @@ function scheduleForm(ctx, id, s) {
     <strong>${lib.esc(ctx.personName(id))}</strong>
     ${st ? `<span class="sub" data-section="stats">Worn in the last 90 days: ${st.worn_90d_pct ?? 0}% · ${st.unworn_90d} not worn (uniforms not counted)</span>` : ""}
     <label class="field">Days come from<select class="input" name="source">${opt([["schedule", "A weekly plan or rotation"], ["calendar", "A calendar"], ["inferred", "What I usually wear"]], c.source)}</select></label>
-    <label class="field">Calendar<input class="input" name="calendar" placeholder="calendar.work" value="${lib.esc(c.calendar || "")}"></label>
+    <label class="field">Calendar<input class="input" name="calendar" placeholder="Your work calendar" value="${lib.esc(c.calendar || "")}"></label>
     <span class="hint" style="margin:0">Calendar events named “shift” or “work” are work days; “DMAT”, “deployment”, “travel” or “vacation” are away.</span>
     <div class="row wrap">${DAYS.map(([d, label]) => `<label class="field" style="flex:1 1 70px">${label}<select class="input" name="week_${d}">${opt(DAY_TYPES, (c.week || {})[d])}</select></label>`).join("")}</div>
     <div class="row wrap"><label class="field" style="flex:2 1 180px">Rotation (instead of the week)<input class="input" name="rotation" placeholder="uniform, off, off" value="${lib.esc((rot.pattern || []).join(", "))}"></label>
@@ -111,7 +111,6 @@ const AMOUNTS = [["none", "None"], ["less", "Less"], ["standard", "Standard"], [
 const METHODS = [["machine", "Dry in machine"], ["hang", "Hang"], ["flat", "Lay flat"], ["drip", "Drip-dry"]];
 const HEATS = [["none", "No heat"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]];
 const DRYNESS = [["damp", "Damp"], ["less", "Less dry"], ["normal", "Normal dry"], ["more", "More dry"], ["very", "Very dry"]];
-const MODES = [["manual", "Manual (Start load / Load done, with a timer)"], ["device", "Linked washer"], ["power", "Power sensor (smart plug)"], ["off", "Off"]];
 
 function opts(pairs, cur) {
   return pairs.map(([v, label]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${label}</option>`).join("");
@@ -155,6 +154,34 @@ export function calibrationRow(ctx, w) {
     : `<div class="row wrap" data-section="calibration"><span class="sub" style="flex:1">Not sure what drying draws? Measure it during one real load.</span><button type="button" class="btn small" data-act="calibrate" data-step="start">Calibrate drying</button></div>`;
 }
 
+// v0.3.12: the Washer section: linked washer first, then mode, then options;
+// every control saves on change ("Saved"), no field-level Save buttons.
+const MODE_CHIPS = [["manual", "Manual"], ["power", "Power sensor"], ["device", "Linked washer"]];
+const MODE_HELP = {
+  manual: "Start load and Load done by hand; a timer from the bin's cycle length fills the gap.",
+  power: "A power sensor sees the washer run and finish (smart plug, CT clamp or panel circuit).",
+  device: "Follows the linked washer's own status and can set the bin's settings on it.",
+  off: "Loads aren't followed.",
+};
+
+// v0.3.12: "Find washer" always answers: a spinner, then a sheet of
+// candidates (name, integration, roles filled) or why none were found.
+export function washerFindSheet(ctx) {
+  const { lib, state } = ctx;
+  const s = state.sheet || {};
+  const head = `<div class="sheet-head"><h2>Find a washer</h2><button type="button" class="icon-btn plain" data-act="closeSheet" aria-label="Close">${lib.ICON.close}</button></div>`;
+  if (s.busy) return `${head}<div class="row" data-section="washer-search" style="gap:10px"><span class="spinner" aria-hidden="true"></span><span class="sub">Searching Home Assistant's devices…</span></div>`;
+  if (s.error) return `${head}<div class="stack" data-section="washer-search"><p class="hint" style="margin:0">The search failed: ${lib.esc(s.error)}</p>
+    <div class="row wrap"><button type="button" class="btn" data-act="findWasher">Try again</button><button type="button" class="btn" data-act="useManual">Use Manual mode</button></div></div>`;
+  const devices = s.devices || [];
+  if (!devices.length) return `${head}<div class="stack" data-section="washer-search"><strong>No washer found</strong>
+    <span class="hint" style="margin:0">${lib.esc(s.reason || "")}</span>
+    <div class="row wrap"><button type="button" class="btn primary" data-act="useManual">Use Manual mode</button></div></div>`;
+  return `${head}<div class="stack" data-section="washer-search">${devices.map((d) => `<button type="button" class="pick-row" data-act="pickWasher" data-device="${lib.esc(d.id)}">
+      <span class="stack" style="gap:2px;flex:1;text-align:left"><strong>${lib.esc(d.name || d.id)}</strong>
+      <span class="sub">${lib.esc(d.integration || "")} · ${d.roles_filled} of ${d.roles_total} roles${d.combo ? " · washer-dryer" : ""}</span></span>${lib.ICON.chevron}</button>`).join("")}</div>`;
+}
+
 function washerCard(ctx) {
   const { lib, data, state } = ctx;
   const w = data.washer || {};
@@ -163,45 +190,69 @@ function washerCard(ctx) {
   const roles = w.roles || {};
   const labels = w.role_labels || {};
   const entities = det ? det.entities : Object.values(roles).filter(Boolean).map((e) => ({ entity_id: e, name: e }));
-  const devices = state.washerDevices;
   const redo = w.redetect || {};
+  const linked = Boolean(w.device_id);
   const offline = w.offline_text ? `<div class="banner warn" data-section="washer-offline">${lib.esc(w.offline_text)}</div>
     ${(redo.devices || []).length || (redo.power_sensors || []).length ? `<div class="stack" data-section="redetect"><span class="sub">Found something new:</span>
       ${(redo.devices || []).map((d) => `<button type="button" class="btn block" data-act="pickWasher" data-device="${lib.esc(d.id)}">Re-detect: ${lib.esc(d.name || d.id)}</button>`).join("")}
       ${(redo.power_sensors || []).map((p) => `<button type="button" class="btn block" data-act="usePower" data-entity="${lib.esc(p.entity_id)}">Re-detect: use ${lib.esc(p.name)} (power)</button>`).join("")}</div>` : ""}` : "";
-  return `<div class="card stack" data-section="washer">${offline}
-    <form class="stack" data-submit="saveWasher">
-      <label class="field">How loads are followed<select class="input" name="mode">${opts(MODES, w.mode)}</select></label>
-      <div class="row wrap"><label class="check"><input type="checkbox" name="combo" ${w.combo ? "checked" : ""}> Washer-dryer (washes and dries in one drum)</label>
-        <label class="check"><input type="checkbox" name="apply_settings" ${w.apply_settings ? "checked" : ""}> Put the bin's settings on the washer</label>
-        <label class="check"><input type="checkbox" name="remote_start" ${w.remote_start ? "checked" : ""}> Start it remotely when allowed</label></div>
-      <div class="row wrap"><label class="field">Power sensor<input class="input" name="power_entity" list="lh-power-sensors" placeholder="sensor.washer_plug_power" value="${lib.esc(w.power_entity || "")}"></label>
-        <datalist id="lh-power-sensors">${(state.powerSensors || []).map((p) => `<option value="${lib.esc(p.entity_id)}">${lib.esc(p.name)}</option>`).join("")}</datalist>
-        <label class="field">Running above (W)<input class="input" type="number" min="0.1" step="0.1" name="power_threshold" value="${lib.esc(w.power_threshold ?? 15)}"></label>
-        <label class="field">Finished after quiet (min)<input class="input" type="number" min="1" max="60" step="1" name="power_quiet_minutes" value="${lib.esc(w.power_quiet_minutes ?? 5)}"></label>
-        <label class="field">Drying draws above (W)<input class="input" type="number" min="10" step="10" name="power_dry_watts" value="${lib.esc(w.power_dry_watts ?? 700)}"></label></div>
-      ${w.mode === "power" ? calibrationRow(ctx, w) : ""}
-      <span class="hint" style="margin:0" data-section="power-help">Washer on a normal 120 V outlet: a power-monitoring smart plug rated for the load (15 A). On a 240 V circuit: a CT-clamp energy monitor or your panel's circuit sensor (for example SPAN). Any sensor in W works. On a washer-dryer, a sustained draw above the drying level after the spin is taken as the dry phase.</span>
-      <button class="btn small" style="align-self:flex-start">Save</button></form>
-    <div class="row wrap"><span style="flex:1">${w.device_name ? `${lib.esc(w.device_name)} · ${lib.esc(w.profile_name || "Generic")}` : "No washer linked"}</span>
-      <button type="button" class="btn small" data-act="findWasher">${w.device_id ? "Change washer" : "Find washer"}</button>
-      ${w.device_id ? `<button type="button" class="btn small" data-act="detectWasher">Roles</button>` : ""}</div>
-    ${devices ? `<div class="stack" data-section="washer-devices">${devices.length ? devices.map((d) => `<button type="button" class="btn block" data-act="pickWasher" data-device="${lib.esc(d.id)}">${lib.esc(d.name || d.id)} <span class="sub">${lib.esc([d.manufacturer, d.model].filter(Boolean).join(" "))}</span></button>`).join("") : '<span class="hint" style="margin:0">No washer or dryer found. Use Manual or a power sensor.</span>'}</div>` : ""}
-    ${det ? `<form class="stack" data-submit="saveRoles" data-section="washer-roles"><span class="sub">Laundry Hub filled these from ${lib.esc(det.device.name || "the device")}. Change any that are wrong.</span>
+  // 1. The linked washer.
+  const washer = `<div class="row wrap" data-section="washer-link"><span class="stack" style="gap:2px;flex:1 1 160px;min-width:0">
+      <strong>${linked ? lib.esc(w.device_name || "Washer") : "No washer linked"}</strong>
+      <span class="sub">${linked ? lib.esc(w.profile_name || "Generic") : "Link one to follow it and set its programs."}</span></span>
+      <button type="button" class="btn small" data-act="findWasher">${linked ? "Change" : "Find washer"}</button>
+      ${linked ? `<button type="button" class="btn small" data-act="detectWasher">Roles</button>` : ""}</div>
+    ${det && linked ? `<form class="stack" data-submit="saveRoles" data-section="washer-roles"><span class="sub">Laundry Hub filled these from ${lib.esc(det.device.name || "the device")}. Change any that are wrong.</span>
       ${Object.keys(labels).map((role) => `<label class="field">${lib.esc(labels[role])}<select class="input" name="role_${role}"><option value="">—</option>${entities.map((e) => `<option value="${lib.esc(e.entity_id)}" ${roles[role] === e.entity_id ? "selected" : ""}>${lib.esc(e.name)} (${lib.esc(e.entity_id)})</option>`).join("")}</select></label>`).join("")}
-      <button class="btn small" style="align-self:flex-start">Save roles</button></form>` : ""}
-    ${w.status && w.status.phase ? `<span class="sub">Now: ${lib.esc(w.status.job || w.status.phase)}</span>` : ""}
-  </div>`;
+      <button class="btn small" style="align-self:flex-start">Save roles</button></form>` : ""}`;
+  // 2. The mode.
+  const mode = `<div class="stack" style="gap:6px" data-section="washer-mode"><span class="sub">Follow loads with</span>
+      <div class="chips wrap" role="radiogroup">${MODE_CHIPS.map(([m, label]) => `<button type="button" class="chip" role="radio" data-act="washerMode" data-mode="${m}" aria-checked="${w.mode === m}" aria-pressed="${w.mode === m}" ${m === "device" && !linked ? "disabled" : ""}>${label}</button>`).join("")}</div>
+      <span class="hint" style="margin:0">${lib.esc(MODE_HELP[w.mode] || "")}</span></div>`;
+  // 3. The options.
+  const cands = w.power_candidates || [];
+  const chosen = w.power_entity && !cands.some((c) => c.entity_id === w.power_entity)
+    ? [{ entity_id: w.power_entity, name: w.power_entity, watts: null }] : [];
+  const sensorLabel = (c) => `${c.name}${c.watts != null ? ` · ${c.watts} W` : ""} (${c.entity_id})`;
+  const power = w.mode === "power" ? `<label class="field" data-section="power-sensor">Power sensor<select class="input" data-change="washerField" data-key="power_entity">
+        <option value="">None</option>${[...chosen, ...cands].map((c) => `<option value="${lib.esc(c.entity_id)}" ${c.entity_id === w.power_entity ? "selected" : ""}>${lib.esc(sensorLabel(c))}</option>`).join("")}</select></label>
+      ${cands.length ? "" : '<span class="hint" style="margin:0">No power sensors found yet.</span>'}
+      ${w.power_entity ? `<div class="row wrap" data-section="power-levels">
+        <label class="field">Running above (W)<input class="input" type="number" min="0.1" step="0.1" data-change="washerField" data-key="power_threshold" value="${lib.esc(w.power_threshold ?? 15)}"></label>
+        <label class="field">Finished after quiet (min)<input class="input" type="number" min="1" max="60" step="1" data-change="washerField" data-key="power_quiet_minutes" value="${lib.esc(w.power_quiet_minutes ?? 5)}"></label>
+        <label class="field">Drying draws above (W)<input class="input" type="number" min="10" step="10" data-change="washerField" data-key="power_dry_watts" value="${lib.esc(w.power_dry_watts ?? 700)}"></label></div>
+        ${calibrationRow(ctx, w)}` : ""}
+      <span class="hint" style="margin:0" data-section="power-help">Washer on a normal 120 V outlet: a power-monitoring smart plug rated for the load (15 A). On a 240 V circuit: a CT-clamp energy monitor or your panel's circuit sensor (for example SPAN). On a washer-dryer, a sustained draw above the drying level after the spin is taken as the dry phase.</span>` : "";
+  const check = (key, label, { disabled = false, note = "" } = {}) => `<label class="check"${disabled ? ' aria-disabled="true"' : ""}><input type="checkbox" data-change="washerField" data-key="${key}" ${w[key] ? "checked" : ""} ${disabled ? "disabled" : ""}> ${label}${note ? ` <span class="sub">${note}</span>` : ""}</label>`;
+  const needLink = linked ? {} : { disabled: true, note: "Link a washer first" };
+  const options = `<div class="stack" style="gap:6px" data-section="washer-options">
+      ${check("combo", "Washer-dryer (washes and dries in one drum)")}
+      ${check("apply_settings", "Put the bin's settings on the washer", needLink)}
+      ${data.role === "admin" || data.role === undefined ? check("remote_start", "Start it remotely when allowed", needLink) : ""}
+      ${power}</div>`;
+  return `<div class="card stack" data-section="washer">${offline}${washer}${mode}${options}
+    ${w.status && w.status.phase ? `<span class="sub">Now: ${lib.esc(w.status.job || w.status.phase)}</span>` : ""}</div>`;
 }
 
 export function render(ctx) {
   const { lib, data, state } = ctx;
-  const zoneRows = (zones) => zones.map((z) => `
-    <div class="health"><span class="dot" style="background:${lib.rgb(z.color)}"></span><span>${lib.esc(z.name)}</span>
-      <span class="state unknown">${z.light_entity ? lib.esc(z.light_entity) : "No light"} · ${z.usage} garment${z.usage === 1 ? "" : "s"}</span>
-      ${data.role !== "member" ? `<button type="button" class="link" data-act="editZone" data-zone="${z.id}">${state.zoneEdit === z.id ? "Close" : "Settings"}</button>` : ""}</div>
-    ${z.summary ? `<span class="hint" style="margin:0 0 6px">${lib.esc(z.summary)}</span>` : ""}
-    ${state.zoneEdit === z.id ? zoneForm(ctx, z) : ""}`).join("");
+  // v0.3.12: two-line rows (swatch, name, count, chevron / summary), the
+  // whole row opens the settings; light only when one is assigned.
+  const pale = (c) => !c || (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) > 225;
+  const admin = data.role !== "member";
+  const zoneRows = (zones) => zones.map((z) => {
+    const open = state.zoneEdit === z.id;
+    const count = `${z.usage} garment${z.usage === 1 ? "" : "s"}`;
+    const line2 = [z.summary, z.light_entity ? `Light: ${z.light_entity}` : ""].filter(Boolean).join(" · ");
+    const inner = `<span class="zone-line"><span class="swatch${pale(z.color) ? " pale" : ""}" style="background:${lib.rgb(z.color)}"></span>
+        <span class="zone-name">${lib.esc(z.name)}</span><span class="zone-count">${count}</span>${admin ? `<span class="chev${open ? " open" : ""}" aria-hidden="true">${lib.ICON.chevron}</span>` : ""}</span>
+      ${line2 ? `<span class="zone-summary">${lib.esc(line2)}</span>` : ""}`;
+    return `<div class="zone-row${open ? " open" : ""}" data-section="zone-row">${admin
+      ? `<button type="button" class="zone-btn" data-act="editZone" data-zone="${z.id}" aria-expanded="${open}">${inner}</button>`
+      : `<div class="zone-btn">${inner}</div>`}
+      ${open ? zoneForm(ctx, z) : ""}</div>`;
+  }).join("");
+  const noLights = ![...data.wash_bins, ...data.dry_types].some((z) => z.light_entity);
   const stations = (data.station_health || []).map((s) => {
     const state = !s.configured ? ["unknown", "Not set up"] : s.online === true ? ["ok", "Online"] : s.online === false ? ["problem", "Offline"] : ["unknown", "Unknown"];
     return `<div class="health"><span>${lib.esc(lib.stationLabel(s.station))}</span>
@@ -210,11 +261,12 @@ export function render(ctx) {
   const w = data.wardrobe || {};
   const owners = Object.entries(data.owners || {});
   return `<div class="page-head"><h1>Settings</h1>
-      <a class="btn" href="${CONFIG_PATH}" data-act="openConfig">Change in HA</a></div>
+</div>
     <div class="two-col">
       <section>
         <h2 class="section-label">Wash bins</h2><div class="card">${zoneRows(data.wash_bins) || '<span class="hint">None</span>'}</div>
         <h2 class="section-label">Dry types</h2><div class="card">${zoneRows(data.dry_types) || '<span class="hint">None</span>'}</div>
+        ${noLights ? '<p class="hint" data-section="no-lights">No lights are assigned. Add one to a wash bin or dry type in Settings → Devices &amp; services → Laundry Hub to light it up when sorting.</p>' : ""}
         <h2 class="section-label">Washer</h2>${washerCard(ctx)}
       </section>
       <section>
@@ -284,26 +336,37 @@ export const actions = {
     }
     if (await ctx.ws("zone/settings", { zone_id: form.dataset.zone, settings })) { ctx.state.zoneEdit = null; ctx.toast("Settings saved"); ctx.reload(); }
   },
-  async saveWasher(ctx, form) {
-    const fd = new FormData(form);
-    const res = await ctx.ws("washer/config", {
-      mode: fd.get("mode"), combo: fd.has("combo"), apply_settings: fd.has("apply_settings"),
-      remote_start: fd.has("remote_start"), power_entity: (fd.get("power_entity") || "").toString().trim() || null,
-      power_threshold: Number(fd.get("power_threshold")) || 15,
-      power_quiet_minutes: Number(fd.get("power_quiet_minutes")) || 5,
-      power_dry_watts: Number(fd.get("power_dry_watts")) || 700,
-    });
-    if (res) { ctx.toast("Washer saved"); ctx.reload(); }
+  async washerField(ctx, el) {
+    const key = el.dataset.key;
+    let value;
+    if (el.type === "checkbox") value = el.checked;
+    else if (el.type === "number") value = Number(el.value);
+    else value = el.value || null;
+    if (el.type === "number" && !(value > 0)) { ctx.toast("Enter a number", true); return; }
+    if (await ctx.ws("washer/config", { [key]: value })) { ctx.toast("Saved"); ctx.reload(); }
+  },
+  async washerMode(ctx, el) {
+    if (await ctx.ws("washer/config", { mode: el.dataset.mode })) { ctx.toast("Saved"); ctx.reload(); }
   },
   async findWasher(ctx) {
-    const res = await ctx.ws("washer/devices", {});
-    if (res) ctx.update({ washerDevices: res.devices, powerSensors: res.power_sensors || [] });
+    ctx.update({ sheet: { kind: "washerFind", busy: true } });
+    try {
+      const res = await ctx.hass.callWS({ type: "laundry_hub/washer/devices" });
+      ctx.update({ sheet: { kind: "washerFind", devices: res.devices || [], reason: res.reason } });
+    } catch (err) {
+      console.error("Laundry Hub: washer search failed", err);
+      ctx.update({ sheet: { kind: "washerFind", error: ctx.lib.errorText(err) } });
+    }
+  },
+  async useManual(ctx) {
+    ctx.state.sheet = null;
+    if (await ctx.ws("washer/config", { mode: "manual" })) { ctx.toast("Using Manual mode"); ctx.reload(); }
   },
   async pickWasher(ctx, el) {
+    ctx.state.sheet = null;
     const res = await ctx.ws("washer/config", { device_id: el.dataset.device, mode: "device" });
     if (!res) return;
     const det = await ctx.ws("washer/detect", { device_id: el.dataset.device });
-    ctx.state.washerDevices = null;
     ctx.state.washerDetect = det || null;
     ctx.toast(`Linked ${res.device_name || "the washer"} (${res.profile_name || "Generic"})`);
     ctx.reload();

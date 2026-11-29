@@ -43,16 +43,20 @@ async def test_any_power_sensor_in_watts_is_offered(
     hass: HomeAssistant, hass_ws_client
 ) -> None:
     hub = await setup(hass)
+    hass.states.async_set(PLUG, "0", {"unit_of_measurement": "W", "device_class": "power",
+                                      "friendly_name": "Circuit 7"})  # fmt: skip
     hass.states.async_set(
-        PLUG, "0", {"unit_of_measurement": "W", "friendly_name": "Circuit 7"}
-    )
+        "sensor.unclassed_watts", "3", {"unit_of_measurement": "W"}
+    )  # left out
     hass.states.async_set("sensor.clamp_total", "1.2", {"unit_of_measurement": "kW",
                                                         "device_class": "power"})  # fmt: skip
     hass.states.async_set(
         "sensor.living_room_temp", "21", {"unit_of_measurement": "°C"}
     )
     hass.states.async_set(
-        "sensor.dead_plug", "unavailable", {"unit_of_measurement": "W"}
+        "sensor.dead_plug",
+        "unavailable",
+        {"unit_of_measurement": "W", "device_class": "power"},
     )
     client = Client(await hass_ws_client(hass))
     found = (await client("washer/devices"))["result"]["power_sensors"]
@@ -72,7 +76,9 @@ async def test_any_power_sensor_in_watts_is_offered(
 async def test_quiet_period_is_adjustable(hass: HomeAssistant) -> None:
     hub = await setup(hass)
     await notify(hass, hub)
-    hass.states.async_set(PLUG, "0", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        PLUG, "0", {"unit_of_measurement": "W", "device_class": "power"}
+    )
     hub.laundry.set_config({"mode": "power", "power_entity": PLUG, "combo": False,
                             "power_quiet_minutes": 2})  # fmt: skip
     darks_load(hub)
@@ -88,7 +94,9 @@ async def test_quiet_period_is_adjustable(hass: HomeAssistant) -> None:
 async def test_combo_drying_phase_from_power_alone(hass: HomeAssistant) -> None:
     hub = await setup(hass)
     sent = await notify(hass, hub)
-    hass.states.async_set(PLUG, "0", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        PLUG, "0", {"unit_of_measurement": "W", "device_class": "power"}
+    )
     hub.laundry.set_config({"mode": "power", "power_entity": PLUG, "combo": True})
     load = darks_load(hub)
     await hub.laundry.async_start(bin_id(hub, "Darks"), by=SAM)

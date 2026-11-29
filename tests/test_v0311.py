@@ -33,7 +33,9 @@ async def at(hass: HomeAssistant, minutes: float, watts: float | None = None) ->
     when = START + timedelta(minutes=minutes)
     _clock[0].move_to(when)
     if watts is not None:
-        hass.states.async_set(PLUG, str(watts), {"unit_of_measurement": "W"})
+        hass.states.async_set(
+            PLUG, str(watts), {"unit_of_measurement": "W", "device_class": "power"}
+        )
     async_fire_time_changed(hass, when)
     await hass.async_block_till_done()
 
@@ -49,7 +51,9 @@ def calls_of(hass: HomeAssistant) -> list[ServiceCall]:
 async def power_combo(hass: HomeAssistant, **cfg: Any) -> Any:
     hub = await setup(hass)
     await notify(hass, hub)
-    hass.states.async_set(PLUG, "0", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        PLUG, "0", {"unit_of_measurement": "W", "device_class": "power"}
+    )
     hub.laundry.set_config(
         {"mode": "power", "power_entity": PLUG, "combo": True, **cfg}
     )
@@ -271,7 +275,9 @@ async def test_calibration_sets_running_from_the_idle_baseline(
 ) -> None:
     hub = await setup(hass)
     await notify(hass, hub)
-    hass.states.async_set(PLUG, "1.2", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        PLUG, "1.2", {"unit_of_measurement": "W", "device_class": "power"}
+    )
     hub.laundry.set_config({"mode": "power", "power_entity": PLUG, "combo": True})
     hub.laundry.calibrate("start")
     for minute, idle in ((1, 3.0), (2, idle_peak), (3, 1.0)):  # idle while armed
@@ -318,16 +324,23 @@ async def test_span_circuit_sensors_come_first(hass: HomeAssistant) -> None:
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     hub = await setup(hass)
-    hass.states.async_set("sensor.washer_plug_power", "1", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        "sensor.washer_plug_power",
+        "1",
+        {"unit_of_measurement": "W", "device_class": "power"},
+    )
     hass.states.async_set("sensor.span_panel_circuit_12_power", "2",
-                          {"unit_of_measurement": "W", "friendly_name": "Circuit 12 power"})  # fmt: skip
+                          {"unit_of_measurement": "W", "device_class": "power",
+                           "friendly_name": "Circuit 12 power"})  # fmt: skip
     span = MockConfigEntry(domain="span_panel")
     span.add_to_hass(hass)
     entry = er.async_get(hass).async_get_or_create(
         "sensor", "span_panel", "circuit-7-power", suggested_object_id="laundry_circuit_power",
         config_entry=span,
     )  # fmt: skip
-    hass.states.async_set(entry.entity_id, "3", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        entry.entity_id, "3", {"unit_of_measurement": "W", "device_class": "power"}
+    )
     ids = [p["entity_id"] for p in hub.laundry.power_sensors()]
     assert ids[:2] == sorted([entry.entity_id, "sensor.span_panel_circuit_12_power"],
                              key=lambda e: hass.states.get(e).name.lower())  # fmt: skip

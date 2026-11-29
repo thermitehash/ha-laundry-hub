@@ -268,15 +268,25 @@ async def test_smartthings_washer_detect_apply_and_follow(
 async def test_power_monitor_with_a_separate_dryer(hass: HomeAssistant) -> None:
     hub = await setup(hass)
     await notify(hass, hub)
-    hass.states.async_set("sensor.plug_power", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        "sensor.plug_power", "0", {"unit_of_measurement": "W", "device_class": "power"}
+    )
     hub.laundry.set_config(
         {"mode": "power", "power_entity": "sensor.plug_power", "combo": False}
     )
     load = darks_load(hub)
     await hub.laundry.async_start(bin_id(hub, "Darks"), by=SAM)
-    hass.states.async_set("sensor.plug_power", "350", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        "sensor.plug_power",
+        "350",
+        {"unit_of_measurement": "W", "device_class": "power"},
+    )
     await hass.async_block_till_done()
-    hass.states.async_set("sensor.plug_power", "1.2", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        "sensor.plug_power",
+        "1.2",
+        {"unit_of_measurement": "W", "device_class": "power"},
+    )
     await hass.async_block_till_done()
     assert hub.laundry.load["phase"] == "washing"  # not quiet for 5 minutes yet
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))

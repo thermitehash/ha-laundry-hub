@@ -2549,6 +2549,26 @@ async def ws_washer_calibrate(
     return hub.laundry.calibrate(msg["action"], msg.get("watts"))
 
 
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/washer/power_candidates"}
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_washer_power_candidates(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.12: power sensors for the picker (SPAN first, live watts)."""
+    return {
+        "sensors": [
+            {k: p[k] for k in ("entity_id", "name", "watts", "source")}
+            for p in hub.laundry.power_sensors()
+        ]
+    }
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/washer/devices"})
 @websocket_api.async_response
 @_with_hub(Policy.ADMIN)
@@ -2558,11 +2578,8 @@ async def ws_washer_devices(
     msg: _Msg,
     hub: LaundryHub,
 ) -> Any:
-    """Devices that look like a washer or dryer, and power sensors (v0.3.10)."""
-    return {
-        "devices": hub.laundry.devices(),
-        "power_sensors": hub.laundry.power_sensors(),
-    }
+    """Devices that look like a washer or dryer, with why not (v0.3.12)."""
+    return {**hub.laundry.search(), "power_sensors": hub.laundry.power_sensors()}
 
 
 @websocket_api.websocket_command(
@@ -2807,6 +2824,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps.extend(["washer_pause", "washer_fallback", "clean_to_put_away"])  # v0.3.9
     caps.append("assign_unowned")  # v0.3.10
     caps.extend(["calibrate_drying", "care_undo", "remote_start_admin"])  # v0.3.11
+    caps.append("power_candidates")  # v0.3.12
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -3059,6 +3077,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_zone_settings,
         ws_assign_unowned,
         ws_washer_calibrate,
+        ws_washer_power_candidates,
         ws_washer_devices,
         ws_washer_detect,
         ws_washer_config,

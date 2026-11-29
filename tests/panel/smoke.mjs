@@ -534,7 +534,8 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.evaluate(() => {
     const p = window.__payload;
     p.unowned_garments = 1;
-    p.washer = { mode: "power", roles: {}, role_labels: {}, status: {}, power_threshold: 5, power_quiet_minutes: 5, power_dry_watts: 700 };
+    p.washer = { mode: "power", roles: {}, role_labels: {}, status: {}, power_entity: "sensor.span_circuit_7_power", power_threshold: 15, power_quiet_minutes: 5, power_dry_watts: 700,
+      power_candidates: [{ entity_id: "sensor.span_circuit_7_power", name: "Circuit 7 power", watts: 3.2, source: "span" }, { entity_id: "sensor.washer_plug_power", name: "Washer plug", watts: 0, source: "likely" }] };
     window.__push({ changed: true });
   });
   await page.waitForTimeout(400);
@@ -544,12 +545,14 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="assignAllUnowned"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/assign_unowned").pop());
   if (!uc || uc.owner !== "person.heather") fail(`${tag}: assign all ${JSON.stringify(uc)}`);
-  await click(page, '[data-act="findWasher"]'); await settle(page);
-  if (!(await page.evaluate(() => document.querySelector("laundry-hub-panel").shadowRoot.querySelector("#lh-power-sensors option[value='sensor.span_circuit_7_power']")))) fail(`${tag}: power sensor list`);
-  await sr(page, "const f = root.querySelector('form[data-submit=saveWasher]'); f.querySelector('input[name=power_quiet_minutes]').value = '3'; f.requestSubmit();");
+  // v0.3.12: a picker of real power sensors (SPAN first, live watts), saved on change.
+  t = await text(page);
+  if (!t.includes("Circuit 7 power · 3.2 W (sensor.span_circuit_7_power)")) fail(`${tag}: power sensor picker`);
+  await sr(page, "const i = root.querySelector('input[data-key=power_quiet_minutes]'); i.value = '3'; i.dispatchEvent(new Event('change', { bubbles: true }));");
   await page.waitForTimeout(200);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
-  if (!uc || uc.power_quiet_minutes !== 3 || uc.power_dry_watts !== 700) fail(`${tag}: power settings ${JSON.stringify(uc)}`);
+  if (!uc || uc.power_quiet_minutes !== 3 || Object.keys(uc).length !== 2) fail(`${tag}: power settings ${JSON.stringify(uc)}`);
+  if (!(await text(page)).includes("Saved")) fail(`${tag}: saved toast`);
   await click(page, '[data-act="reviewUnowned"]'); await settle(page);
   t = await text(page);
   if (!t.includes("No owner")) fail(`${tag}: no owner chip`);
@@ -561,7 +564,7 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   // finished load), and the admin's remote-start confirm on Start load.
   await page.evaluate(() => {
     const p = window.__payload;
-    p.washer = { mode: "power", roles: {}, role_labels: {}, status: {}, power_threshold: 5, power_quiet_minutes: 5, power_dry_watts: 700, calibrate_next: false, calibration: null };
+    p.washer = { mode: "power", roles: {}, role_labels: {}, status: {}, power_entity: "sensor.span_circuit_7_power", power_candidates: [{ entity_id: "sensor.span_circuit_7_power", name: "Circuit 7 power", watts: 3.2, source: "span" }], power_threshold: 15, power_quiet_minutes: 5, power_dry_watts: 700, calibrate_next: false, calibration: null };
     window.__push({ changed: true });
   });
   await page.waitForTimeout(400);
@@ -607,6 +610,71 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!uc || uc.confirm_remote_start !== true) fail(`${tag}: remote start flag ${JSON.stringify(uc)}`);
   await page.evaluate(() => { const p = window.__payload; p.washer = { mode: "manual", roles: {}, role_labels: {}, status: {} }; Object.assign(p.garments.find((g) => g.id === "g02"), window.__g02c); window.__push({ changed: true }); });
   await page.waitForTimeout(300);
+
+  // v0.3.12: Settings tidy-up: linked washer first, short mode chips with a
+  // helper, power fields only with a sensor, options disabled until a washer
+  // is linked, two-line zone rows, the badge clear of the Closet icon.
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.washer = { mode: "power", roles: {}, role_labels: {}, status: {}, power_entity: null, power_candidates: [{ entity_id: "sensor.span_circuit_7_power", name: "Circuit 7 power", watts: 3.2, source: "span" }], power_threshold: 15 };
+    p.wash_bins.forEach((b) => { b.summary = b.summary || "Normal · Cold · Medium spin"; });
+    p.dry_types.forEach((d) => { d.summary = "Medium · Normal dry · 60 min"; });
+    window.__lights = p.wash_bins.map((b) => b.light_entity);
+    p.wash_bins.forEach((b) => { b.light_entity = null; });
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  const washerOrder = await sr(page, "const c = root.querySelector('[data-section=washer]'); return ['washer-link', 'washer-mode', 'washer-options'].map((s) => [...c.querySelectorAll('[data-section]')].findIndex((e) => e.dataset.section === s));");
+  if (!(washerOrder[0] < washerOrder[1] && washerOrder[1] < washerOrder[2])) fail(`${tag}: washer order ${JSON.stringify(washerOrder)}`);
+  t = await text(page);
+  for (const s of ["No washer linked", "Manual", "Power sensor", "Linked washer", "A power sensor sees the washer run and finish", "Link a washer first", "No lights are assigned"]) if (!t.includes(s)) fail(`${tag} settings v0.3.12: missing "${s}"`);
+  if (t.includes("Running above")) fail(`${tag}: Running above shown without a sensor`);
+  if (t.includes("sensor.washer_plug_power\"") || (await sr(page, "return [...root.querySelectorAll('input[placeholder]')].some((i) => /^sensor\\./.test(i.placeholder));"))) fail(`${tag}: entity-like placeholder`);
+  const disabled = await sr(page, "return ['apply_settings', 'remote_start'].map((k) => root.querySelector(`input[data-key=${k}]`)?.disabled);");
+  if (disabled.join() !== "true,true") fail(`${tag}: options not disabled ${disabled}`);
+  const clipped = await sr(page, "return [...root.querySelectorAll('[data-section=washer-mode] .chip, .zone-name, .zone-count')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim());");
+  if (clipped.length) fail(`${tag}: truncated ${clipped}`);
+  if (!(await sr(page, "return Boolean(root.querySelector('.swatch.pale'));"))) fail(`${tag}: white swatch border`);
+  await noHScroll(page, `${tag} settings v0.3.12`);
+  await shot(page, `${tag}-settings-washer`);
+  await sr(page, "const s = root.querySelector('[data-key=power_entity]'); s.value = 'sensor.span_circuit_7_power'; s.dispatchEvent(new Event('change', { bubbles: true }));");
+  await page.waitForTimeout(200);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
+  if (!uc || uc.power_entity !== "sensor.span_circuit_7_power") fail(`${tag}: pick sensor ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { window.__payload.washer.power_entity = "sensor.span_circuit_7_power"; window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
+  if (!(await text(page)).includes("Running above (W)")) fail(`${tag}: Running above with a sensor`);
+  await click(page, '[data-act="washerMode"][data-mode="manual"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
+  if (!uc || uc.mode !== "manual") fail(`${tag}: mode chip ${JSON.stringify(uc)}`);
+  // "Find washer" always answers: a sheet listing candidates, or why none.
+  if ((await text(page)).includes("Change in HA")) fail(`${tag}: Change in HA still in the header`);
+  await click(page, '[data-act="findWasher"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Find a washer") || !t.includes("Samsung SmartThings · 14 of 19 roles · washer-dryer")) fail(`${tag}: find washer sheet`);
+  await shot(page, `${tag}-find-washer`);
+  await click(page, '[data-act="closeSheet"]'); await settle(page);
+  await page.evaluate(() => { window.__noWasher = true; });
+  await click(page, '[data-act="findWasher"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("No washer found") || !t.includes("No device in Home Assistant has washer or dryer entities.")) fail(`${tag}: no washer found`);
+  await click(page, '[data-act="useManual"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
+  if (!uc || uc.mode !== "manual") fail(`${tag}: use manual ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { window.__noWasher = false; });
+  // The whole zone row opens its settings.
+  await click(page, '.zone-btn[data-zone="d1"]'); await settle(page);
+  if (!(await sr(page, "return Boolean(root.querySelector('form[data-submit=saveZone][data-zone=d1]'));"))) fail(`${tag}: zone row opens`);
+  await click(page, '.zone-btn[data-zone="d1"]'); await settle(page);
+  // The Closet badge sits off the icon.
+  if (vw < 600) {
+    const pos = await sr(page, "const b = root.querySelector('.tabbar .tab-icon .tab-badge'); const i = b && b.parentElement.querySelector('svg'); if (!b || !i) return null; const br = b.getBoundingClientRect(), ir = i.getBoundingClientRect(); return { overlapX: Math.max(0, Math.min(br.right, ir.right) - Math.max(br.left, ir.left)) / ir.width, above: br.top < ir.top };");
+    if (!pos || pos.overlapX > 0.45 || !pos.above) fail(`${tag}: badge covers the icon ${JSON.stringify(pos)}`);
+  }
+  await page.evaluate(() => { const p = window.__payload; p.wash_bins.forEach((b, i) => { b.light_entity = window.__lights[i]; }); p.washer = { mode: "manual", roles: {}, role_labels: {}, status: {} }; window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
 
   // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
   // a screenshot when blocked, the drafts queue, and the garment's store page.
