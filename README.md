@@ -25,12 +25,13 @@ wash bin or drying spot lights up, and your washer is followed through the load.
 
 ## Install
 
-**1. The integration (HACS)**
+**1. The integration, from Marketplace (HACS)**
 
 [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=thermitehash&repository=ha-laundry-hub&category=integration)
 
-1. HACS → ⋮ → **Custom repositories** → add `https://github.com/thermitehash/ha-laundry-hub`
-   as type **Integration** (or use the button above).
+1. Open **Marketplace (HACS)** (Home Assistant renamed it in 2026.11) → ⋮ → **Custom
+   repositories** → add `https://github.com/thermitehash/ha-laundry-hub` as type
+   **Integration** (or use the button above).
 2. Install **Laundry Hub**, then restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Laundry Hub**.
 
@@ -477,14 +478,14 @@ The iPhone app and the server agree on a version through `api_info` and `hello` 
 | | Server (this integration) | iPhone app |
 |---|---|---|
 | API version | Speaks `api_version` 1 (`api_versions_supported: [1]`) | Speaks `api_version` 1 |
-| Oldest accepted | `min_client` 1: any app build | Needs Laundry Hub 0.2.6 or later (the `hello` handshake); 0.3.14 recommended |
+| Oldest accepted | `min_client` 1: any app build | Minimum Laundry Hub version: to be confirmed by the iOS app |
 | New features | Announced in `capabilities` | Shows a feature only when the server announces it |
 
 | App build | Needs server | Notes |
 |---|---|---|
-| 1 and later (TestFlight) | 0.2.6 or later | Older servers lack features the app hides; update for the washer, loads and Smart add |
+| 1 and later (TestFlight) | To be confirmed by the iOS app | Older servers lack features the app hides; update for the washer, loads and Smart add |
 
-If the app says the server is too old, update Laundry Hub in HACS. If the server says the app
+If the app says the server is too old, update Laundry Hub in Marketplace (HACS). If the server says the app
 is too old, update the app.
 
 ## Privacy
@@ -561,11 +562,12 @@ Please include:
 ## Uninstall
 
 1. Delete the integration under **Settings → Devices & services → Laundry Hub**, then remove
-   it in HACS.
+   it in Marketplace (HACS).
 2. Optionally delete `/config/.storage/laundry_hub` and `/config/laundry_hub/` (photos) to
    remove every file.
-3. Delete the iPhone app. That removes its local data and sign-in; you can also revoke its
-   token in your Home Assistant profile (**Security → Long-lived access tokens / sessions**).
+3. Delete the iPhone app. That removes the app's other data, but iOS can keep its access token
+   in the Keychain. To make sure the token can't be used again, revoke it in your Home Assistant
+   profile → **Security**.
 
 ## Releases and versions
 

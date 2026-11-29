@@ -10,8 +10,10 @@ This policy covers two things:
 ## The short version
 
 The developer collects nothing. There are no accounts, analytics, tracking, ads or crash
-reporting, and nothing is ever sent to the developer. Your data stays on your own Home
-Assistant server and your own iPhone. It goes elsewhere only to services you set up yourself.
+reporting code. Laundry Hub itself never sends anything to the developer. Apple may pass on
+crash reports, usage data and feedback that you choose to share (see **Apple** below). Your
+data stays on your own Home Assistant server and your own devices. It goes elsewhere only to
+services you set up yourself.
 
 ## Where your data goes
 
@@ -31,7 +33,7 @@ to any server run by the developer, because there isn't one.
 | Photos of garments | To show and recognise your clothes; optionally described by AI (see below) |
 | Purchases (order details from the emails you choose to connect) | To add new clothes and track try-ons and returns |
 | Wear and try-on records | Wear stats, outfit suggestions and return reminders |
-| Fit details you enter | Fit questions and suggestions. Weight, body measurements and fit scores never leave Home Assistant, and are left out of AI requests, notifications and diagnostics. |
+| Fit details you enter | Fit questions and suggestions. Weight, body measurements and fit scores travel only between your Home Assistant and your own devices, and are left out of AI requests, notifications and diagnostics. |
 | Washer status | Following a load and telling you when it's done |
 | Your Home Assistant access token | To sign in to your server. The app stores it in the iOS Keychain on your iPhone. |
 
@@ -45,6 +47,8 @@ Settings.
 - **NFC:** to read a garment's tag when you hold it to your iPhone.
 - **Camera and photo library:** to take or pick garment photos, and screenshots of product
   pages for Smart add.
+<!-- TODO: say how notifications are delivered (local, through the Home Assistant Companion
+app, or remote push) once the iOS app confirms it. -->
 - **Notifications:** to tell you when a load is done and what to take out before drying.
 - **Local network:** to find your Home Assistant server on your home network.
 
@@ -63,6 +67,18 @@ retailer. The request comes from your server, not from the developer.
 When you share something to Laundry Hub from another app, only the link, text or image you
 shared is sent, and only to your own Home Assistant server.
 
+## Apple
+
+The iPhone app is distributed through TestFlight, and later the App Store. Apple's privacy
+policy applies to those services. The app contains no analytics or crash-reporting code, but
+Apple may pass on to the developer:
+
+- crash reports and usage data, if you choose to share them with app developers in iOS
+  Settings;
+- feedback you send through TestFlight, including any screenshots.
+
+These are used only to fix problems.
+
 ## Purchase emails (optional)
 
 If you connect an email account in the integration, your Home Assistant reads order emails
@@ -72,8 +88,9 @@ out of diagnostics.
 ## Deleting your data
 
 - **Garments:** delete them in the app or in the Laundry Hub panel in Home Assistant.
-- **On your iPhone:** uninstalling the app removes everything it stored there, including the
-  access token. You can also revoke the token in your Home Assistant profile.
+- **On your iPhone:** uninstalling the app removes the app's other data. iOS can keep the
+  access token in the Keychain after an app is deleted. To make sure the token can't be used
+  again, revoke it in your Home Assistant profile → **Security**.
 - **On your server:** removing the Laundry Hub integration removes its data from Home
   Assistant. To remove every file, delete `/config/.storage/laundry_hub` and
   `/config/laundry_hub/` as well.
