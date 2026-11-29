@@ -152,6 +152,22 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   products, "You already own something like this" and "You have 3 navy cardigans".
   **Refresh from link** fills in empty details only.
 
+## Care suggestions (v0.3.7)
+
+- **No hunting for the garment:** "New garment from this" on a purchase card (and in Review
+  mode or the app) suggests the wash bin and dry type from the colour, material, care text,
+  brand and type, for example "Darks · Hang rod". Accept, change, or **Decide care later**.
+- **Care to confirm:** unsure or postponed garments get a "Confirm care" badge and a Closet
+  filter. One screen lists them with photo, suggestion and bin/dry chips, plus **Accept all
+  suggestions** for the sure ones.
+- **At the laundry:** the first time one is tapped in, your phone asks "Darks · Hang rod —
+  right?". Tapping it into a different bin on your phone is the answer, and the notification
+  offers Undo.
+- **Care rules:** changes are remembered for similar garments ("red cotton t-shirt → Reds")
+  and listed in Settings → Care rules, where an admin can delete them.
+- Nothing is blocked while care is a suggestion; it's marked "(suggested)". The AI only
+  sees the garment's facts and your bin names, never fit, weight or measurements.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is built for phones first and matches the

@@ -153,7 +153,11 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
             related_items: [{ name: "Ferrosi Hoodie", kind: "similar", url: "https://shop.example.com/products/hoodie", owned_like: null }],
             duplicates: { count: 2, text: "You have 2 black trousers", garment_ids: [] }, owner: "person.heather" };
         }
-        if (msg.type === "laundry_hub/import/save" || msg.type === "laundry_hub/purchases/new_garment") return { ...payload.garments[0], id: "g01" };
+        if (msg.type === "laundry_hub/purchases/new_garment") return { ...payload.garments[0], id: "g01", care_status: msg.care === "later" ? "to_confirm" : "confirmed", care_suggestion: { wash_bin: "b1", dry_type: "d1", confidence: 0.8, source: "ai", label: "Darks · Hang rod" } };
+        if (msg.type === "laundry_hub/import/save") return { ...payload.garments[0], id: "g01" };
+        // v0.3.7 care suggestions.
+        if (msg.type === "laundry_hub/care/confirm") return { garment: payload.garments[0], rule: msg.wash_bin ? { id: "r1", text: "red cotton tops → Darks · Hang rod" } : null };
+        if (msg.type === "laundry_hub/care/bulk_confirm") return { done: ["g05"], rules_learned: 0, to_confirm: [] };
         if (msg.type === "laundry_hub/garment/refresh_from_link") return { filled: ["care", "photos"], garment: payload.garments[0] };
         if (msg.type === "laundry_hub/garment/drafts") return { drafts: [] };
         return { moved: 1, updated: 1 };

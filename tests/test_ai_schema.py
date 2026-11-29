@@ -24,6 +24,7 @@ from custom_components.laundry_hub import (
     importer,
     mailbox,
 )
+from custom_components.laundry_hub.care import CareAdvisor
 from custom_components.laundry_hub.const import AI_STRUCTURE_BUDGET
 from custom_components.laundry_hub.smartadd import SmartAdd
 from custom_components.laundry_hub.suggest import Suggester
@@ -47,6 +48,9 @@ def all_structures() -> dict[str, probatio.Schema]:
     out["smartadd.product"] = SmartAdd.product_structure()  # v0.3.4
     out["smartadd.photo"] = SmartAdd.photo_structure()
     out["smartadd.styling"] = SmartAdd.styling_structure()
+    out["care.suggest"] = CareAdvisor.structure(  # v0.3.7: up to 10 bins / dry types
+        [f"Bin {n}" for n in range(10)], [f"Dry {n}" for n in range(10)]
+    )
     return out
 
 

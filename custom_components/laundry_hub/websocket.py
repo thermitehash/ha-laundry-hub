@@ -2197,6 +2197,14 @@ async def ws_drafts(
     {
         vol.Required("type"): f"{DOMAIN}/purchases/new_garment",
         vol.Required("card_id"): _str,
+        # v0.3.7: "accept" (the suggestion; confirmed only if sure), "later",
+        # or an explicit {wash_bin, dry_type}. Never required.
+        vol.Optional("care", default="accept"): vol.Any(
+            vol.In(["accept", "later"]),
+            vol.Schema(
+                {vol.Optional("wash_bin"): _str, vol.Optional("dry_type"): _str}
+            ),
+        ),
     }
 )
 @websocket_api.async_response
@@ -2212,10 +2220,155 @@ async def ws_purchases_new_garment(
     card = hub.purchases.get(msg["card_id"])
     caller = caller_of(msg)
     owner = card.get("owner") or (None if caller.is_admin else caller.owner)
-    garment = await hub.smart.async_from_card(card, owner)
+    garment = await hub.smart.async_from_card(card, owner, care_choice=msg["care"])
     view = hub.garment_view(garment)
     _sign_garment(view, _signer(hass, connection))
     return view
+
+
+# --- care suggestions (v0.3.7) -------------------------------------------------
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/care/confirm",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("garment_id"): _str,
+        vol.Optional("wash_bin"): _str,
+        vol.Optional("dry_type"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_care_confirm(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Confirm care as suggested, or with changes (which teach a care rule)."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    rule = hub.care.confirm(
+        garment, wash_bin=msg.get("wash_bin"), dry_type=msg.get("dry_type")
+    )
+    view = hub.garment_view(garment)
+    _sign_garment(view, _signer(hass, connection))
+    return {
+        "garment": view,
+        "rule": {**rule, "text": hub.care.rule_text(rule)} if rule else None,
+    }
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/care/bulk_confirm",
+        vol.Optional("items"): vol.All(
+            [
+                vol.Schema(
+                    {
+                        vol.Required("garment_id"): _str,
+                        vol.Optional("wash_bin"): _str,
+                        vol.Optional("dry_type"): _str,
+                    }
+                )
+            ],
+            vol.Length(max=200),
+        ),
+        vol.Optional("accept_high", default=False): bool,
+        vol.Optional("owner"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_care_bulk_confirm(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """The "Care to confirm" screen: per-row choices and/or accept all sure ones."""
+    caller = caller_of(msg)
+    done: list[str] = []
+    rules = 0
+    for item in msg.get("items") or []:
+        garment = hub.resolve_garment(item["garment_id"])
+        if not can_see_garment(caller, garment):
+            raise Forbidden("You can only change your own garments")
+        if hub.care.confirm(
+            garment, wash_bin=item.get("wash_bin"), dry_type=item.get("dry_type")
+        ):
+            rules += 1
+        done.append(garment.id)
+    if msg["accept_high"]:
+        owner = (
+            caller.owner
+            if not caller.is_admin
+            else (hub.validate_owner(msg["owner"]) if msg.get("owner") else None)
+        )
+        done += hub.care.bulk_confirm(hub.care.to_confirm(owner), high_only=True)
+    owner = None if caller.is_admin else caller.owner
+    sign = _signer(hass, connection)
+    remaining = []
+    for garment in hub.care.to_confirm(owner):
+        view = hub.garment_view(garment)
+        _sign_garment(view, sign)
+        remaining.append(view)
+    hub.notify_changed()
+    return {"done": done, "rules_learned": rules, "to_confirm": remaining}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/care/suggest",
+        vol.Required("garment_id"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_care_suggest(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Make (or remake) a care suggestion; the garment goes to "to confirm"."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    suggestion = await hub.care.async_suggest(hub.care.facts(garment))
+    hub.care.apply(garment, suggestion, accept=False)
+    hub.notify_changed()
+    view = hub.garment_view(garment)
+    _sign_garment(view, _signer(hass, connection))
+    return {"garment": view}
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/care/rules"})
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_care_rules(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Learned care rules (household-wide)."""
+    return {"rules": hub.care.rules_view()}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/care/rule_delete", vol.Required("rule_id"): _str}
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_care_rule_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Forget a care rule."""
+    hub.care.delete_rule(msg["rule_id"])
+    return {"rules": hub.care.rules_view()}
 
 
 # --- app API (v0.2.3) ---------------------------------------------------------
@@ -2300,7 +2453,7 @@ async def ws_hello(
 def capabilities(hub: LaundryHub) -> list[str]:
     """Features the app may show (more arrive in later versions)."""
     caps = ["phone_tap", "changes", "if_rev", "untagged_garments", "wear_log"]
-    caps.extend(["wear_tracking", "fit"])  # v0.3.0
+    caps.extend(["wear_tracking", "fit", "care_suggest"])  # v0.3.0, v0.3.7
     if hub.wardrobe.enabled:
         caps.extend(["suggestions", "donate_sell", "tryons", "smart_add"])  # v0.3.1+
     if app_access(hub) == ACCESS_HOUSEHOLD:
@@ -2542,5 +2695,10 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_refresh_from_link,
         ws_drafts,
         ws_purchases_new_garment,
+        ws_care_confirm,
+        ws_care_bulk_confirm,
+        ws_care_suggest,
+        ws_care_rules,
+        ws_care_rule_delete,
     ):
         websocket_api.async_register_command(hass, handler)

@@ -343,6 +343,11 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "garment/refresh_from_link": {"garment_id": gid},
         "garment/drafts": {"action": "list"},
         "purchases/new_garment": {"card_id": "nope"},
+        "care/confirm": {"garment_id": gid},
+        "care/bulk_confirm": {"accept_high": True},
+        "care/suggest": {"garment_id": gid},
+        "care/rules": {},
+        "care/rule_delete": {"rule_id": "nope"},
         "garment/wear_undo": {"garment_id": gid, "wear_id": "w"},
         "garment/attach_tag": {"garment_id": gid},
         "garment/attach_cancel": {"garment_id": gid},
@@ -393,6 +398,8 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         # v0.3.4: adding by link, screenshot or photos (for themselves); drafts.
         "import/preview", "import/screenshot", "garment/from_photos", "import/save",
         "garment/refresh_from_link", "garment/drafts", "purchases/new_garment",
+        # v0.3.7: confirming care on their own garments; reading the rules.
+        "care/confirm", "care/bulk_confirm", "care/suggest", "care/rules",
     }  # fmt: skip
 
 

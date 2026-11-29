@@ -139,6 +139,9 @@ export function render(ctx) {
             <button class="btn" style="align-self:flex-end">Save</button></form>`).join("")}</div>` : ""}
         ${owners.length && w.enabled ? `<h2 class="section-label">Days &amp; suggestions</h2>${weatherCard(ctx)}${owners.map(([id, s]) => scheduleForm(ctx, id, s)).join("")}` : ""}
         ${owners.length ? `<h2 class="section-label">Wear &amp; fit</h2>${owners.map(([id, s]) => wearFitForm(ctx, id, s)).join("")}` : ""}
+        <h2 class="section-label">Care rules</h2><div class="card stack" data-section="care-rules">${(data.care_rules || []).length ? data.care_rules.map((r) => `<div class="row"><span style="flex:1">${lib.esc(r.text)}</span><span class="sub">${r.uses}×</span>
+          ${data.role !== "member" ? `<button type="button" class="link" data-act="deleteCareRule" data-rule="${lib.esc(r.id)}">Delete</button>` : ""}</div>`).join("")
+          : `<span class="hint" style="margin:0">When you change a suggested wash bin or dry type, Laundry Hub remembers it for similar garments. Those rules show up here.</span>`}</div>
         <p class="hint">Laundry Hub ${lib.esc(data.version || "")}</p>
       </section>
     </div>`;
@@ -165,6 +168,10 @@ export const actions = {
     ctx.reload();
   },
   openConfig: (ctx) => ctx.navigate(CONFIG_PATH),
+  async deleteCareRule(ctx, el) {
+    if (!window.confirm("Forget this care rule?")) return;
+    if (await ctx.ws("care/rule_delete", { rule_id: el.dataset.rule })) { ctx.toast("Rule deleted"); ctx.reload(); }
+  },
   async saveSchedule(ctx, form) {
     const fd = new FormData(form);
     const text = (n) => (fd.get(n) || "").toString().trim();
