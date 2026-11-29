@@ -55,6 +55,23 @@ function wearFitForm(ctx, id, s) {
     <button class="btn" style="align-self:flex-start">Save</button></form>`;
 }
 
+// v0.3.6: which weather entity suggestions use, and what forecasts it offers.
+function weatherCard(ctx) {
+  const { lib, data } = ctx;
+  const wx = data.weather || {};
+  const kinds = (x) => [x.hourly ? "hourly" : null, x.twice_daily ? "twice-daily" : null].filter(Boolean);
+  if (wx.entity) {
+    const offers = kinds(wx);
+    return `<div class="card stack" data-section="weather-entity"><div class="kv"><span>Weather</span><span>${lib.esc(wx.name || wx.entity)} <span class="sub">${lib.esc(wx.entity)}</span></span></div>
+      <span class="${offers.length ? "sub" : "state problem"}">${offers.length ? `Forecasts: ${lib.esc(offers.join(" and "))}` : "No hourly or twice-daily forecast: suggestions use the current conditions."}${wx.available ? "" : " · unavailable right now"}</span>
+      <a class="link" href="${CONFIG_PATH}" data-act="openConfig">Change in Configure</a></div>`;
+  }
+  const rec = wx.recommended;
+  return `<div class="card stack" data-section="weather-entity"><div class="kv"><span>Weather</span><span class="state unknown">None chosen</span></div>
+    <span class="hint" style="margin:0">Suggestions only know the weather when you choose a weather entity.${rec ? ` Recommended: <strong>${lib.esc(rec.entity)}</strong>${kinds(rec).length ? ` (${lib.esc(kinds(rec).join(" and "))} forecasts)` : ""}.` : ""}</span>
+    <a class="link" href="${CONFIG_PATH}" data-act="openConfig">Choose it in Configure → Weather</a></div>`;
+}
+
 // v0.3.1: each person's day plan (for suggestions) and their wear stats.
 const DAYS = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
 const DAY_TYPES = [["work", "Work"], ["off", "Off"], ["uniform", "Uniform"], ["away", "Away"]];
@@ -80,7 +97,9 @@ function scheduleForm(ctx, id, s) {
     <div class="row wrap"><label class="field" style="flex:1 1 140px">Change one day<input class="input" type="date" name="override_day"></label>
       <label class="field" style="flex:1 1 110px">to<select class="input" name="override_type"><option value="">—</option>${opt(DAY_TYPES, "")}</select></label></div>
     <div class="row wrap"><label class="field">Send a suggestion<select class="input" name="deliver">${opt([["off", "Never"], ["morning", "In the morning"], ["before_shift", "An hour before the shift"]], c.deliver)}</select></label>
-      <label class="field">Morning<input class="input" type="time" name="morning" value="${lib.esc(c.morning || "07:00")}"></label></div>
+      <label class="field">Morning<input class="input" type="time" name="morning" value="${lib.esc(c.morning || "07:00")}"></label>
+      <label class="field">Evening ends at<input class="input" type="time" name="evening" value="${lib.esc(c.evening || "21:00")}"></label></div>
+    <span class="hint" style="margin:0">On work days the forecast covers the shift: a calendar event's own start and end, otherwise the shift start and length. On other days it covers the morning until the evening time.</span>
     <button class="btn" style="align-self:flex-start">Save</button></form>`;
 }
 
@@ -118,7 +137,7 @@ export function render(ctx) {
             <label class="field" style="flex:1">${lib.esc(ctx.personName(id))}: name for “work”
               <input class="input" name="work_label" maxlength="30" value="${lib.esc(s.work_label)}"></label>
             <button class="btn" style="align-self:flex-end">Save</button></form>`).join("")}</div>` : ""}
-        ${owners.length && w.enabled ? `<h2 class="section-label">Days &amp; suggestions</h2>${owners.map(([id, s]) => scheduleForm(ctx, id, s)).join("")}` : ""}
+        ${owners.length && w.enabled ? `<h2 class="section-label">Days &amp; suggestions</h2>${weatherCard(ctx)}${owners.map(([id, s]) => scheduleForm(ctx, id, s)).join("")}` : ""}
         ${owners.length ? `<h2 class="section-label">Wear &amp; fit</h2>${owners.map(([id, s]) => wearFitForm(ctx, id, s)).join("")}` : ""}
         <p class="hint">Laundry Hub ${lib.esc(data.version || "")}</p>
       </section>
@@ -164,6 +183,7 @@ export const actions = {
       uniform: fd.has("uniform"),
       deliver: text("deliver") || "off",
       morning: text("morning") || "07:00",
+      evening: text("evening") || "21:00",
     };
     if (text("override_day") && text("override_type")) schedule.overrides = { [text("override_day")]: text("override_type") };
     if (await ctx.ws("owner/settings", { owner: form.dataset.owner, schedule })) { ctx.toast("Saved"); ctx.reload(); }

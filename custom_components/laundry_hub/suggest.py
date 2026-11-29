@@ -67,6 +67,9 @@ RAIN_CHANCE = 50  # % chance of rain that counts as rain (v0.3.5)
 LAYER_BELOW_C = 12  # a low below this suggests an outer layer
 WINDY_KMH = 30
 ON_DEMAND_HOURS = 12  # on-demand suggestions look at the next 12 hours
+# WeatherEntityFeature bits (v0.3.6: shown in Settings).
+FORECAST_DAILY, FORECAST_HOURLY, FORECAST_TWICE_DAILY = 1, 2, 4
+RECOMMENDED_WEATHER = "weather.kdec_daynight"  # Heather's install
 
 
 def slot_of(garment: Garment) -> str | None:
@@ -318,6 +321,42 @@ class Suggester:
         current = self.weather()
         current.window = (start.isoformat(), end.isoformat())
         return current
+
+    def weather_info(self) -> dict[str, Any]:
+        """The chosen weather entity and the forecasts it offers (v0.3.6).
+
+        Without one, recommend ``weather.kdec_daynight`` when this install has
+        it, else the first weather entity with an hourly or twice-daily forecast.
+        """
+        hass = self.hub.hass
+        entity = self.hub.options.get(CONF_WEATHER_ENTITY)
+
+        def describe(entity_id: str) -> dict[str, Any]:
+            state = hass.states.get(entity_id)
+            features = (
+                int(state.attributes.get("supported_features") or 0) if state else 0
+            )
+            return {
+                "entity": entity_id,
+                "name": state.name if state else None,
+                "available": state is not None and state.state != "unavailable",
+                "hourly": bool(features & FORECAST_HOURLY),
+                "twice_daily": bool(features & FORECAST_TWICE_DAILY),
+                "daily": bool(features & FORECAST_DAILY),
+            }
+
+        if entity:
+            return {**describe(str(entity)), "recommended": None}
+        recommended = None
+        if hass.states.get(RECOMMENDED_WEATHER) is not None:
+            recommended = describe(RECOMMENDED_WEATHER)
+        else:
+            for state in hass.states.async_all("weather"):
+                info = describe(state.entity_id)
+                if info["hourly"] or info["twice_daily"]:
+                    recommended = info
+                    break
+        return {"entity": None, "recommended": recommended}
 
     def weather(self) -> Weather:
         """Current conditions from the configured weather entity."""
@@ -704,6 +743,7 @@ class Suggester:
         use_ai: bool = True,
         now: datetime | None = None,
         window: tuple[datetime, datetime] | None = None,
+        window_label: str | None = None,
     ) -> dict[str, Any]:
         """Suggestions for one person, for the hours in ``window``.
 
@@ -750,6 +790,8 @@ class Suggester:
             "anchor": anchor,
             "outfits": outfits,
             "generated_at": now.isoformat(),
+            # v0.3.6: which hours the forecast covered, in words.
+            "window_label": window_label or f"Next {ON_DEMAND_HOURS} hours",
         }
         self.latest[owner] = answer
         self._save(owner)
@@ -812,7 +854,12 @@ class Suggester:
                 continue
             window_kept = (now, end) if reason == "weather" else None
             await self.async_suggest(
-                owner, context="auto", use_ai=False, now=now, window=window_kept
+                owner,
+                context="auto",
+                use_ai=False,
+                now=now,
+                window=window_kept,
+                window_label=answer.get("window_label") if window_kept else None,
             )
             self.latest[owner]["refreshed_because"] = reason
             self._save(owner)

@@ -71,12 +71,14 @@ function todayCard(ctx) {
   const owners = Object.keys(data.owners || {});
   const who = owners.length > 1 ? `<div class="chips">${owners.map((o) => `<button type="button" class="chip" data-act="suggestWho" data-owner="${lib.esc(o)}" aria-pressed="${o === owner}">${lib.esc(ctx.personName(o))}</button>`).join("")}</div>` : "";
   const w = answer?.weather;
-  const head = answer ? `${DAY_LABEL[answer.day_type] || answer.day_type}${w && w.temperature_c != null ? ` · ${Math.round(w.temperature_c)}°C${w.rain ? ", rain" : ""}` : ""}${answer.anchor ? ` · with ${lib.esc(ctx.garment(answer.anchor)?.name || "")}` : ""}` : "Nothing suggested yet";
+  const temps = w && w.high_c != null && w.low_c != null && w.high_c !== w.low_c ? `${Math.round(w.low_c)}–${Math.round(w.high_c)}°C` : w && w.temperature_c != null ? `${Math.round(w.temperature_c)}°C` : "";
+  const head = answer ? `${DAY_LABEL[answer.day_type] || answer.day_type}${temps ? ` · ${temps}${w.rain ? ", rain" : ""}` : ""}${answer.anchor ? ` · with ${lib.esc(ctx.garment(answer.anchor)?.name || "")}` : ""}` : "Nothing suggested yet";
+  const details = answer?.window_label ? `<span class="sub" data-section="window">${lib.esc(answer.window_label)}${w?.source === "current" ? " · current conditions (no forecast)" : ""}</span>` : "";
   const outfits = answer?.outfits?.length ? answer.outfits.map((o) => outfitRow(ctx, owner, o)).join("")
     : answer ? `<span class="hint">Nothing suitable is clean right now.</span>` : "";
   const busy = state.busy?.suggest;
   return `<div class="card stack" data-section="today">${who}
-    <div class="row"><strong style="flex:1">${head}</strong></div>${outfits}
+    <div class="row"><strong style="flex:1">${head}</strong></div>${details}${outfits}
     <div class="row wrap">${CONTEXTS.map(([c, label]) => `<button type="button" class="btn small ${c === "auto" ? "primary" : ""}" data-act="suggest" data-owner="${lib.esc(owner)}" data-context="${c}" ${busy ? "disabled" : ""}>${busy === c ? "Thinking…" : c === "auto" ? (answer ? "Suggest again" : "Suggest an outfit") : label}</button>`).join("")}</div></div>`;
 }
 

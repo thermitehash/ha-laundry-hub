@@ -1,3 +1,18 @@
+# Laundry Hub build report: v0.3.6
+- Version: 0.3.6 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- After the v0.3.5 review (Q1, Q2 answered). v0.3.5 was merged in PR #17 (`314469e`) and released.
+
+## Summary
+- **Calendar shifts:** a calendar work/uniform event's own start/end set the forecast window and the before-shift push (overnight and 24 h included).
+  - A shift's tail doesn't make the next morning a work day.
+  - "Shift length" is the fallback; the source is shown as `window_label`.
+- **"Evening ends at"** (per person, default 21:00) for day-off windows.
+- **Settings shows the weather entity** and its hourly/twice-daily support, and recommends weather.kdec_daynight (or another forecasting entity) when none is chosen.
+
+## Tests
+- `tests/test_v036.py` (6): a 24 h calendar shift's window and push time; an overnight calendar shift; the shift-length fallback (no calendar, all-day event); the evening setting; weather info and recommendation; weather info with an entity chosen.
+- The panel smoke covers the evening field, the weather card and the window label.
+
 # Laundry Hub build report: v0.3.5
 - Version: 0.3.5 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - After Heather's review of v0.3 (Q1–Q4 answered). v0.3.4 was merged in PR #16 (`1a24dbf`) and released.

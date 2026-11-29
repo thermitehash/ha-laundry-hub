@@ -1,3 +1,26 @@
+# Decisions (v0.3.6)
+
+Heather's answers to the v0.3.5 questions:
+- Q1: 21:00 stays the default, as a per-person "Evening ends at".
+- Q2: no extra push for a weather-driven remake.
+
+Choices made while building v0.3.6 without asking. Each line: decision, then reason.
+
+1. **Calendar shifts:**
+   - A timed work/uniform event gives the shift its own start and end (`shift_from: "calendar"`). When several fall on one day, the earliest wins.
+   - The before-shift push is due an hour before that start, and the forecast window is the event itself.
+   - All-day events have no times, so they fall back to "Shift start" + "Shift length" (`shift_from: "shift_length"`), as do weekly-plan, rotation, inferred and override days.
+2. **A timed event belongs to the day it starts.** Its tail makes the next day a work day only if it runs past noon. So a 24 h shift 06:30 Mon → 06:30 Tue leaves Tuesday a day off, but a 36 h deployment still counts. Away still wins whenever an away event touches the day.
+3. **The window label** is stored on the answer as `window_label`:
+   - "Shift 06:30–06:30 from calendar" or "Shift 07:00–07:00 shift length";
+   - "Day 07:05–21:00" for days off (from the later of the morning time and now, to "Evening ends at");
+   - "Next 12 hours" on demand.
+
+   A weather-driven remake keeps the label of the window it re-checked.
+4. **Weather in Settings:**
+   - The chosen entity's name and id, and whether it offers hourly / twice-daily forecasts (from `supported_features`).
+   - Without one, it recommends `weather.kdec_daynight` when it exists on this Home Assistant, else the first weather entity with an hourly or twice-daily forecast. It never picks one by itself; you choose it in Configure.
+
 # Decisions (v0.3.5)
 
 Heather's answers to the v0.3 questions:

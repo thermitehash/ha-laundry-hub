@@ -1482,6 +1482,7 @@ _SCHEDULE = vol.Schema(
         vol.Optional("uniform"): bool,
         vol.Optional("deliver"): vol.In(list(DELIVERY)),
         vol.Optional("morning"): _HHMM,
+        vol.Optional("evening"): _HHMM,
         vol.Optional("overrides"): vol.Schema(
             {vol.Match(r"^\d{4}-\d{2}-\d{2}$"): vol.Any(None, _DAY)}
         ),
