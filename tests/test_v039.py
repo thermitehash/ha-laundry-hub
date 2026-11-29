@@ -124,13 +124,17 @@ async def test_offline_washer_falls_back_to_manual_quietly(
 
 
 async def test_pause_and_resume_only_with_remote_control(
-    hass: HomeAssistant, hass_ws_client
+    hass: HomeAssistant, hass_ws_client, hass_admin_user
 ) -> None:
     hub = await setup(hass)
+    hass.states.async_set(SAM, "home", {"user_id": hass_admin_user.id})  # an admin
     sent = await notify(hass, hub)
     calls = selects(hass)
     device_id = await register_washer(hass)
-    hub.laundry.set_config({"mode": "device", "device_id": device_id})
+    # v0.3.14: Resume is a remote start, so remote start is on here.
+    hub.laundry.set_config(
+        {"mode": "device", "device_id": device_id, "remote_start": True}
+    )
     darks_load(hub)
     await hub.laundry.async_start(bin_id(hub, "Darks"), by=SAM)
     client = Client(await hass_ws_client(hass))

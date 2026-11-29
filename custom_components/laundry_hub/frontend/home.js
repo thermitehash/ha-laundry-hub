@@ -134,7 +134,7 @@ function washCard(ctx, inWash) {
       <div class="row"><strong style="flex:1">${lib.esc(load.name)} · ${PHASE_LABEL[load.phase] || load.phase}</strong>
         ${ends ? `<span class="sub">until about ${lib.esc(hhmm(ends))}</span>` : ""}</div>
       <span class="sub">${load.mode === "manual" ? "Timer" : load.mode === "power" ? "Power sensor" : "Following the washer"}${load.combo ? " · washer-dryer" : ""}</span>
-      ${machine.length ? `<span class="sub">Dry in machine: ${machine.length}${load.dry && load.dry.label ? ` (${lib.esc(load.dry.label)})` : ""}${load.dry && load.dry.reason ? ` · ${lib.esc(load.dry.reason)}` : ""}</span>${load.dry && load.dry.by_hand ? `<span class="banner" data-section="dry-by-hand">${lib.esc(load.dry.hand_text)} (this washer can't take drying settings)</span>` : ""}${refThumbs(ctx, machine)}` : ""}
+      ${machine.length ? `<span class="sub">Dry in machine: ${machine.length}${load.dry && load.dry.label ? ` (${lib.esc(load.dry.label)})` : ""}${load.dry && load.dry.reason ? ` · ${lib.esc(load.dry.reason)}` : ""}</span>${load.dry && load.dry.by_hand && !load.dry.hand_done ? `<span class="banner row wrap" data-section="dry-by-hand"><span style="flex:1 1 180px">${lib.esc(load.dry.hand_text)} (this washer can't take drying settings)</span><button type="button" class="btn small" data-act="drySet">Done, I set it</button></span>` : ""}${refThumbs(ctx, machine)}` : ""}
       ${take.length ? `<span class="sub">Take out before drying: ${take.length}${load.take_out_text ? ` — ${lib.esc(load.take_out_text)}` : ""}</span>${refThumbs(ctx, take)}` : ""}
       ${offlineBanner(ctx)}
       <div class="row wrap">
@@ -239,6 +239,10 @@ export const actions = {
   async loadDone(ctx, el) {
     const res = await ctx.ws("load/done", { step: el.dataset.step });
     if (res) { ctx.toast(el.dataset.step === "wash" ? "Take out the air-dry garments" : "Load done"); ctx.reload(); }
+  },
+  // v0.3.14: drying was set by hand on the washer; hides the banner for this load.
+  async drySet(ctx) {
+    if (await ctx.ws("load/dry_set")) ctx.reload();
   },
   async loadPause(ctx, el) {
     const resume = Boolean(el.dataset.resume);

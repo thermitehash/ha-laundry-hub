@@ -543,7 +543,7 @@ one-line `summary`.
 
 ## Pause, offline fallback, clean to put away (0.3.9, capabilities `washer_pause`, `washer_fallback`, `clean_to_put_away`)
 
-- `load/pause {resume?: bool}` (tap) → `{load}`. Pauses the linked washer, or resumes it with `resume: true`.
+- `load/pause {resume?: bool}` (tap) → `{load}`. Pauses the linked washer, or resumes it with `resume: true` (admins with remote start on, from 0.3.14).
   - `cant_pause` unless the washer is linked, its remote control is on and it's running (or paused, for resume).
   - `data.load` and `data.washer` gain `can_pause` and `can_resume`; `data.load` gains `paused`. Show the buttons only when these are true. Never pause automatically.
 - **Offline fallback:** after 10 minutes with every mapped washer entity unavailable, `data.washer.mode` becomes `manual`.
@@ -616,6 +616,21 @@ one-line `summary`.
 - `washer/detect` entities' `name` is the friendly name, or "Washer · Start" for an entity without a name of its own. Show the entity id on a second line.
 - Roles: one entity per role (`machine_state` and `job_state` may share). `washer/config {roles}` refuses a duplicate with `duplicate_role`.
 - Plans' `machine` and loads' `dry` add `by_hand` and `hand_text` ("Set drying on the washer: Low · Less dry · 60 min") when a washer-dryer can't take drying settings. Show the steps; don't imply they were applied.
+
+## Roles, Done I set it, resume, clean counts (0.3.14, capabilities `dry_set_by_hand`, `clean_counts`)
+
+- `roles_text` now counts calculated roles apart: "14 of 19 roles filled · 1 calculated · 4 not available". `roles_missing` never includes a role listed in `roles_derived`.
+- Time remaining takes a duration sensor only (device class `duration`, or unit `min`/`s`/`h`), never a timestamp. Completion time takes a timestamp only.
+  - `washer/config {roles}` refuses the wrong kind with `invalid_role_entity`.
+  - A saved Time remaining that points at a timestamp is dropped when read, and the role shows as calculated.
+  - Saved duplicates and wrong kinds are removed from storage on the next `washer/config` save.
+- `load/dry_set` (tap) → `{load}`: "Done, I set it" for drying set by hand. The load's `dry.hand_done` becomes `true`; hide the by-hand banner for that load. Refused with `nothing_to_set` when the load has no drying to set by hand.
+- Resume is a remote start:
+  - `can_resume` (washer and load) is true only while `remote_start_allowed`, and it's always false for members.
+  - `load/pause {resume: true}` from a member is refused with `remote_start_admin`.
+  - `can_pause` and pausing are unchanged for everyone.
+  - The paused notification offers Resume only when the load's starter is an admin and remote start is on.
+- `data.clean_to_put_away` → `{total, by_person: {person: count}}`. Members get only their own count. `sensor.laundry_hub_clean_to_put_away` stays.
 
 ## Commands
 

@@ -183,12 +183,16 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   - Pick your washer and its entities are found automatically: SmartThings, Home Connect, LG ThinQ, GE Home and
     Miele; Whirlpool is status only. Any role can be changed by hand.
   - Starting a load can put the bin's settings on the washer. Remote start is opt-in.
+  - Each entity has one job. Time remaining takes only a duration sensor; with none, it's calculated from the
+    completion time. A washer-dryer that can't take drying settings shows them to set on the machine, with
+    **Done, I set it** to hide the reminder for that load.
   - No integration? Use a smart plug's power sensor, or Manual mode (Start load / Load done with a timer).
 
 ## Pause, offline washer, clean laundry (v0.3.9)
 
 - **Pause washer / Resume** on the take-out notification and the Wash a bin screen, only when the washer is linked
-  and its remote control is on. It never pauses by itself.
+  and its remote control is on. It never pauses by itself. Since v0.3.14 Resume counts as a remote start: it shows
+  only for admins with "Start it remotely" on. Anyone can pause.
 - **If the washer goes offline** (for example when a cloud integration ends) for 10 minutes, Laundry Hub switches to
   Manual quietly. Every setting is shown as written steps, with a "Washer not connected" banner, and Re-detect is
   offered when a new integration or power sensor appears.

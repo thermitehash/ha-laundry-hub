@@ -165,6 +165,7 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
         if (msg.type === "laundry_hub/load/start") return { load: { name: "Darks", phase: "washing" } };
         if (msg.type === "laundry_hub/load/done" || msg.type === "laundry_hub/load/cancel") return { load: null };
         if (msg.type === "laundry_hub/load/pause") return { load: window.__payload.load };
+        if (msg.type === "laundry_hub/load/dry_set") { const l = window.__payload.load; if (l && l.dry) l.dry.hand_done = true; return { load: l }; }
         if (msg.type === "laundry_hub/washer/devices") return window.__noWasher
           ? { devices: [], reason: "No device in Home Assistant has washer or dryer entities.", power_sensors: [] }
           : { devices: [{ id: "dev1", name: "Washer", manufacturer: "Samsung Electronics", model: "WD53", profile: "smartthings", integration: "Samsung SmartThings", roles_filled: 14, roles_total: 19, combo: true, best: true }],
@@ -173,8 +174,8 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
         if (msg.type === "laundry_hub/garment/assign_unowned") return { updated: 1 };
         if (msg.type === "laundry_hub/washer/calibrate") return window.__payload.washer;
         if (msg.type === "laundry_hub/washer/detect") return { device: { id: "dev1", name: "Washer" }, profile_name: "Samsung SmartThings", roles: { job_state: "sensor.washer_job_state", completion_time: "sensor.washer_washer_completion_time", start: "select.washer" },
-          roles_derived: [{ role: "time_remaining", from: "completion_time", label: "Time remaining", text: "Calculated from Completion time" }], roles_missing: ["Extra rinse", "Dryer heat", "Dryness level", "Dry time"], roles_text: "14 of 19 roles filled · 5 not available on this washer",
-          entities: [{ entity_id: "sensor.washer_job_state", name: "Job state" }, { entity_id: "select.washer_spin_level", name: "Spin level" }, { entity_id: "sensor.washer_washer_completion_time", name: "Completion time" }, { entity_id: "select.washer", name: "Washer · Start" }] };
+          roles_derived: [{ role: "time_remaining", from: "completion_time", label: "Time remaining", text: "Calculated from Completion time" }], roles_missing: ["Extra rinse", "Dryer heat", "Dryness level", "Dry time"], roles_text: "14 of 19 roles filled · 1 calculated · 4 not available",
+          entities: [{ entity_id: "sensor.washer_washer_machine_state", name: "Machine state" }, { entity_id: "sensor.washer_job_state", name: "Job state" }, { entity_id: "select.washer_spin_level", name: "Spin level" }, { entity_id: "sensor.washer_washer_completion_time", name: "Completion time" }, { entity_id: "select.washer", name: "Washer · Start" }] };
         if (msg.type === "laundry_hub/washer/config") {
           // Like the hub: the change is saved and shows on the next load.
           const { type, ...changes } = msg;

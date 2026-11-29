@@ -263,7 +263,16 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
         )
     }
     data["washer"]["remote_start_allowed"] = False  # v0.3.11: admins only
+    data["washer"]["can_resume"] = False  # v0.3.14: resuming is a remote start
     data["load"] = _member_load(caller, data.get("load"))
+    # v0.3.14: members see only their own clean-to-put-away count.
+    mine = (
+        (data.get("clean_to_put_away") or {}).get("by_person", {}).get(caller.owner, 0)
+    )
+    data["clean_to_put_away"] = {
+        "total": mine,
+        "by_person": {caller.owner: mine} if caller.owner and mine else {},
+    }
     for key in ("owners", "suggestions", "stats", "tryons"):  # v0.3.1+: per person
         data[key] = {
             k: v for k, v in (data.get(key) or {}).items() if k == caller.owner
@@ -303,6 +312,7 @@ def _member_load(caller: Caller, load: dict[str, Any] | None) -> dict[str, Any] 
         out[f"{key}_count"] = len(load.get(key) or [])
         out[key] = _member_refs(caller, load.get(key) or [])
     out["take_out_text"] = None
+    out["can_resume"] = False  # v0.3.14: resuming is a remote start (admins only)
     return out
 
 
@@ -2721,8 +2731,22 @@ async def ws_load_pause(
     msg: _Msg,
     hub: LaundryHub,
 ) -> Any:
-    """Pause the linked washer (or resume it); never automatic."""
-    await hub.laundry.async_pause(resume=msg["resume"])
+    """Pause the linked washer (or resume it: admins only); never automatic."""
+    await hub.laundry.async_pause(resume=msg["resume"], admin=caller_of(msg).is_admin)
+    return _load_answer(hass, connection, msg, hub)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/load/dry_set"})
+@websocket_api.async_response
+@_with_hub(Policy.TAP)
+async def ws_load_dry_set(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.14: "Done, I set it": drying was set by hand; hide the banner."""
+    hub.laundry.dry_set_by_hand()
     return _load_answer(hass, connection, msg, hub)
 
 
@@ -2825,6 +2849,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps.append("assign_unowned")  # v0.3.10
     caps.extend(["calibrate_drying", "care_undo", "remote_start_admin"])  # v0.3.11
     caps.append("power_candidates")  # v0.3.12
+    caps.extend(["dry_set_by_hand", "clean_counts"])  # v0.3.14
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -3086,5 +3111,6 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_load_done,
         ws_load_cancel,
         ws_load_pause,
+        ws_load_dry_set,
     ):
         websocket_api.async_register_command(hass, handler)

@@ -643,6 +643,15 @@ class LaundryHub:
             and g.lifecycle == "active"
         ]
 
+    def clean_counts(self) -> dict[str, Any]:
+        """v0.3.14: the Clean (to put away) count for data: total and per person."""
+        clean = self.clean_to_put_away()
+        people: dict[str, int] = {}
+        for g in clean:
+            if g.owner:
+                people[g.owner] = people.get(g.owner, 0) + 1
+        return {"total": len(clean), "by_person": people}
+
     def pile_action(self, garment: Garment, action: str) -> Garment:
         """From the pile (reminder or panel): ``closet`` or ``laundry``."""
         if garment.state != STATE_WEARING:
@@ -2124,6 +2133,7 @@ class LaundryHub:
             "weather": self.suggest.weather_info(),  # v0.3.6: for Settings
             "care_rules": self.care.rules_view(),  # v0.3.7
             # v0.3.9: stats sensors need an owner on the garment.
+            "clean_to_put_away": self.clean_counts(),  # v0.3.14
             "unowned_garments": sum(
                 1
                 for g in self.catalog.garments.values()

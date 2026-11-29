@@ -247,13 +247,9 @@ class CleanSensor(_CountSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Names (capped), and counts per person."""
         clean = sorted(self.hub.clean_to_put_away(), key=lambda g: g.name.lower())
-        people: dict[str, int] = {}
-        for g in clean:
-            if g.owner:
-                people[g.owner] = people.get(g.owner, 0) + 1
         return {
             "garments": [g.name for g in clean[:MAX_LIST]],
-            "by_person": people,
+            "by_person": self.hub.clean_counts()["by_person"],
             "truncated": len(clean) > MAX_LIST,
         }
 

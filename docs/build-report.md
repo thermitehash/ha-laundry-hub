@@ -1,3 +1,21 @@
+# Laundry Hub build report: v0.3.14
+- Version: 0.3.14 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Heather's answers to the v0.3.13 review (PR #25, `e77653a`), plus two fixes from the iOS app review.
+
+## Summary
+- **Roles summary:** "14 of 19 roles filled · 1 calculated · 4 not available"; `roles_missing` never lists a calculated role.
+- **Typed time roles:** Time remaining takes a duration only, Completion time a timestamp only; wrong kinds are dropped when read and refused when saved (`invalid_role_entity`).
+- **Rewrite on save:** saved duplicates and wrong kinds leave storage on the next washer save.
+- **Done, I set it:** `load/dry_set` hides the by-hand banner for that load.
+- **Resume:** follows the remote-start rule (admins only); pause stays open to everyone.
+- **Clean counts:** `data.clean_to_put_away {total, by_person}`; the sensor stays.
+- **Screenshots:** Find washer, Roles and the by-hand banner at 390×844, light and dark (`docs/screenshots/panel-mobile/34–36`); the parity check now fails any screenshot that isn't exactly 390×844.
+
+## Tests
+- `tests/test_v0314.py` (6): the summary text and missing list; Time remaining with Heather's SmartThings entity set (left empty, derived; a timestamp refused even when named "remaining" and in minutes; a duration accepted by class or unit); wrong kinds dropped, refused, and rewritten with duplicates on save; Done, I set it; resume for admins only with pause for everyone, and the notification without Resume; clean counts for admin and member, with the sensor unchanged.
+- `tests/test_v039.py` pause test now turns remote start on before resuming; `tests/test_v0313.py` uses a setting-role duplicate.
+- Panel smoke: "Done, I set it" sends `load/dry_set` and hides the banner. Parity: three new screens in both themes, with a size check.
+
 # Laundry Hub build report: v0.3.13
 - Version: 0.3.13 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - Fixes from Heather's check of v0.3.12 (PR #24, `54acfe2`) on her phone.

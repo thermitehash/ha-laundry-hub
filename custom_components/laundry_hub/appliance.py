@@ -53,6 +53,7 @@ SHARED_OK = (frozenset({"machine_state", "job_state"}),)
 # Time remaining can be worked out from a completion timestamp.
 DERIVED = {"time_remaining": "completion_time"}
 WASHER_SIGNAL_ROLES = ("machine_state", "job_state")
+DURATION_UNITS = ("min", "h", "s")  # v0.3.14: what Time remaining may measure in
 
 
 def can_share(role_a: str, role_b: str) -> bool:
@@ -74,6 +75,27 @@ def dedupe_roles(roles: dict[str, str | None]) -> dict[str, str | None]:
         owner.setdefault(eid, role)
         out[role] = eid
     return out
+
+
+def fits_role(role: str, attrs: dict[str, Any] | None) -> bool:
+    """v0.3.14: whether an entity's kind suits a time role.
+
+    Time remaining takes a duration (device class duration, or min/s/h) and
+    never a timestamp; Completion time takes only a timestamp. Other roles
+    aren't checked here.
+    """
+    attrs = attrs or {}
+    cls = attrs.get("device_class")
+    if role == "time_remaining":
+        return cls != "timestamp" and (
+            cls == "duration" or attrs.get("unit_of_measurement") in DURATION_UNITS
+        )
+    if role == "completion_time":
+        return cls == "timestamp"
+    return True
+
+
+TYPED_ROLES = ("time_remaining", "completion_time")
 
 
 ROLE_LABELS = {
@@ -109,6 +131,10 @@ class Rule:
     device_class: tuple[str, ...] = ()
     units: tuple[str, ...] = ()
     options_any: tuple[str, ...] = ()  # one of these among the entity's options
+    # v0.3.14: a device class that stands in for the units (duration for
+    # Time remaining), and classes that rule an entity out (a timestamp).
+    accept_class: tuple[str, ...] = ()
+    reject_class: tuple[str, ...] = ()
 
 
 RULES: dict[str, Rule] = {
@@ -164,10 +190,14 @@ RULES: dict[str, Rule] = {
         ("completion", "finish", "end time", "remaining", "done", "ready at"),
         device_class=("timestamp",),
     ),
+    # v0.3.14: a duration only (device class duration, or min/s/h); a
+    # completion timestamp is never "time remaining".
     "time_remaining": Rule(
         ("sensor",),
         ("remaining", "time left", "remain"),
-        units=("min", "h", "s"),
+        units=DURATION_UNITS,
+        accept_class=("duration",),
+        reject_class=("timestamp",),
     ),
     "progress": Rule(("sensor",), ("progress",), units=("%",)),
     "power": Rule(("sensor",), (), ("energy", "consumption"), ("power",), ("W", "kW")),
@@ -331,12 +361,17 @@ def _score(role: str, entity: dict[str, Any], keys: tuple[str, ...]) -> int:
     if any(word in text for word in rule.exclude):
         return 0
     score = 0
+    if attrs.get("device_class") in rule.reject_class:
+        return 0
     if rule.device_class:
         if attrs.get("device_class") not in rule.device_class:
             return 0
         score += 5
     if rule.units:
-        if attrs.get("unit_of_measurement") not in rule.units:
+        if (
+            attrs.get("unit_of_measurement") not in rule.units
+            and attrs.get("device_class") not in rule.accept_class
+        ):
             return 0
         score += 3
     if rule.options_any:
