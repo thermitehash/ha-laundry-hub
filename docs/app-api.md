@@ -475,6 +475,72 @@ offers Undo (`LH_CARE|<id>|undo`). A station tap sends "… — right?" with Yes
 **Privacy:** the AI receives only name, brand, type, colours, material, care text and the bin
 and dry-type names: never photos, size, fit, weight or measurements.
 
+## Washer settings, the washer and loads (0.3.8, capabilities `wash_settings`, `washer_link`, `loads`, `care_fields`)
+
+**Care, one field at a time (`care_fields`):** garment views gain
+`care_confirmed: {wash_bin: bool, dry_type: bool}`. `care/confirm` takes
+`fields: ["wash_bin"]` or `["dry_type"]` (default both); `care_status` becomes
+`"confirmed"` once both are. A phone tap into another bin confirms only `wash_bin`.
+
+**Settings:** every zone in `data.wash_bins` / `data.dry_types` gains `settings` and a
+one-line `summary`.
+- Wash bins: `{cycle, water_temperature: tap_cold|cold|warm|hot|extra_hot, spin:
+  no_spin|extra_low|low|medium|high|extra_high, soil: extra_light|light|normal|heavy|extra_heavy,
+  detergent: none|less|standard|extra, softener: none|less|standard|extra, bubble_soak,
+  extra_rinse, wrinkle_prevent, cycle_minutes, notes}`.
+- Dry types: `{method: machine|hang|flat|drip, cycle, heat: none|low|medium|high, dryness:
+  damp|less|normal|more|very, minutes, instructions}`.
+- `zone/settings {zone_id, settings}` (admin) → the zone. Send only what changes; `null` goes
+  back to the default. `invalid_setting` for an unknown key or value.
+
+**Plan:** `load/plan {wash_bin}` (read) →
+
+```json
+{"wash_bin": "…", "name": "Darks", "count": 12, "wash": {…}, "wash_summary": "Normal · Cold · Medium spin · Detergent standard",
+ "notes": "Inside out; wash with like colours", "cycle_minutes": 60, "suggested": 1, "combo": true,
+ "machine": {"count": 9, "garments": [ref], "heat": "low", "dryness": "normal", "minutes": 60,
+             "label": "Low, Normal dry", "reason": "Low because of the Black leggings",
+             "text": "Dry in machine: 9 (Low, Normal dry)"},
+ "take_out": {"count": 3, "label": "hang 2, lay flat 1", "text": "Take out before drying: 3 — hang 2, lay flat 1",
+              "groups": [{"dry_type": "…", "name": "Hang rod", "method": "hang", "instructions": "…", "count": 2, "garments": [ref]}]}}
+```
+
+  `ref` is `{id, name, owner, dry_type, photo, photo_url, suggested}`. `suggested` means the
+  dry type isn't confirmed yet. `heat`/`dryness` are the gentlest among the machine-dry
+  garments' dry types. Members get only their own garments in the lists (counts stay
+  household-wide) and no `reason`.
+
+**Loads (one at a time):**
+- `load/start {wash_bin}` (tap) → `{load}`. `load_running`, `empty_bin`. With a linked washer it
+  puts the bin's settings on the machine first (if `apply_settings`, and only while it isn't
+  running) and starts it remotely only if `remote_start` is on and the machine allows remote
+  control.
+- `load/done {step: "wash"|"all"}` (tap) → `{load}`. `wash` = the wash phase is over (take out
+  the air-dry garments); `all` = the load is done. `no_load`.
+- `load/cancel` (tap) → `{load: null}`. Garment states are left as they are.
+- `data.load` (and the answers above): `{id, wash_bin, name, mode: manual|device|power, combo,
+  phase: washing|drying|done, started, wash_ends, ends, finished, dry: {heat, dryness, minutes,
+  label, reason}, applied: [{role, value}], machine: [ref], take_out: [ref], take_out_text,
+  status}`. Members also get `machine_count`/`take_out_count`, and `take_out_text: null`.
+- After the wash phase, take-out garments are `drying` (with their dry type). When the load
+  ends, machine-dried garments are `put_away` with `location: "laundry"`: clean, not put away
+  yet. History entries say `station: "load"`, `event: "clean"`; `state_source: "load"`. With a
+  separate dryer (`combo: false`) machine-dry garments are `drying` between the washer and
+  the dryer.
+
+**Washer link (admin):**
+- `washer/devices` → `{devices: [{id, name, manufacturer, model, profile}]}`.
+- `washer/detect {device_id}` → `{profile, profile_name, status_only, roles: {role: entity_id|null},
+  candidates: {role: [...]}, combo, device, entities: [{entity_id, name, options}]}` (nothing saved).
+- `washer/config {mode?, device_id?, roles?, combo?, apply_settings?, remote_start?,
+  power_entity?, power_threshold?}` → the config. With no fields it just reads. A new
+  `device_id` fills roles from detection. `roles` merges (`null` clears one role).
+- Roles: `machine_state, job_state, completion_time, time_remaining, progress, power,
+  remote_control, water_temperature, spin, soil, detergent, softener, bubble_soak,
+  extra_rinse, wrinkle_prevent, dry_heat, dry_level, dry_time, start`.
+- `data.washer` is the config plus `role_labels` and `status: {running, phase, job, ends}`.
+  Members get only `{mode, combo, status, profile_name}`.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

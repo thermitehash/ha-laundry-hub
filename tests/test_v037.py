@@ -200,7 +200,9 @@ async def test_phone_tap_into_another_bin_learns_silently_with_undo(
     res = await client("tap", uid=g.uids[0], source="phone", action=f"in_wash:{darks}")
     assert res["success"], res
     await hass.async_block_till_done()
-    assert g.care_status == "confirmed" and g.wash_bin == darks
+    # v0.3.8: the bin answers the wash bin only; the dry type is still open.
+    assert g.wash_bin == darks and g.care_status == "to_confirm"
+    assert hub.care.confirmed_fields(g) == {"wash_bin": True, "dry_type": False}
     assert len(hub.catalog.care_rules) == 1
     assert sent[0]["message"] == "Got it: Red tee goes in Darks from now on."
     undo = sent[0]["data"]["actions"][0]["action"]

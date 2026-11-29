@@ -1,3 +1,38 @@
+# Laundry Hub build report: v0.3.8
+- Version: 0.3.8 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- v0.3.7 (care suggestions, part A of this request) was merged in PR #19 (`e3bcbbc`). This release is part B (washer and dryer settings, per-garment drying) and A's separate wash bin / dry type confirmation.
+
+## Summary
+- **Washer settings per bin, dryer settings per dry type,** with defaults from their names; edited in Settings.
+- **Loads:**
+  - "Wash a bin" splits by each garment's dry type, with photos.
+  - On a washer-dryer, the gentlest common heat and dryness, with the reason.
+  - The take-out list at the end of spin.
+  - Machine-dried garments clean, air-dried ones drying with their dry type.
+- **Washer link:**
+  - Adapters fill 19 roles from any appliance device, with profiles for SmartThings, Home Connect, LG ThinQ, GE Home, Miele and Whirlpool (status only). Roles can be re-mapped.
+  - Settings are applied at start; remote start is opt-in.
+  - Power-sensor and manual (timer) modes.
+- **Care:** wash bin and dry type confirmed separately (`care_confirmed`, `fields`).
+- **API (additive):**
+  - Zones gain `settings`/`summary`; `data.washer`, `data.load`; `care_confirmed`.
+  - New commands: `zone/settings`, `washer/devices`, `washer/detect`, `washer/config`, `load/plan`, `load/start`, `load/done`, `load/cancel`; `care/confirm` `fields`.
+  - Capabilities `care_fields`, `wash_settings`, `washer_link`, `loads`.
+
+## Tests
+- `tests/test_v038.py` (9):
+  - Defaults and editing.
+  - A mixed-dry-type bin splits correctly.
+  - The combo heat is the gentlest common one (and never hotter on the machine).
+  - Manual combo: the timer, the take-out list naming the right garments, and states per group.
+  - Heather's SmartThings washer: detect, re-map, apply settings, then follow wash → spin → drying → finish.
+  - A power sensor with a separate dryer.
+  - Wash bin and dry type confirmed independently (and partial rules).
+  - Option mapping against each entity's own options.
+  - Members see only their own garments in a load.
+- `tests/fixtures/washer/smartthings_wd53.json`: Heather's current SmartThings entity set (25 entities, states and options).
+- The panel smoke test covers: the "Wash a bin" plan and Start load, the load card (Wash done), bin settings save, and the washer picker and roles.
+
 # Laundry Hub build report: v0.3.7
 - Version: 0.3.7 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - Requested as an addition to v0.3.6. v0.3.6 was already merged in PR #18 (`c39e738`) and released, so this is v0.3.7.

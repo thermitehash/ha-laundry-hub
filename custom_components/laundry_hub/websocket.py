@@ -247,6 +247,12 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
              "by": link.get("by")}
             if link else None
         )  # fmt: skip
+    # v0.3.8: the washer's set-up is for admins; members see its status.
+    washer = data.get("washer") or {}
+    data["washer"] = {
+        k: washer.get(k) for k in ("mode", "combo", "status", "profile_name")
+    }
+    data["load"] = _member_load(caller, data.get("load"))
     for key in ("owners", "suggestions", "stats", "tryons"):  # v0.3.1+: per person
         data[key] = {
             k: v for k, v in (data.get(key) or {}).items() if k == caller.owner
@@ -271,6 +277,56 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
             ],
         }
     return data
+
+
+def _member_refs(caller: Caller, refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Garments in a load as a member sees them: only their own by name."""
+    return [r for r in refs if r.get("owner") == caller.owner]
+
+
+def _member_load(caller: Caller, load: dict[str, Any] | None) -> dict[str, Any] | None:
+    if load is None or caller.is_admin:
+        return load
+    out = dict(load)
+    for key in ("machine", "take_out"):
+        out[f"{key}_count"] = len(load.get(key) or [])
+        out[key] = _member_refs(caller, load.get(key) or [])
+    out["take_out_text"] = None
+    return out
+
+
+def _member_plan(caller: Caller, plan: dict[str, Any]) -> dict[str, Any]:
+    if caller.is_admin:
+        return plan
+    plan = {
+        **plan,
+        "machine": dict(plan["machine"]),
+        "take_out": dict(plan["take_out"]),
+    }
+    plan["machine"]["garments"] = _member_refs(caller, plan["machine"]["garments"])
+    plan["machine"]["reason"] = ""  # names other people's garments
+    plan["take_out"]["groups"] = [
+        {**g, "garments": _member_refs(caller, g["garments"])}
+        for g in plan["take_out"]["groups"]
+    ]
+    return plan
+
+
+def _sign_refs(obj: dict[str, Any], sign: Callable[[str], str]) -> None:
+    """Add ``photo_url`` (thumbnail) to each garment ref in a plan or load."""
+
+    def each(refs: list[dict[str, Any]]) -> None:
+        for r in refs:
+            r["photo_url"] = sign(thumb_name(r["photo"])) if r.get("photo") else None
+
+    for key in ("machine", "take_out"):
+        part = obj.get(key)
+        if isinstance(part, list):
+            each(part)
+        elif isinstance(part, dict):
+            each(part.get("garments") or [])
+            for grp in part.get("groups") or []:
+                each(grp.get("garments") or [])
 
 
 def _sign_card(card: dict[str, Any], sign: Callable[[str], str]) -> dict[str, Any]:
@@ -1347,7 +1403,7 @@ async def ws_owner_update(
     return hub.owner_view(owner)
 
 
-# --- wears and fit (v0.3.0) -------------------------------------------------
+# --- wears and fit (v0.3.0) ---
 
 _STEP = vol.All(vol.Coerce(int), vol.Range(min=-2, max=2))
 
@@ -1591,7 +1647,7 @@ async def ws_pile_action(
     return {"garment": hub.garment_view(garment)}
 
 
-# --- suggestions, "Still want this?", lifecycle, stats (v0.3.1) ---------------
+# --- suggestions, "Still want this?", lifecycle, stats (v0.3.1) ---
 
 
 @websocket_api.websocket_command(
@@ -1725,7 +1781,7 @@ async def ws_stats(
     return hub.stats(_own_owner(hub, msg))
 
 
-# --- try-ons and returns (v0.3.2) ---------------------------------------------
+# --- try-ons and returns (v0.3.2) ---
 
 _REASONS = vol.All([vol.In(list(TRYON_REASONS))], vol.Length(max=5))
 _NOTE = vol.All(str, vol.Length(max=300))
@@ -1920,7 +1976,7 @@ async def ws_tryon_read_label(
     return label
 
 
-# --- the easiest possible adding (v0.3.4) ------------------------------------
+# --- the easiest possible adding (v0.3.4) ---
 
 _PHOTO = vol.Schema(
     {vol.Required("content_type"): vol.In(list(PHOTO_TYPES)), vol.Required("data"): str}
@@ -2226,7 +2282,7 @@ async def ws_purchases_new_garment(
     return view
 
 
-# --- care suggestions (v0.3.7) -------------------------------------------------
+# --- care suggestions (v0.3.7) ---
 
 
 @websocket_api.websocket_command(
@@ -2237,6 +2293,10 @@ async def ws_purchases_new_garment(
         vol.Required("garment_id"): _str,
         vol.Optional("wash_bin"): _str,
         vol.Optional("dry_type"): _str,
+        # v0.3.8: confirm only one of them (default: both).
+        vol.Optional("fields"): vol.All(
+            [vol.In(["wash_bin", "dry_type"])], vol.Length(min=1)
+        ),
     }
 )
 @websocket_api.async_response
@@ -2250,7 +2310,10 @@ async def ws_care_confirm(
     """Confirm care as suggested, or with changes (which teach a care rule)."""
     garment = hub.resolve_garment(msg["garment_id"])
     rule = hub.care.confirm(
-        garment, wash_bin=msg.get("wash_bin"), dry_type=msg.get("dry_type")
+        garment,
+        wash_bin=msg.get("wash_bin"),
+        dry_type=msg.get("dry_type"),
+        fields=msg.get("fields"),
     )
     view = hub.garment_view(garment)
     _sign_garment(view, _signer(hass, connection))
@@ -2371,7 +2434,168 @@ async def ws_care_rule_delete(
     return {"rules": hub.care.rules_view()}
 
 
-# --- app API (v0.2.3) ---------------------------------------------------------
+# --- app API (v0.2.3) ---
+
+
+# --- v0.3.8: washer settings, the washer link and loads ---
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/zone/settings",
+        vol.Required("zone_id"): _str,
+        vol.Required("settings"): dict,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_zone_settings(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Change a wash bin's washer settings or a dry type's dryer settings."""
+    zone = hub.resolve_zone(msg["zone_id"])
+    hub.laundry.set_settings(zone, msg["settings"])
+    return hub.zone_view(zone)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/washer/devices"})
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_washer_devices(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Devices that look like a washer or dryer."""
+    return {"devices": hub.laundry.devices()}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/washer/detect", vol.Required("device_id"): _str}
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_washer_detect(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Inspect an appliance and fill the roles (nothing is saved)."""
+    return hub.laundry.detect(msg["device_id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/washer/config",
+        vol.Optional("mode"): _str,
+        vol.Optional("device_id"): _opt_str,
+        vol.Optional("roles"): {str: vol.Any(None, str)},
+        vol.Optional("combo"): bool,
+        vol.Optional("apply_settings"): bool,
+        vol.Optional("remote_start"): bool,
+        vol.Optional("power_entity"): _opt_str,
+        vol.Optional("power_threshold"): vol.All(
+            vol.Coerce(float), vol.Range(min=0.1, max=5000)
+        ),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_washer_config(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Read (no fields) or change the washer link."""
+    changes = {k: v for k, v in msg.items() if k not in ("type", "id")}
+    if not changes:
+        return hub.laundry.config_view()
+    return hub.laundry.set_config(changes)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/load/plan", vol.Required("wash_bin"): _str}
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_load_plan(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """The "Wash this bin" plan: wash settings and the split by dry type."""
+    plan = _member_plan(caller_of(msg), hub.laundry.plan(msg["wash_bin"]))
+    _sign_refs(plan, _signer(hass, connection))
+    return plan
+
+
+def _load_answer(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    view = _member_load(caller_of(msg), hub.laundry.view())
+    if view is not None:
+        _sign_refs(view, _signer(hass, connection))
+    return {"load": view}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/load/start", vol.Required("wash_bin"): _str}
+)
+@websocket_api.async_response
+@_with_hub(Policy.TAP)
+async def ws_load_start(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Start a load ("Start load"); applies the bin's settings to a linked washer."""
+    caller = caller_of(msg)
+    await hub.laundry.async_start(msg["wash_bin"], by=caller.owner)
+    return _load_answer(hass, connection, msg, hub)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/load/done",
+        vol.Optional("step", default="all"): vol.In(["wash", "all"]),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.TAP)
+async def ws_load_done(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """End the wash phase ("Wash done": take out before drying) or the load."""
+    await hub.laundry.async_advance(msg["step"])
+    return _load_answer(hass, connection, msg, hub)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/load/cancel"})
+@websocket_api.async_response
+@_with_hub(Policy.TAP)
+async def ws_load_cancel(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Forget the load (garment states stay as they are)."""
+    hub.laundry.cancel()
+    return {"load": None}
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/api_info"})
@@ -2454,6 +2678,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     """Features the app may show (more arrive in later versions)."""
     caps = ["phone_tap", "changes", "if_rev", "untagged_garments", "wear_log"]
     caps.extend(["wear_tracking", "fit", "care_suggest"])  # v0.3.0, v0.3.7
+    caps.extend(["care_fields", "wash_settings", "washer_link", "loads"])  # v0.3.8
     if hub.wardrobe.enabled:
         caps.extend(["suggestions", "donate_sell", "tryons", "smart_add"])  # v0.3.1+
     if app_access(hub) == ACCESS_HOUSEHOLD:
@@ -2700,5 +2925,13 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_care_suggest,
         ws_care_rules,
         ws_care_rule_delete,
+        ws_zone_settings,
+        ws_washer_devices,
+        ws_washer_detect,
+        ws_washer_config,
+        ws_load_plan,
+        ws_load_start,
+        ws_load_done,
+        ws_load_cancel,
     ):
         websocket_api.async_register_command(hass, handler)

@@ -72,6 +72,7 @@ from .const import (
     ZONE_TYPES,
 )
 from .fit import FitTracker
+from .laundry import Laundry
 from .lights import FlashController
 from .models import Garment, InvalidUid, Zone, garment_problems, normalize_uid
 from .photos import PhotoError, decode_photo, thumb_name
@@ -268,6 +269,7 @@ class LaundryHub:
         self.tryons = TryOns(self)
         self.smart = SmartAdd(self)  # v0.3.4
         self.care = CareAdvisor(self)  # v0.3.7
+        self.laundry = Laundry(self)  # v0.3.8 settings, washer, loads
         self._daily_done: str | None = None
         self.revs = RevTracker(self)
 
@@ -361,12 +363,14 @@ class LaundryHub:
             )
         )
         await self.purchases.async_setup()
+        self.laundry.setup()  # v0.3.8: follow a load across restarts
 
     async def async_unload(self) -> None:
         """Stop listeners, turn off lights and flush storage."""
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        self.laundry.unload()
         await self.purchases.async_unload()
         await self.flash.async_stop()
         await self.catalog.async_flush()
@@ -1980,6 +1984,13 @@ class LaundryHub:
             "light_entity": zone.light_entity,
             "order": zone.order,
             "usage": self.catalog.usage(zone.id),
+            # v0.3.8: washer settings (bins) / dryer settings (dry types).
+            "settings": self.laundry.settings(zone),
+            "summary": (
+                self.laundry.wash_summary(self.laundry.settings(zone))
+                if zone.type == SUBENTRY_WASH_BIN
+                else self.laundry.dry_summary(self.laundry.settings(zone))
+            ),
         }
         meta = self.revs.meta("zone", zone.id)
         if meta is not None:
@@ -2033,6 +2044,9 @@ class LaundryHub:
             "stats": {owner: self.stats(owner) for owner in self.all_owners()},
             "weather": self.suggest.weather_info(),  # v0.3.6: for Settings
             "care_rules": self.care.rules_view(),  # v0.3.7
+            # v0.3.8: the washer link and the load in progress.
+            "washer": self.laundry.config_view(),
+            "load": self.laundry.view(),
             # v0.3.2: Tried & returned, per person.
             "tryons": {
                 owner: self.tryons.summary(owner) for owner in self.all_owners()

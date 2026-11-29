@@ -40,6 +40,7 @@ _TOP_KEYS = frozenset(
     {
         "garments", "last_unknown", "unknown_tags", "quarantine", "owners",
         "stations", "purchases", "purchase_meta", "revs", "tryons", "care_rules",
+        "zone_settings", "washer", "load",
     }
 )  # fmt: skip
 
@@ -279,6 +280,11 @@ class Catalog:
         self.stations: dict[str, dict[str, Any]] = {}
         self.tryons: dict[str, dict[str, Any]] = {}  # v0.3.2 try-ons and returns
         self.care_rules: list[dict[str, Any]] = []  # v0.3.7 learned care rules
+        # v0.3.8: washer settings per wash bin / dryer settings per dry type,
+        # the washer link, and the load in progress.
+        self.zone_settings: dict[str, dict[str, Any]] = {}
+        self.washer: dict[str, Any] = {}
+        self.load: dict[str, Any] | None = None
         self.purchases: dict[str, dict[str, Any]] = {}
         self.purchase_meta: dict[str, Any] = {}
         self.revs: dict[str, Any] = {}
@@ -339,6 +345,16 @@ class Catalog:
         self.care_rules = (
             [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
         )
+        zs = data.get("zone_settings")  # v0.3.8
+        self.zone_settings = {
+            str(k): v
+            for k, v in (zs if isinstance(zs, dict) else {}).items()
+            if isinstance(v, dict)
+        }
+        washer = data.get("washer")
+        self.washer = washer if isinstance(washer, dict) else {}
+        load = data.get("load")
+        self.load = load if isinstance(load, dict) else None
         # Top-level keys written by a newer version are kept on save.
         self.extra = {k: v for k, v in data.items() if k not in _TOP_KEYS}
         for garment in self.garments.values():
@@ -363,6 +379,9 @@ class Catalog:
             "revs": self.revs,
             "tryons": self.tryons,
             "care_rules": self.care_rules,
+            "zone_settings": self.zone_settings,
+            "washer": self.washer,
+            "load": self.load,
         }
 
     def schedule_save(self) -> None:

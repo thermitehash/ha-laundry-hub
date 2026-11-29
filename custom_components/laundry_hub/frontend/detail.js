@@ -160,6 +160,16 @@ function wardrobeSection(ctx, g) {
     ${storePage(ctx, g)}`;
 }
 
+// v0.3.8: wash bin and dry type can be confirmed one at a time.
+function careFields(ctx, g) {
+  const { lib } = ctx;
+  const done = g.care_confirmed || {};
+  const row = (field, label) => done[field]
+    ? `<span class="sub">${lib.esc(label)}: ${lib.esc(ctx.zoneName(g[field]))} ✓</span>`
+    : `<span class="row"><span class="sub" style="flex:1">${lib.esc(label)}: ${lib.esc(ctx.zoneName(g[field]))} (suggested)</span><button type="button" class="link" data-act="careFieldYes" data-garment="${g.id}" data-field="${field}">Right</button></span>`;
+  return `<div class="stack" style="gap:2px" data-section="care-fields">${row("wash_bin", "Wash bin")}${row("dry_type", "Dry type")}</div>`;
+}
+
 // v0.3.7: "Darks · Hang dry — right?" while care is still a suggestion.
 function careCard(ctx, g) {
   const { lib, data, state } = ctx;
@@ -172,7 +182,7 @@ function careCard(ctx, g) {
     <span class="sub">Suggested${s.source === "rule" ? " by your care rule" : s.source === "ai" ? " by AI" : ""}${s.confidence != null ? ` · ${Math.round(s.confidence * 100)}% sure` : ""}${(s.reasons || []).length ? ` · ${lib.esc(s.reasons.join(", "))}` : ""}</span>
     ${editing ? `${chips("wash_bin", data.wash_bins)}${chips("dry_type", data.dry_types)}
       <div class="row wrap"><button type="button" class="btn small primary" data-act="careDetailSave" data-garment="${g.id}">Save</button><button type="button" class="link" data-act="careDetailCancel">Cancel</button></div>`
-      : `<div class="row wrap"><button type="button" class="btn small primary" data-act="careDetailYes" data-garment="${g.id}">Yes</button>
+      : `${careFields(ctx, g)}<div class="row wrap"><button type="button" class="btn small primary" data-act="careDetailYes" data-garment="${g.id}">Yes</button>
       <button type="button" class="btn small" data-act="careDetailChange" data-garment="${g.id}">Change</button>
       <button type="button" class="link" data-act="careDetailLater">Decide later</button></div>`}</div>`;
 }
@@ -353,6 +363,9 @@ export const actions = {
   },
   async careDetailYes(ctx, el) {
     if (await ctx.ws("care/confirm", { garment_id: el.dataset.garment })) { ctx.toast("Care confirmed"); ctx.reload(); }
+  },
+  async careFieldYes(ctx, el) {
+    if (await ctx.ws("care/confirm", { garment_id: el.dataset.garment, fields: [el.dataset.field] })) ctx.reload();
   },
   careDetailChange: (ctx, el) => ctx.update({ careEdit: el.dataset.garment, carePick: {} }),
   careDetailCancel: (ctx) => ctx.update({ careEdit: null, carePick: {} }),
