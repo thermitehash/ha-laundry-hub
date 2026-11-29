@@ -208,6 +208,14 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 - **Owners:** matched purchase cards give their person to the garment. Settings → Wardrobe can assign all garments
   without an owner in one step, or open them one by one. Garments you add are yours by default.
 
+## Calibrate drying (v0.3.11)
+
+- **Calibrate drying** (Settings → Washer, power-sensor mode) measures the dry phase of your next load and proposes
+  a drying level (about 80% of the typical draw) for you to confirm. A finished load where drying wasn't detected
+  offers the same from that load.
+- A washer-dryer that goes straight from spin into drying is detected too.
+- Only admins can start the washer remotely, after confirming. The iPhone app can undo what a phone tap learned.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is built for phones first and matches the

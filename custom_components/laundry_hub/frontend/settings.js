@@ -140,6 +140,21 @@ function zoneForm(ctx, z) {
     <button class="btn small" style="align-self:flex-start">Save</button></form>`;
 }
 
+// v0.3.11: measure the drying level from a real load (confirm before saving).
+export function calibrationRow(ctx, w) {
+  const { lib } = ctx;
+  const c = w.calibration;
+  if (c) {
+    return `<div class="banner" data-section="calibration"><strong>Median drying draw ${c.median} W</strong> over ${c.minutes} min.
+      Set "Drying draws above" to <strong>${c.suggested} W</strong>?
+      <div class="row wrap" style="margin-top:6px"><button type="button" class="btn small primary" data-act="calibrate" data-step="apply">Save ${c.suggested} W</button>
+      <button type="button" class="btn small" data-act="calibrate" data-step="discard">Discard</button></div></div>`;
+  }
+  return w.calibrate_next
+    ? `<div class="row wrap" data-section="calibration"><span class="sub" style="flex:1">Calibrating: the next load's drying draw will be measured.</span><button type="button" class="link" data-act="calibrate" data-step="cancel">Cancel</button></div>`
+    : `<div class="row wrap" data-section="calibration"><span class="sub" style="flex:1">Not sure what drying draws? Measure it during one real load.</span><button type="button" class="btn small" data-act="calibrate" data-step="start">Calibrate drying</button></div>`;
+}
+
 function washerCard(ctx) {
   const { lib, data, state } = ctx;
   const w = data.washer || {};
@@ -165,6 +180,7 @@ function washerCard(ctx) {
         <label class="field">Running above (W)<input class="input" type="number" min="0.1" step="0.1" name="power_threshold" value="${lib.esc(w.power_threshold ?? 5)}"></label>
         <label class="field">Finished after quiet (min)<input class="input" type="number" min="1" max="60" step="1" name="power_quiet_minutes" value="${lib.esc(w.power_quiet_minutes ?? 5)}"></label>
         <label class="field">Drying draws above (W)<input class="input" type="number" min="10" step="10" name="power_dry_watts" value="${lib.esc(w.power_dry_watts ?? 700)}"></label></div>
+      ${w.mode === "power" ? calibrationRow(ctx, w) : ""}
       <span class="hint" style="margin:0" data-section="power-help">Washer on a normal 120 V outlet: a power-monitoring smart plug rated for the load (15 A). On a 240 V circuit: a CT-clamp energy monitor or your panel's circuit sensor (for example SPAN). Any sensor in W works. On a washer-dryer, a sustained draw above the drying level after the spin is taken as the dry phase.</span>
       <button class="btn small" style="align-self:flex-start">Save</button></form>
     <div class="row wrap"><span style="flex:1">${w.device_name ? `${lib.esc(w.device_name)} · ${lib.esc(w.profile_name || "Generic")}` : "No washer linked"}</span>
@@ -290,6 +306,12 @@ export const actions = {
     ctx.state.washerDevices = null;
     ctx.state.washerDetect = det || null;
     ctx.toast(`Linked ${res.device_name || "the washer"} (${res.profile_name || "Generic"})`);
+    ctx.reload();
+  },
+  async calibrate(ctx, el) {
+    const res = await ctx.ws("washer/calibrate", { action: el.dataset.step });
+    if (!res) return;
+    ctx.toast({ start: "The next load's drying will be measured", apply: "Drying level saved", discard: "Discarded", cancel: "Calibration cancelled", from_load: "Measured from this load" }[el.dataset.step] || "Done");
     ctx.reload();
   },
   async usePower(ctx, el) {

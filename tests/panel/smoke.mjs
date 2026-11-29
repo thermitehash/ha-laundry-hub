@@ -557,6 +557,57 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.waitForTimeout(300);
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
 
+  // v0.3.11: Calibrate drying (Settings and "drying wasn't detected" on a
+  // finished load), and the admin's remote-start confirm on Start load.
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.washer = { mode: "power", roles: {}, role_labels: {}, status: {}, power_threshold: 5, power_quiet_minutes: 5, power_dry_watts: 700, calibrate_next: false, calibration: null };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  await click(page, '[data-section="washer"] [data-act="calibrate"][data-step="start"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/calibrate").pop());
+  if (!uc || uc.action !== "start") fail(`${tag}: calibrate start ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { window.__payload.washer.calibration = { median: 900, suggested: 720, minutes: 60 }; window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
+  t = await text(page);
+  if (!t.includes("Median drying draw 900 W") || !t.includes("Save 720 W")) fail(`${tag}: calibration proposal`);
+  await click(page, '[data-section="washer"] [data-act="calibrate"][data-step="apply"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/calibrate").pop());
+  if (!uc || uc.action !== "apply") fail(`${tag}: calibrate apply ${JSON.stringify(uc)}`);
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.washer.calibration = null;
+    p.load = { name: "Darks", phase: "done", mode: "power", combo: true, drying_missed: true, machine: [], take_out: [] };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Drying wasn't detected. Calibrate from this load?")) fail(`${tag}: drying missed offer`);
+  await click(page, '[data-section="drying-missed"] [data-act="calibrate"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/calibrate").pop());
+  if (!uc || uc.action !== "from_load") fail(`${tag}: calibrate from load ${JSON.stringify(uc)}`);
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.load = null;
+    p.washer = { mode: "device", roles: {}, role_labels: {}, status: {}, remote_start_allowed: true };
+    const g02 = p.garments.find((g) => g.id === "g02");
+    window.__g02c = { state: g02.state, wash_bin: g02.wash_bin };
+    Object.assign(g02, { state: "in_wash", wash_bin: "b1" });
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="washPlan"][data-bin="b1"]'); await settle(page);
+  const before = dialogs.length;
+  await click(page, '[data-act="loadStart"][data-bin="b1"]'); await settle(page);
+  if (!dialogs.slice(before).some((d) => d.startsWith("Start the washer remotely too?"))) fail(`${tag}: remote start confirm`);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/load/start").pop());
+  if (!uc || uc.confirm_remote_start !== true) fail(`${tag}: remote start flag ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { const p = window.__payload; p.washer = { mode: "manual", roles: {}, role_labels: {}, status: {} }; Object.assign(p.garments.find((g) => g.id === "g02"), window.__g02c); window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+
   // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
   // a screenshot when blocked, the drafts queue, and the garment's store page.
   await page.evaluate(() => { window.__clip = "https://shop.example.com/products/ferrosi-pants?utm_source=ig"; });

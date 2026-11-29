@@ -569,6 +569,19 @@ one-line `summary`.
 - Matching a card with an `owner` to a garment without one sets the garment's owner. So does assigning a person to an already-matched card.
 - `garment/create`: admins who don't send `owner` get themselves (the acting person). Send `owner: null` for none.
 
+## Calibrate drying, undo, remote start (0.3.11, capabilities `calibrate_drying`, `care_undo`, `remote_start_admin`)
+
+- `washer/calibrate {action: "start"|"cancel"|"from_load"|"apply"|"discard", watts?}` (admin) → the washer config.
+  - `start` measures the next washer-dryer load in power mode (`calibrate_next`).
+  - `from_load` measures the current or last load. `no_drying_seen` if it saw none.
+  - Either way the proposal is `calibration: {median, suggested, minutes, from_spin_drop, load_id}`. `apply` saves `suggested`, or `watts` if given, as `power_dry_watts`.
+  - A finished load has `drying_missed: true` when a washer-dryer in power mode never showed drying: offer "Calibrate from this load?".
+- Tap results (`tap` with `source: "phone"`) include `event_id` and `learned: {event_id, previous_bin, wash_bin, rule_id}` when an in_wash tap into another bin taught a care rule; otherwise null.
+- `care/undo_learned {garment_id, event_id?}` (own) → `{undone, garment}`. The previous bin comes back, the wash bin is unconfirmed again, and the rule that tap created is removed (or put back as it was). If another confirmation used it since, it stays with one use fewer. `unknown_event` if the event doesn't match.
+- `load/start {wash_bin, confirm_remote_start?}`: the washer is started remotely only for an admin who sends `confirm_remote_start: true` (and with remote start enabled and allowed by the machine).
+  - `data.washer.remote_start_allowed` is always false for members.
+  - Members' loads still get the bin's settings applied.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

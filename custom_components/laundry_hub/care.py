@@ -475,7 +475,7 @@ class CareAdvisor:
 
     async def async_on_laundry(
         self, garment: Garment, *, chosen_bin: str | None = None
-    ) -> None:
+    ) -> dict[str, Any] | None:
         """First time an unconfirmed garment reaches the laundry.
 
         A phone tap into a bin other than the suggestion is the answer for the
@@ -483,19 +483,29 @@ class CareAdvisor:
         ask "Darks · Hang dry — right?".
         """
         if garment.care_status != TO_CONFIRM:
-            return
+            return None
         if (garment.care_suggestion or {}).get("asked"):
-            return
+            return None
         suggestion = dict(garment.care_suggestion or {})
         target = self._notify_target(garment.owner)
         if chosen_bin and chosen_bin != garment.wash_bin:
             previous = garment.wash_bin
+            key = self.rule_key(self.facts(garment))
+            before = next((dict(r) for r in self.rules if r.get("key") == key), None)
             # v0.3.8: the bin answers the wash bin only; dry type stays open.
-            self.confirm(garment, wash_bin=chosen_bin, fields=("wash_bin",))
+            rule = self.confirm(garment, wash_bin=chosen_bin, fields=("wash_bin",))
+            event = {
+                "event_id": ulid_now(),
+                "previous_bin": previous,
+                "wash_bin": garment.wash_bin,
+                "rule_id": rule["id"] if rule else None,
+                "rule_before": before,  # None: this tap created the rule
+            }
             garment.care_suggestion = {
                 **(garment.care_suggestion or suggestion),
                 "asked": True,
                 "undo_bin": previous,
+                "learned": event,  # v0.3.11: care/undo_learned
             }
             self.hub.catalog.schedule_save()
             if target:
@@ -511,7 +521,7 @@ class CareAdvisor:
                         }
                     ],
                 )
-            return
+            return {k: v for k, v in event.items() if k != "rule_before"}
         garment.care_suggestion = {**suggestion, "asked": True}
         self.hub.catalog.schedule_save()
         if target:
@@ -530,6 +540,7 @@ class CareAdvisor:
                 ],
                 url=f"/{PANEL_URL}?garment={garment.id}",
             )
+        return None
 
     def _notify_target(self, owner: str | None) -> str | None:
         if owner:
@@ -552,21 +563,54 @@ class CareAdvisor:
         if parts[2] == "yes":
             self.confirm(garment, learn=False)
         elif parts[2] == "undo":
-            previous = (garment.care_suggestion or {}).get("undo_bin")
-            if previous:
-                garment.wash_bin = previous
-                self._unlearn(garment)
-            if garment.care_suggestion is not None:
-                done = self.confirmed_fields(garment)
-                done["wash_bin"] = False
-                garment.care_suggestion = {**garment.care_suggestion, "confirmed": done}
-            garment.care_status = TO_CONFIRM
-            self.hub.catalog.schedule_save()
-            self.hub.notify_changed()
+            self.undo_learned(garment)
         return True
 
-    def _unlearn(self, garment: Garment) -> None:
-        key = self.rule_key(self.facts(garment))
-        self.hub.catalog.care_rules = [
-            r for r in self.rules if not (r.get("key") == key and r.get("uses") == 1)
-        ]
+    def undo_learned(self, garment: Garment, event_id: str | None = None) -> bool:
+        """v0.3.11: undo what a phone tap into another bin learned.
+
+        Restores the previous wash bin and takes back the care rule that tap
+        created (or put back the rule it changed). A rule another confirmation
+        has used since stays, with this tap's use taken off. ``event_id`` must
+        match the tap's when given. Returns False if there's nothing to undo.
+        """
+        from .hub import validation_error  # noqa: PLC0415
+
+        event = (garment.care_suggestion or {}).get("learned")
+        if not event:
+            if event_id:
+                raise validation_error(
+                    "unknown_event", "There's nothing to undo for that tap"
+                )
+            return False
+        if event_id and event_id != event.get("event_id"):
+            raise validation_error("unknown_event", "That tap was already undone")
+        if event.get("previous_bin"):
+            garment.wash_bin = event["previous_bin"]
+        rule = next(
+            (r for r in self.rules if r.get("id") == event.get("rule_id")), None
+        )
+        before = event.get("rule_before")
+        if rule is not None:
+            if before is None:
+                if int(rule.get("uses") or 0) <= 1:
+                    self.hub.catalog.care_rules = [
+                        r for r in self.rules if r is not rule
+                    ]
+                else:
+                    rule["uses"] = int(rule["uses"]) - 1  # others still support it
+            elif int(rule.get("uses") or 0) == int(before.get("uses") or 0) + 1:
+                rule.update(before)  # exactly as it was before this tap
+            else:
+                rule["uses"] = max(1, int(rule.get("uses") or 1) - 1)
+        suggestion = dict(garment.care_suggestion or {})
+        suggestion.pop("learned", None)
+        suggestion.pop("undo_bin", None)
+        done = self.confirmed_fields(garment)
+        done["wash_bin"] = False
+        suggestion["confirmed"] = done
+        garment.care_suggestion = suggestion
+        garment.care_status = TO_CONFIRM
+        self.hub.catalog.schedule_save()
+        self.hub.notify_changed()
+        return True

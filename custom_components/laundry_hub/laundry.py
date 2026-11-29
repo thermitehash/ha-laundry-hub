@@ -25,6 +25,7 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
+import attr
 from homeassistant.core import Event, EventStateChangedData, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import (
@@ -82,6 +83,8 @@ POWER_DRY_WATTS = 700.0  # v0.3.10: sustained draw that means "drying" on a comb
 DRY_SUSTAIN = timedelta(minutes=5)  # longer than a final spin's burst
 SPIN_AFTER = timedelta(minutes=15)  # a drop only counts after this long running
 POWER_BACKUP = timedelta(minutes=30)  # combo + power: the timer is only a backup
+CURVE_MAX = 3000  # v0.3.11: power samples kept per load (for calibration)
+CALIBRATE_SHARE = 0.8  # proposed drying level = 80% of the median drying draw
 LIKELY_POWER = (
     "wash",
     "laundry",
@@ -264,6 +267,43 @@ def _validate(fields: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
                 "invalid_setting", f"{value} isn't a valid {key}", setting=key
             )
     return out
+
+
+def device_entry_id(device: Any) -> str | None:
+    """A device's config entry, without the deprecated ``config_entries``.
+
+    ``config_entry_id`` on current cores; on older cores (before it existed)
+    the ``primary_config_entry`` field. Never reads deprecated properties.
+    """
+    entry_id = getattr(device, "config_entry_id", None)
+    if entry_id is None:
+        try:
+            fields = attr.fields_dict(type(device))
+        except (TypeError, attr.exceptions.NotAnAttrsClassError):
+            fields = {}
+        if "primary_config_entry" in fields:
+            entry_id = getattr(device, "primary_config_entry", None)
+    return entry_id
+
+
+def _devices(hass: Any, dev_reg: dr.DeviceRegistry, *, skip: str) -> list[Any]:
+    """Every device, by config entry (not ``registry.devices`` as a mapping)."""
+    seen: dict[str, Any] = {}
+    for entry in hass.config_entries.async_entries():
+        if entry.entry_id == skip:
+            continue  # Laundry Hub's own device(s)
+        for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+            if device_entry_id(device) == skip:
+                continue
+            seen.setdefault(device.id, device)
+    return list(seen.values())
+
+
+def _maker(device: Any) -> dict[str, Any]:
+    """Manufacturer and model, without the child-device compatibility path."""
+    if not isinstance(device, dr.DeviceEntry):
+        return {"manufacturer": None, "model": None}
+    return {"manufacturer": device.manufacturer, "model": device.model}
 
 
 class Laundry:
@@ -554,6 +594,8 @@ class Laundry:
             "power_threshold": POWER_THRESHOLD,
             "power_quiet_minutes": POWER_OFF_MINUTES,  # v0.3.10
             "power_dry_watts": POWER_DRY_WATTS,  # v0.3.10
+            "calibrate_next": False,  # v0.3.11: measure drying in the next load
+            "calibration": None,  # v0.3.11: a proposal waiting for confirmation
             "fallback": None,  # v0.3.9: {since, previous_mode, device_name}
             **stored,
         }
@@ -618,6 +660,13 @@ class Laundry:
             # v0.3.9: pause / resume buttons, the offline banner and re-detect.
             "can_pause": self.can_pause(),
             "can_resume": self.can_resume(),
+            # v0.3.11: admins only (members' views say False).
+            "remote_start_allowed": bool(
+                cfg.get("remote_start")
+                and cfg["mode"] == "device"
+                and not cfg.get("status_only")
+                and not cfg.get("fallback")
+            ),
             "offline_text": OFFLINE_TEXT if cfg.get("fallback") else None,
             "redetect": self._redetect if cfg.get("fallback") else None,
         }
@@ -657,8 +706,7 @@ class Laundry:
             "device": {
                 "id": device_id,
                 "name": device.name_by_user or device.name,
-                "manufacturer": getattr(device, "manufacturer", None),
-                "model": getattr(device, "model", None),
+                **_maker(device),
             },
             "entities": [
                 {
@@ -676,12 +724,10 @@ class Laundry:
         reg = er.async_get(self.hub.hass)
         words = ("wash", "dryer", "laundry", "washer")
         out = []
-        for device in list(dev_reg.devices.values()):  # type: ignore[attr-defined]
-            if self.hub.entry.entry_id in device.config_entries:
-                continue  # Laundry Hub's own device
+        for device in _devices(self.hub.hass, dev_reg, skip=self.hub.entry.entry_id):
             entries = er.async_entries_for_device(reg, device.id)
             label = device.name_by_user or device.name or ""
-            name = f"{label} {device.model or ''}".lower()
+            name = f"{label} {_maker(device)['model'] or ''}".lower()
             text = name + " ".join(e.entity_id for e in entries)
             platforms = {e.platform for e in entries}
             if any(w in text for w in words) or platforms & set(appliance.PROFILES):
@@ -691,8 +737,7 @@ class Laundry:
                     {
                         "id": device.id,
                         "name": device.name_by_user or device.name,
-                        "manufacturer": device.manufacturer,
-                        "model": device.model,
+                        **_maker(device),
                         "profile": next(
                             (
                                 appliance.profile_for(p)
@@ -823,7 +868,7 @@ class Laundry:
         self.hub.notify_changed()
 
     async def async_start(
-        self, wash_bin: str, *, by: str | None = None
+        self, wash_bin: str, *, by: str | None = None, remote_start: bool = False
     ) -> dict[str, Any]:
         """Start a load of one bin (garments in the wash in that bin)."""
         from .hub import validation_error  # noqa: PLC0415
@@ -866,7 +911,7 @@ class Laundry:
         }
         self.load["ends"] = self._estimate_end()  # type: ignore[index]
         if self.load["mode"] == "device" and not cfg.get("status_only"):  # type: ignore[index]
-            await self._apply(plan)
+            await self._apply(plan, remote_start=remote_start)
         self._listen()
         self._save()
         return self.view() or {}
@@ -887,7 +932,7 @@ class Laundry:
             ).isoformat()
         return str(load["wash_ends"])
 
-    async def _apply(self, plan: dict[str, Any]) -> None:
+    async def _apply(self, plan: dict[str, Any], *, remote_start: bool = False) -> None:
         """Put the bin's settings (and the combo's dry choice) on the machine."""
         cfg = self.config()
         if not cfg.get("apply_settings"):
@@ -901,7 +946,8 @@ class Laundry:
             else None
         )
         calls = appliance.setting_calls(cfg["roles"], entities, plan["wash"], dry)
-        if cfg.get("remote_start"):
+        # v0.3.11: remote start only for an admin who confirmed it, never members.
+        if cfg.get("remote_start") and remote_start:
             start = appliance.start_call(cfg["roles"], entities)
             if start:
                 calls.append({**start, "role": "start", "value": "start"})
@@ -979,6 +1025,7 @@ class Laundry:
         self._finish_states(now)
         load["phase"] = "done"
         load["finished"] = now.isoformat()
+        self._calibrate_after(load)
         self._cancel_timer()
         target = self._target(load.get("by"))
         if target and load["machine_ids"]:
@@ -1132,6 +1179,9 @@ class Laundry:
             "can_pause": self.can_pause(),
             "can_resume": self.can_resume(),
             "paused": bool(load.get("paused")),
+            # v0.3.11: offer "calibrate from this load" when drying was missed.
+            "drying_missed": bool(load.get("drying_missed")),
+            "curve_points": len(load.get("curve") or []),
         }
 
     # --- following the machine ---
@@ -1277,6 +1327,7 @@ class Laundry:
             return
         now = now or dt_util.utcnow()
         running = self._power_running()
+        self._record(load, now)
         if load["combo"] and load["phase"] == "washing":
             await self._detect_drying(load, now)
         if running:
@@ -1322,7 +1373,12 @@ class Laundry:
                 load["spin_drop"] = now.isoformat()
             self._reset_dry()
             return
-        if not load.get("spin_drop") or watts < dry_watts:
+        # v0.3.11: a spin that goes straight into drying (no dip) counts once
+        # the wash portion of the cycle has passed.
+        if (
+            not (load.get("spin_drop") or self._past_wash(load, now))
+            or watts < dry_watts
+        ):
             self._reset_dry()
             return
         if self._dry_since is None:
@@ -1335,6 +1391,117 @@ class Laundry:
             load["dried"] = True
             load["power_drying"] = True
             await self._wash_done()
+
+    @staticmethod
+    def _past_wash(load: dict[str, Any], now: datetime) -> bool:
+        started = dt_util.parse_datetime(str(load.get("started") or ""))
+        wash_ends = dt_util.parse_datetime(str(load.get("wash_ends") or ""))
+        return started is not None and wash_ends is not None and now >= wash_ends
+
+    def _record(self, load: dict[str, Any], now: datetime) -> None:
+        """Keep the load's power curve: [minutes since start, watts]."""
+        watts = self._watts()
+        started = dt_util.parse_datetime(str(load.get("started") or ""))
+        if watts is None or started is None:
+            return
+        curve = load.setdefault("curve", [])
+        minute = round((now - started).total_seconds() / 60, 2)
+        if curve and curve[-1][1] == round(watts, 1):
+            return
+        curve.append([minute, round(watts, 1)])
+        if len(curve) > CURVE_MAX:
+            del curve[: len(curve) - CURVE_MAX]
+
+    # --- v0.3.11: calibrate drying ------------------------------------------------
+
+    def calibration_from(self, load: dict[str, Any]) -> dict[str, Any]:
+        """The time-weighted median draw of a load's dry phase → a proposal."""
+        from .hub import validation_error  # noqa: PLC0415
+
+        curve = load.get("curve") or []
+        started = dt_util.parse_datetime(str(load.get("started") or ""))
+        threshold = float(self.config().get("power_threshold") or POWER_THRESHOLD)
+        begin = None
+        drop = dt_util.parse_datetime(str(load.get("spin_drop") or ""))
+        if drop is not None and started is not None:
+            begin = (drop - started).total_seconds() / 60
+        else:
+            wash_ends = dt_util.parse_datetime(str(load.get("wash_ends") or ""))
+            if wash_ends is not None and started is not None:
+                begin = (wash_ends - started).total_seconds() / 60
+        weighted: list[tuple[float, float]] = []
+        for i, (minute, watts) in enumerate(curve):
+            if begin is None or minute < begin or watts < threshold:
+                continue
+            nxt = curve[i + 1][0] if i + 1 < len(curve) else minute + 1
+            weighted.append((watts, max(0.01, nxt - minute)))
+        if not weighted:
+            raise validation_error(
+                "no_drying_seen", "No drying was seen in that load's power readings"
+            )
+        weighted.sort()
+        half = sum(w for _v, w in weighted) / 2
+        acc = 0.0
+        median = weighted[-1][0]
+        for value, w in weighted:
+            acc += w
+            if acc >= half:
+                median = value
+                break
+        suggested = max(10, round(median * CALIBRATE_SHARE / 10) * 10)
+        return {
+            "load_id": load.get("id"),
+            "median": round(median),
+            "suggested": suggested,
+            "minutes": round(sum(w for _v, w in weighted)),
+            "from_spin_drop": drop is not None,
+            "at": dt_util.utcnow().isoformat(),
+        }
+
+    def calibrate(self, action: str, watts: float | None = None) -> dict[str, Any]:
+        """Start | cancel | from_load | apply | discard (see Settings → Washer)."""
+        from .hub import validation_error  # noqa: PLC0415
+
+        cfg = self.config()
+        if action == "start":
+            cfg["calibrate_next"] = True
+        elif action == "cancel":
+            cfg["calibrate_next"] = False
+        elif action == "from_load":
+            if not self.load:
+                raise validation_error("no_load", "There's no recent load to use")
+            cfg["calibration"] = self.calibration_from(self.load)
+        elif action == "apply":
+            proposal = cfg.get("calibration")
+            level = watts if watts is not None else (proposal or {}).get("suggested")
+            if not level:
+                raise validation_error("no_calibration", "Nothing to save yet")
+            cfg["power_dry_watts"] = float(level)
+            cfg["calibration"] = None
+        elif action == "discard":
+            cfg["calibration"] = None
+        else:
+            raise validation_error(
+                "invalid_action", f"{action} isn't a calibration step"
+            )
+        self.hub.catalog.washer = cfg
+        self._save()
+        return self.config_view()
+
+    def _calibrate_after(self, load: dict[str, Any]) -> None:
+        """After a power-mode washer-dryer load: measure if asked, or if missed."""
+        cfg = self.config()
+        if load.get("mode") != "power" or not load.get("combo"):
+            return
+        load["drying_missed"] = not load.get("power_drying")
+        if not cfg.get("calibrate_next"):
+            return
+        try:
+            cfg["calibration"] = self.calibration_from(load)
+        except Exception:
+            return  # nothing seen: stay armed for the next load
+        cfg["calibrate_next"] = False
+        self.hub.catalog.washer = cfg
 
     def _reset_dry(self) -> None:
         self._dry_since = None

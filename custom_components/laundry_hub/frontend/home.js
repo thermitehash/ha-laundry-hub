@@ -145,12 +145,19 @@ function washCard(ctx, inWash) {
         <button type="button" class="link" data-act="loadCancel">Cancel</button></div></div>`;
   }
   const bins = data.wash_bins.map((b) => ({ b, n: inWash.filter((g) => g.wash_bin === b.id).length })).filter((x) => x.n);
-  if (!bins.length) return load && load.phase === "done" ? `<div class="card row" data-section="load"><span style="flex:1">${lib.esc(load.name)} is done.</span><button type="button" class="link" data-act="loadCancel">Dismiss</button></div>` : "";
+  const w = data.washer || {};
+  const missed = load && load.phase === "done" && load.drying_missed && data.role !== "member"
+    ? (w.calibration
+      ? `<div class="banner" data-section="calibration">Drying draw ${w.calibration.median} W: set "Drying draws above" to <strong>${w.calibration.suggested} W</strong>?
+          <div class="row wrap" style="margin-top:6px"><button type="button" class="btn small primary" data-act="calibrate" data-step="apply">Save</button><button type="button" class="btn small" data-act="calibrate" data-step="discard">Discard</button></div></div>`
+      : `<div class="row wrap" data-section="drying-missed"><span class="sub" style="flex:1">Drying wasn't detected. Calibrate from this load?</span><button type="button" class="btn small" data-act="calibrate" data-step="from_load">Calibrate</button></div>`)
+    : "";
+  if (!bins.length) return load && load.phase === "done" ? `<div class="card stack" data-section="load"><div class="row"><span style="flex:1">${lib.esc(load.name)} is done.</span><button type="button" class="link" data-act="loadCancel">Dismiss</button></div>${missed}</div>` : "";
   const plan = state.washPlan;
   return `<div class="card stack" data-section="wash-bin"><strong>Wash a bin</strong>
     <div class="chips wrap">${bins.map(({ b, n }) => `<button type="button" class="chip" data-act="washPlan" data-bin="${b.id}" aria-pressed="${plan && plan.wash_bin === b.id}">${lib.esc(b.name)} · ${n}</button>`).join("")}</div>
     ${plan ? `${planBody(ctx, plan)}<div class="row wrap"><button type="button" class="btn primary" data-act="loadStart" data-bin="${plan.wash_bin}">Start load</button></div>` : `<span class="hint" style="margin:0">Pick a bin to see its washer settings and what dries how.</span>`}
-    ${load && load.phase === "done" ? `<span class="sub">${lib.esc(load.name)} is done. <button type="button" class="link" data-act="loadCancel">Dismiss</button></span>` : ""}</div>`;
+    ${load && load.phase === "done" ? `<span class="sub">${lib.esc(load.name)} is done. <button type="button" class="link" data-act="loadCancel">Dismiss</button></span>${missed}` : ""}</div>`;
 }
 
 export function render(ctx) {
@@ -223,7 +230,10 @@ export const actions = {
     if (plan) ctx.update({ washPlan: plan });
   },
   async loadStart(ctx, el) {
-    const res = await ctx.ws("load/start", { wash_bin: el.dataset.bin });
+    // v0.3.11: remote start is for admins, and only after a confirm.
+    const remote = Boolean((ctx.data.washer || {}).remote_start_allowed)
+      && window.confirm("Start the washer remotely too? (Cancel starts the load without starting the machine.)");
+    const res = await ctx.ws("load/start", { wash_bin: el.dataset.bin, confirm_remote_start: remote });
     if (res) { ctx.state.washPlan = null; ctx.toast(`${res.load.name}: load started`); ctx.reload(); }
   },
   async loadDone(ctx, el) {
@@ -233,6 +243,10 @@ export const actions = {
   async loadPause(ctx, el) {
     const resume = Boolean(el.dataset.resume);
     if (await ctx.ws("load/pause", { resume })) { ctx.toast(resume ? "Washer resumed" : "Washer paused: take out the air-dry garments"); ctx.reload(); }
+  },
+  async calibrate(ctx, el) {
+    const res = await ctx.ws("washer/calibrate", { action: el.dataset.step });
+    if (res) { ctx.toast(el.dataset.step === "apply" ? "Drying level saved" : el.dataset.step === "from_load" ? "Measured from this load" : "Done"); ctx.reload(); }
   },
   async loadCancel(ctx) {
     if (await ctx.ws("load/cancel", {})) ctx.reload();

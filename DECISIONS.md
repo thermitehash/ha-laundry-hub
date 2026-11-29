@@ -1,3 +1,35 @@
+# Decisions (v0.3.11)
+
+Heather's answers to the v0.3.10 questions:
+- Q1: she'll check 120 V vs 240 V before Dec 15; the wiring advice stays.
+- Q2: yes to "Calibrate drying" (about 80% of the median drying draw, confirmed before saving), also offered from a load where drying wasn't detected. Also catch a spin that goes straight into drying.
+- Q3: no "by store".
+
+Queued earlier and also in v0.3.11: the HA deprecations, `care/undo_learned`, and remote start for admins only.
+
+Choices made while building v0.3.11 without asking. Each line: decision, then reason.
+
+1. **Power curve:** power-mode loads keep `[minutes, watts]` readings: one per change, at most 3000, stored with the load and never sent to clients. It only feeds calibration.
+2. **Calibration:**
+   - The dry phase starts at the recorded spin drop, or at the end of the wash portion (the bin's cycle length) if there was no drop. Readings under the running threshold are left out.
+   - The median is time-weighted (each reading counts for how long it lasted).
+   - The proposal is 80% of it, rounded to 10 W. It's kept as `washer.calibration` until saved or discarded; "Calibrate drying" arms `calibrate_next` for the next washer-dryer load in power mode.
+   - If a load shows no drying, it stays armed.
+3. **No-dip drying:** with no spin drop, a draw at or above the drying level for 5 minutes counts as drying once the wash portion has passed (`wash_ends`). Before that, water heating can't trigger it.
+4. **Deprecations:**
+   - Device lookups now go through each config entry with `device_registry.async_entries_for_config_entry`, skipping Laundry Hub's own entry. Nothing uses `registry.devices` as a mapping any more.
+   - A device's entry is read from `config_entry_id`. Older cores, which predate that field, use the `primary_config_entry` field. The deprecated `config_entries` property is never read.
+   - Manufacturer and model are read only from full device entries, never from child devices.
+   - A test makes HA's `report_usage` raise during device lookups, detection, auto-link, Re-detect and the station checks.
+5. **Undo:**
+   - A phone tap into another bin stores the undo record on the garment: event id, previous bin, the rule it touched and that rule as it was before.
+   - `care/undo_learned` (and the notification's Undo) puts the bin back and marks the wash bin unconfirmed. If the tap created the rule and nothing else used it, the rule is removed; if it changed an existing rule and nothing else used it since, the rule goes back to how it was; otherwise only this tap's use is taken off. A wrong or already-undone `event_id` gets `unknown_event`.
+   - The tap result returns `event_id` and `learned`.
+6. **Remote start:**
+   - `load/start` sends the start command only when the caller is an admin, passes `confirm_remote_start: true`, and remote start is enabled with the washer's remote control on.
+   - Members' requests are never started remotely, but settings are still applied.
+   - `data.washer.remote_start_allowed` is false for members. For admins it says whether remote start is on and possible. The panel asks admins "Start the washer remotely too?" (Cancel still starts the load, without starting the machine).
+
 # Decisions (v0.3.10)
 
 Heather's answers to the v0.3.9 questions:
