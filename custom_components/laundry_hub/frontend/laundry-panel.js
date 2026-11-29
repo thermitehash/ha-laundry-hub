@@ -11,6 +11,9 @@ const TABS = [
   { id: "add", label: "Add", icon: "add" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
+// v0.3.3: the app's tab bar, Home · Closet · [Scan] · Add · Settings. On the web,
+// Scan waits for a station tap (2 minutes, with a countdown).
+const SCAN_SECONDS = 120;
 
 class LaundryHubPanel extends HTMLElement {
   constructor() {
@@ -47,7 +50,7 @@ class LaundryHubPanel extends HTMLElement {
     if (first) this._init();
   }
   get hass() { return this._hass; }
-  set narrow(value) { this._narrow = value; }
+  set narrow(value) { this._narrow = value; this.toggleAttribute("narrow", Boolean(value)); }
   set panel(value) { this._panel = value; }
 
   async _init() {
@@ -162,7 +165,60 @@ class LaundryHubPanel extends HTMLElement {
     conn.addEventListener("ready", () => { this.state.reconnecting = false; this._load(); });
   }
 
+  // --- Scan (v0.3.3): wait for a station tap, like the app's iPhone scan ------------
+
+  _scanSheet() {
+    const lib = this.mods.lib;
+    const left = Math.max(0, Math.ceil((this.state.scan.until - Date.now()) / 1000));
+    const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    return `<div class="scrim" data-act="cancelScan"></div>
+      <div class="sheet full" role="dialog" aria-modal="true" aria-label="Scan" data-section="scan">
+        <div class="sheet-head"><h2>Tap a tag on any station</h2><button type="button" class="icon-btn" data-act="cancelScan" aria-label="Cancel">${lib.ICON.close}</button></div>
+        <div class="scan-wait"><div class="ring"><div>${lib.ICON.tag}</div></div>
+          <strong class="countdown" aria-live="off">${clock}</strong>
+          <span class="hint">Waiting for a station tap. A known garment opens; a new tag starts Add.</span></div>
+        <span class="hint">The web panel can't read NFC itself: use a tap station, or Scan in the iPhone app.</span>
+        <button type="button" class="btn" data-act="cancelScan">Cancel</button></div>`;
+  }
+
+  startScan() {
+    this.state.scan = { until: Date.now() + SCAN_SECONDS * 1000 };
+    clearInterval(this._scanTimer);
+    this._scanTimer = setInterval(() => {
+      if (!this.state.scan) { clearInterval(this._scanTimer); return; }
+      if (Date.now() >= this.state.scan.until) { this.state.scan = null; clearInterval(this._scanTimer); this.toast("No tag tapped"); }
+      const clock = this.shadowRoot.querySelector(".countdown");
+      if (clock && this.state.scan) {
+        const left = Math.max(0, Math.ceil((this.state.scan.until - Date.now()) / 1000));
+        clock.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      } else this.render();
+    }, 1000);
+    this.render();
+  }
+
+  cancelScan() {
+    this.state.scan = null;
+    clearInterval(this._scanTimer);
+    this.render();
+  }
+
+  _scanTap(tap) {
+    if (!this.state.scan) return false;
+    this.state.scan = null;
+    clearInterval(this._scanTimer);
+    if (tap.garment_id) {
+      this.state.garment = tap.garment_id;
+    } else if (tap.event_type === "unknown") {
+      this.state.tab = "add";
+      this.state.add = { ...this.state.add, step: 1 };
+      this.mods.add.onTap(this.ctx(), tap);
+    }
+    this.render();
+    return true;
+  }
+
   _onMessage(msg) {
+    if (msg.tap && this._scanTap(msg.tap)) { this._scheduleReload(); return; }
     if (msg.tap) this.mods.add.onTap(this.ctx(), msg.tap);
     if (msg.changed || msg.tap) this._scheduleReload();
   }
@@ -272,9 +328,13 @@ class LaundryHubPanel extends HTMLElement {
     const view = this.mods[this.state.tab] || this.mods.home;
     const toReview = this.data && ctx.wardrobe ? lib.unmatchedCards(this.data).length : 0;
     const badge = (t) => (t.id === "closet" && toReview ? `<span class="tab-badge" aria-label="${toReview} purchases to review">${toReview}</span>` : "");
-    const tabs = (cls) => TABS.map((t) => `
+    const tabButton = (t, cls) => `
       <button type="button" data-act="tab" data-tab="${t.id}" ${this.state.tab === t.id ? 'aria-current="page"' : ""}>
-        ${cls === "tabbar" ? lib.ICON[t.icon] : ""}<span>${t.label}</span>${badge(t)}</button>`).join("");
+        ${cls === "tabbar" ? lib.ICON[t.icon] : ""}<span>${t.label}</span>${badge(t)}</button>`;
+    const scanButton = `<button type="button" class="scan-fab" data-act="startScan" aria-label="Scan: wait for a station tap">${lib.ICON.scan}<span>Scan</span></button>`;
+    const tabs = (cls) => cls === "tabbar"
+      ? `${tabButton(TABS[0], cls)}${tabButton(TABS[1], cls)}<div class="scan-slot">${scanButton}</div>${tabButton(TABS[2], cls)}${tabButton(TABS[3], cls)}`
+      : `${TABS.map((t) => tabButton(t, cls)).join("")}<button type="button" class="scan-top" data-act="startScan">${lib.ICON.scan}<span>Scan</span></button>`;
     const body = this.data
       ? view.render(ctx)
       : this.state.loadError
@@ -287,6 +347,7 @@ class LaundryHubPanel extends HTMLElement {
         <nav class="tabbar" aria-label="Sections">${tabs("tabbar")}</nav>
         ${this.state.garment && this.data ? this.mods.detail.render(ctx) : ""}
         ${this.state.sheet && this.data ? this.mods.closet.renderSheet(ctx) : ""}
+        ${this.state.scan && this.data ? this._scanSheet() : ""}
         ${this.state.toast ? `<div class="toast ${this.state.toast.error ? "error" : ""}" role="status">${lib.esc(this.state.toast.text)}${this.state.toast.action ? ` <button type="button" class="toast-action" data-act="toastAction">${lib.esc(this.state.toast.action.label)}</button>` : ""}</div>` : ""}
         ${this.state.reconnecting ? `<div class="pill-status" role="status">Reconnecting…</div>` : ""}
       </div>`;
@@ -306,6 +367,8 @@ class LaundryHubPanel extends HTMLElement {
     const merged = {};
     for (const name of ["home", "closet", "add", "settings", "detail"]) Object.assign(merged, this.mods[name].actions || {});
     merged.tab = (ctx, el) => ctx.go(el.dataset.tab);
+    merged.startScan = () => this.startScan();
+    merged.cancelScan = () => this.cancelScan();
     merged.toastAction = async () => {
       const action = this.state.toast?.action;
       clearTimeout(this._toastTimer);

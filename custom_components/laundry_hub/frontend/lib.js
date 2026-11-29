@@ -51,6 +51,7 @@ export const ICON = {
   lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 12, 'class="lock" stroke-width="2.4"'),
   sparkle: svg('<path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>', 18),
   filter: svg('<path d="M4 6h16M7 12h10M10 18h4"/>', 18),
+  scan: svg('<path d="M7 8a6 6 0 0 1 0 8M10.5 9.5a3 3 0 0 1 0 5M14 6a9 9 0 0 1 0 12"/>', 24, 'stroke-width="2.2"'),
 };
 
 export const initials = (name) => {

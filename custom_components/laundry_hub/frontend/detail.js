@@ -246,10 +246,13 @@ export function render(ctx) {
         <div class="stack" style="gap:4px;min-width:0"><h1 style="margin:0;font-size:24px">${lib.esc(g.name)}</h1>
           <span class="sub">${lib.esc(owner)} · <span class="dot" style="display:inline-block;vertical-align:middle;background:${lib.rgb(bin?.color)}"></span> ${lib.esc(ctx.zoneName(g.wash_bin))} · ${lib.esc(ctx.zoneName(g.dry_type))}</span></div>
         ${statusChip(ctx, g)}</div>
-      ${quickActions(ctx, g)}${tagSection(ctx, g)}${lifecycleSection(ctx, g)}
+      ${/* v0.3.3: the app's section order: quick actions, actions, description,
+           details, purchase, tag, recent taps. */ ""}
+      ${quickActions(ctx, g)}${lifecycleSection(ctx, g)}
       ${state.editing === "basics" ? basicsForm(ctx, g) : ""}
       ${ctx.wardrobe ? wardrobeSection(ctx, g) : photosOff}
       ${g.notes && state.editing !== "basics" ? `<div class="card"><span class="sub">Notes</span><p style="margin:4px 0 0">${lib.esc(g.notes)}</p></div>` : ""}
+      ${tagSection(ctx, g)}
       <div class="card"><strong>Recent taps</strong>${taps.length ? `<ul class="events">${taps.map((t) => `<li><span>${lib.esc(EVENT_LABEL[t.event] || t.event)}${t.repeat ? " (again)" : ""} · ${lib.esc(lib.stationLabel(t.station))}</span><span class="sub">${lib.esc(lib.timeAgo(t.time))}</span></li>`).join("")}</ul>`
         : `<p class="hint" style="margin:6px 0 0">No taps yet.</p>`}</div>
     </div></div>`;

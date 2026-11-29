@@ -36,6 +36,8 @@ jobs:
         run: ruff check custom_components tests script
       - name: ruff format
         run: ruff format --check custom_components tests script
+      - name: Design tokens → tokens.css up to date
+        run: python script/gen_tokens.py --check
       - name: mypy --strict
         run: mypy --strict
       - name: yamllint
@@ -115,12 +117,21 @@ jobs:
           node-version: 22
       - run: npm install --no-save playwright@1.56.1 && npx playwright install --with-deps chromium
       - run: node tests/panel/smoke.mjs
+      - name: Panel ↔ iOS parity (390x844, light + dark; tab bar and Scan never move)
+        run: node tests/panel/parity.mjs
       - name: Panel screenshots (390x844 and 1280x800)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: panel-screenshots
           path: tests/panel/screenshots/
+          if-no-files-found: warn
+      - name: Panel mobile screenshots (iOS names)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel-mobile-screenshots
+          path: docs/screenshots/panel-mobile/
           if-no-files-found: warn
 
   firmware-host-tests:

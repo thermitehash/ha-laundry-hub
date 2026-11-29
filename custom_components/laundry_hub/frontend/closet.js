@@ -202,8 +202,30 @@ function groupControls(ctx, c) {
     ${historyList(ctx, c)}`;
 }
 
+// v0.3.3: Review mode, as in the app: one card at a time with big buttons
+// (the app's swipe actions: Match, New garment, Not clothing, Skip).
+function purchaseReview(ctx) {
+  const { lib, state } = ctx;
+  const cards = lib.unmatchedCards(ctx.data);
+  const i = state.review.index;
+  if (i >= cards.length) {
+    return `<div class="card empty" data-section="review-done"><strong>All reviewed</strong><span class="hint">Nothing else is waiting.</span>
+      <button type="button" class="btn" data-act="reviewDone">Done</button></div>`;
+  }
+  const c = cards[i];
+  const big = (act, label, extra = "", primary = false) => `<button type="button" class="btn block ${primary ? "primary" : ""}" data-act="${act}" data-card="${lib.esc(c.id)}" ${extra}>${label}</button>`;
+  return `<div class="stack" data-section="review"><div class="row"><span class="sub" style="flex:1">${i + 1} of ${cards.length}</span><button type="button" class="link" data-act="reviewDone">Done</button></div>
+    <div class="card inbox-item review-card">${lib.purchaseCard(c, { ownerName: ctx.personName })}</div>
+    ${big("openSheet", (c.remaining ?? c.quantity ?? 1) > 1 ? `Match one (${c.remaining ?? c.quantity} left)` : "Match to a garment", `data-kind="matchPurchase" data-field="${lib.esc(c.id)}"`, true)}
+    ${big("garmentFromCard", "New garment from this")}
+    ${big("triedReturning", "Tried — returning")}
+    ${big("reviewNotClothing", "Not clothing")}
+    ${big("reviewSkip", "Skip")}</div>`;
+}
+
 function purchasesInbox(ctx) {
   const { lib, data, state } = ctx;
+  if (state.review) return purchaseReview(ctx);
   const status = data.purchases || {};
   const archivedView = Boolean(state.filters.archivedPurchases);
   const archived = status.archived || [];
@@ -232,9 +254,10 @@ function purchasesInbox(ctx) {
     : `<div class="card inbox-item">${lib.purchaseCard(c, { ownerName: ctx.personName })}${actionsFor(c)}</div>`;
   const list = cards.length ? `<div class="inbox">${cards.map(item).join("")}</div>` : empty;
   const chips = `<div class="chips" role="group" aria-label="Purchase views">
-      <button type="button" class="chip" data-act="purchasesView" data-view="new" aria-pressed="${!archivedView}">Waiting <span class="count">${waiting.length}</span></button>
+      <button type="button" class="chip" data-act="purchasesView" data-view="new" aria-pressed="${!archivedView}">To review <span class="count">${waiting.length}</span></button>
       <button type="button" class="chip" data-act="purchasesView" data-view="archived" aria-pressed="${archivedView}">Archived <span class="count">${archived.length}</span></button>
-      ${archivedView ? "" : `<button type="button" class="chip" data-act="togglePurchaseSelectMode" aria-pressed="${psel.on}">${psel.on ? "Done" : "Select"}</button>`}</div>`;
+      ${archivedView ? "" : `<button type="button" class="chip" data-act="togglePurchaseSelectMode" aria-pressed="${psel.on}">${psel.on ? "Done" : "Select"}</button>`}
+      ${archivedView || !waiting.length ? "" : `<button type="button" class="chip" data-act="reviewStart">Review</button>`}</div>`;
   const bar = psel.on && !archivedView ? `<div class="actionbar" role="region" aria-label="Selection actions">
       <div class="row wrap"><strong>${psel.ids.size} selected</strong><span class="spacer"></span>
       <button type="button" class="chip tall" data-act="openSheet" data-kind="assignPurchase" data-field="__selected" ${psel.ids.size ? "" : "disabled"}>Assign to…</button></div></div>` : "";
@@ -545,6 +568,12 @@ export const actions = {
   },
   search(ctx, el) { ctx.state.filters.q = el.value; ctx.render(); },
   tagFilter(ctx, el) { ctx.state.filters.tag = ctx.state.filters.tag === el.dataset.value ? null : el.dataset.value; ctx.render(); },
+  reviewStart: (ctx) => ctx.update({ review: { index: 0 } }),
+  reviewDone: (ctx) => ctx.update({ review: null }),
+  reviewSkip: (ctx) => ctx.update({ review: { index: (ctx.state.review?.index || 0) + 1 } }),
+  async reviewNotClothing(ctx, el) {
+    if (await ctx.ws("purchases/dismiss", { card_id: el.dataset.card, not_clothing: true })) { ctx.toast("Marked not clothing"); ctx.reload(); }
+  },
   toggleTryons(ctx) {
     ctx.state.filters.tryons = !ctx.state.filters.tryons;
     ctx.state.filters.purchases = false;
@@ -606,6 +635,7 @@ export const actions = {
   togglePurchases(ctx) {
     ctx.state.filters.purchases = !ctx.state.filters.purchases;
     ctx.state.filters.archivedPurchases = false;
+    ctx.state.review = null;
     ctx.render();
   },
   purchasesView(ctx, el) { ctx.state.filters.archivedPurchases = el.dataset.view === "archived"; ctx.render(); },

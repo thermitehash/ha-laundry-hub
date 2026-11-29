@@ -135,9 +135,14 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 
 ## Laundry Hub panel
 
-The **Laundry Hub** sidebar panel (at `/laundry`) is admin-only and built for phones first: a bottom tab bar on
-phones, a top bar on wide screens. It follows Home Assistant's light and dark mode, and taps,
-moves and new garments appear without a refresh.
+The **Laundry Hub** sidebar panel (at `/laundry`) is built for phones first and matches the
+iPhone app (v0.3.3). On phones (≤ 600 px) it has the app's tab bar, Home · Closet · **Scan** ·
+Add · Settings, with a raised Scan button that waits for a station tap. Wider screens get a top
+bar. It uses the shared Linen & Teal look in light and dark mode ("Follow HA theme" in
+Configure switches to your Home Assistant theme), and taps, moves and new garments appear
+without a refresh. Design spec: [`design/tokens.json`](design/tokens.json) and
+[`design/components.md`](design/components.md). Differences from the app:
+[`docs/parity.md`](docs/parity.md).
 
 - **Home**: a tile per closet and wash bin with a count and cover photos, drying items, and a
   card for missing garments. Tap a tile to open those garments in Closet.

@@ -1,33 +1,40 @@
 /*
- * Hub design tokens v1: shared by Laundry Hub and Pantry Hub.
- * Docs: docs/design/tokens.md. Approved mockups: "One family, two personalities".
- *
- * Structure tokens (--hub-*) are identical in every app. Each app sets its own
- * accent palette (Laundry: --lh-*, Pantry: --ph-*) and maps it onto --app-*.
- * Surfaces and text come from Home Assistant theme variables so light and dark
- * mode follow HA; the Hub values are the fallbacks.
+ * Hub design tokens v2: Linen & Teal.
+ * GENERATED from design/tokens.json by script/gen_tokens.py: do not edit.
+ * Structure tokens (--hub-*) are shared by every Hub app; the Laundry
+ * palette (--lh-*) is mapped onto --app-*. The default look is the shared
+ * palette; [follow-ha] uses the Home Assistant theme instead.
  */
 :host,
 :root {
-  /* Type: Inter, falling back to the system UI font (no web font download). */
   --hub-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --hub-text-xs: 11px;
   --hub-text-sm: 13px;
   --hub-text-md: 16px;
   --hub-text-lg: 20px;
   --hub-text-xl: 28px;
-  /* Spacing scale */
   --hub-space-1: 4px;
   --hub-space-2: 8px;
   --hub-space-3: 12px;
   --hub-space-4: 16px;
   --hub-space-5: 24px;
   --hub-space-6: 32px;
-  /* Radius: controls / cards / chips */
   --hub-radius-control: 12px;
   --hub-radius-card: 16px;
+  --hub-radius-sheet: 20px;
   --hub-radius-pill: 999px;
+  --hub-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --hub-shadow-sheet: 0 -8px 24px rgba(0, 0, 0, 0.18);
+  --hub-shadow-raised: 0 6px 16px rgba(31, 111, 139, 0.35);
   --hub-touch: 44px;
-  /* Neutrals and status (shared) */
+  --lh-accent: #1f6f8b;
+  --lh-accent-pressed: #155468;
+  --lh-accent-tint: #e2eff3;
+  --lh-on-accent: #ffffff;
+  --lh-surface: #f3f7f8;
+  --lh-card: #ffffff;
+  --lh-border: #dce6e9;
+  --lh-border-strong: #c5d6db;
   --hub-ink: #1c1b19;
   --hub-muted: #5c5953;
   --hub-ground: #f6f5f2;
@@ -35,17 +42,12 @@
   --hub-warn: #9a6412;
   --hub-problem: #b3261e;
   --hub-warn-tint: #fbefd9;
-
-  /* Laundry palette "Linen & Teal" */
-  --lh-accent: #1f6f8b;
-  --lh-accent-pressed: #155468;
-  --lh-accent-tint: #e2eff3;
-  --lh-surface: #f3f7f8;
-  --lh-border: #dce6e9;
-  --lh-border-strong: #c5d6db;
-  --lh-on-accent: #ffffff;
-
-  /* App mapping (Pantry Hub maps --ph-* here instead) */
+  --lh-state-put-away: #2e7d4f;
+  --lh-state-wearing: #1f6f8b;
+  --lh-state-in-wash: #3d6fb3;
+  --lh-state-drying: #9a6412;
+  --lh-state-missing: #b3261e;
+  --lh-state-new: #5c5953;
   --app-accent: var(--lh-accent);
   --app-accent-pressed: var(--lh-accent-pressed);
   --app-accent-tint: var(--lh-accent-tint);
@@ -53,29 +55,46 @@
   --app-border: var(--lh-border);
   --app-border-strong: var(--lh-border-strong);
   --app-on-accent: var(--lh-on-accent);
-
-  /* Surfaces and text follow HA theme variables */
-  --hub-card: var(--card-background-color, #ffffff);
-  --hub-text: var(--primary-text-color, var(--hub-ink));
-  --hub-text-muted: var(--secondary-text-color, var(--hub-muted));
-  --hub-divider: var(--divider-color, var(--app-border));
+  --app-card: var(--lh-card);
+  --hub-card: var(--app-card);
+  --hub-text: var(--hub-ink);
+  --hub-text-muted: var(--hub-muted);
+  --hub-divider: var(--app-border);
   --hub-page: var(--app-surface);
 }
 
-/* Dark mode: same hues, accent lightened ~15%, surfaces from HA. */
+/* Dark mode: the same hues, accent lightened ~15 %. */
 :host([dark]) {
   --lh-accent: #41859d;
   --lh-accent-pressed: #6aa3b7;
   --lh-accent-tint: #1d3640;
-  --lh-surface: var(--primary-background-color, #111618);
+  --lh-on-accent: #ffffff;
+  --lh-surface: #111618;
+  --lh-card: #1a2124;
   --lh-border: #2c3a3f;
   --lh-border-strong: #3d5058;
+  --hub-ink: #ecedee;
+  --hub-muted: #a3a7a9;
+  --hub-ground: #161b1d;
+  --hub-ok: #5db07f;
+  --hub-warn: #e0a64a;
+  --hub-problem: #f2867f;
   --hub-warn-tint: #3a2c13;
-  --hub-page: var(--primary-background-color, #111618);
+  --lh-state-put-away: #5db07f;
+  --lh-state-wearing: #41859d;
+  --lh-state-in-wash: #7ea7e0;
+  --lh-state-drying: #e0a64a;
+  --lh-state-missing: #f2867f;
+  --lh-state-new: #a3a7a9;
 }
 
-/* Optional: follow the HA theme's primary colour (off by default). */
+/* Optional: follow the Home Assistant theme (accent and surfaces). */
 :host([follow-ha]) {
   --app-accent: var(--primary-color, var(--lh-accent));
   --app-accent-pressed: var(--dark-primary-color, var(--primary-color, var(--lh-accent-pressed)));
+  --hub-card: var(--card-background-color, var(--app-card));
+  --hub-text: var(--primary-text-color, var(--hub-ink));
+  --hub-text-muted: var(--secondary-text-color, var(--hub-muted));
+  --hub-divider: var(--divider-color, var(--app-border));
+  --hub-page: var(--primary-background-color, var(--app-surface));
 }

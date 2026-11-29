@@ -217,13 +217,22 @@ class Suggester:
         return out
 
     def neglect(self, garment: Garment, now: datetime) -> float:
-        """0..1: how overdue a wear is (uniforms: never)."""
+        """0..1: how overdue a wear is (uniforms: never).
+
+        The clock counts eligible days: days the garment was clean, active and
+        in season (v0.3.3). Until the daily count has started for a garment,
+        calendar days since its last wear stand in.
+        """
         if garment.uniform:
             return 0.0
-        from .hub import last_worn  # noqa: PLC0415
+        state = garment.suggest_state or {}
+        if state.get("eligible_on"):
+            days = float(state.get("eligible_days") or 0)
+        else:
+            from .hub import last_worn  # noqa: PLC0415
 
-        last = dt_util.parse_datetime(last_worn(garment) or "") or garment.created
-        days = _days_since(last, now)
+            last = dt_util.parse_datetime(last_worn(garment) or "") or garment.created
+            days = _days_since(last, now)
         full = OCCASION_FULL if garment.wear_for == "occasion" else NEGLECT_FULL
         return max(0.0, min(1.0, (days - NEGLECT_START) / (full - NEGLECT_START)))
 
@@ -571,16 +580,29 @@ class Suggester:
         garment.suggest_state = state
 
     def count_eligible_day(self, now: datetime) -> None:
-        """Once a day: each available, non-uniform garment had one more chance."""
-        today = dt_util.as_local(now).date().isoformat()
+        """Once a day: each clean, active, in-season, non-uniform garment had a chance.
+
+        The first count seeds the clock with the days since the last wear, so
+        upgrading doesn't reset everything to zero.
+        """
+        from .hub import last_worn  # noqa: PLC0415
+
+        local = dt_util.as_local(now)
+        today = local.date().isoformat()
+        season = _SEASON[local.month]
         for g in self.hub.catalog.garments.values():
             if g.lifecycle != "active" or g.uniform or g.state != STATE_PUT_AWAY:
                 continue
             state = dict(g.suggest_state or {})
             if state.get("eligible_on") == today:
                 continue
+            if not state.get("eligible_on"):
+                last = dt_util.parse_datetime(last_worn(g) or "") or g.created
+                state["eligible_days"] = int(_days_since(last, now)) if last else 0
+            seasons = (g.description or {}).get("seasons") or []
             state["eligible_on"] = today
-            state["eligible_days"] = int(state.get("eligible_days") or 0) + 1
+            if not seasons or season in seasons:
+                state["eligible_days"] = int(state.get("eligible_days") or 0) + 1
             g.suggest_state = state
         self.hub.catalog.schedule_save()
 

@@ -21,10 +21,15 @@ from custom_components.laundry_hub.fit import FitTracker
 from custom_components.laundry_hub.hub import cost_per_wear, wear_entries
 
 from .test_app_api import ALEX, SAM, Client
-from .test_v026 import setup
+from .test_v026 import setup as _setup
 from .test_v028 import CLIENT_ID, zones
 
 UID = "04A1B2C3"
+
+
+async def setup(hass: HomeAssistant, **options: Any) -> Any:
+    """The v0.2.6 test setup without purchase emails (no background IMAP check)."""
+    return await _setup(hass, connected=False, **options)
 
 
 @pytest.fixture(autouse=True)
