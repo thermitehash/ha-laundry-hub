@@ -18,10 +18,15 @@ from custom_components.laundry_hub.tryons import email_is_return, order_number
 from .fake_imap import FakeImap, load
 from .test_app_api import ALEX, SAM, Client
 from .test_purchases import PASSWORD, setup_hub
-from .test_v026 import setup, stored_card
+from .test_v026 import setup as _setup, stored_card
 from .test_v028 import CLIENT_ID
 
 GEN = "custom_components.laundry_hub.describe._generate_data"
+
+
+async def setup(hass: HomeAssistant, **options: Any) -> Any:
+    """The v0.2.6 test setup without purchase emails (no background IMAP check)."""
+    return await _setup(hass, connected=False, **options)
 
 
 @pytest.fixture(autouse=True)

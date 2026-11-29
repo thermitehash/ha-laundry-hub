@@ -16,10 +16,15 @@ from custom_components.laundry_hub.schedule import classify_event
 from custom_components.laundry_hub.suggest import slot_of
 
 from .test_app_api import ALEX, SAM, Client
-from .test_v026 import setup
+from .test_v026 import setup as _setup
 from .test_v028 import CLIENT_ID
 
 GEN = "custom_components.laundry_hub.describe._generate_data"
+
+
+async def setup(hass: HomeAssistant, **options: Any) -> Any:
+    """The v0.2.6 test setup without purchase emails (no background IMAP check)."""
+    return await _setup(hass, connected=False, **options)
 
 
 @pytest.fixture(autouse=True)
