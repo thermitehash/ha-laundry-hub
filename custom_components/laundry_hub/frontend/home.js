@@ -90,6 +90,57 @@ function stillWantCards(ctx, garments) {
     <div class="row wrap">${[["keep", "Keep"], ["store", "Store"], ["donate", "Donate"], ["sell", "Sell"]].map(([c, label]) => `<button type="button" class="btn small" data-act="stillWant" data-garment="${g.id}" data-choice="${c}">${label}</button>`).join("")}</div></div>`).join("");
 }
 
+// v0.3.8: "Wash a bin": the plan (wash settings, split by dry type) and the load.
+const PHASE_LABEL = { washing: "Washing", drying: "Drying", done: "Done" };
+const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+
+function refThumbs(ctx, refs) {
+  const { lib, data } = ctx;
+  return `<div class="row wrap" style="gap:6px">${refs.map((r) => {
+    const g = data.garments.find((x) => x.id === r.id);
+    const url = r.photo_url || (g ? lib.coverThumb(g) : null);
+    return `<span class="chip small" title="${lib.esc(r.name)}">${url ? `<img src="${lib.esc(url)}" alt="" style="width:22px;height:22px;object-fit:cover;border-radius:6px">` : ""}${lib.esc(r.name)}${r.suggested ? ' <span class="sub">(suggested)</span>' : ""}</span>`;
+  }).join("")}</div>`;
+}
+
+function planBody(ctx, plan) {
+  const { lib } = ctx;
+  const m = plan.machine;
+  const t = plan.take_out;
+  return `<span class="sub" data-section="wash-settings">${lib.esc(plan.wash_summary)} · about ${plan.cycle_minutes} min</span>
+    ${plan.notes ? `<span class="hint" style="margin:0">${lib.esc(plan.notes)}</span>` : ""}
+    ${m.count ? `<strong>${lib.esc(m.text)}</strong>${m.reason ? `<span class="sub">${lib.esc(m.reason)}</span>` : ""}${refThumbs(ctx, m.garments)}` : ""}
+    ${t.count ? `<strong>${lib.esc(t.text)}</strong>${t.groups.map((g) => `<span class="sub">${lib.esc(g.name)} (${g.count}): ${lib.esc(g.instructions)}</span>${refThumbs(ctx, g.garments)}`).join("")}` : ""}
+    ${plan.suggested ? `<span class="hint" style="margin:0">${plan.suggested} with care still suggested</span>` : ""}`;
+}
+
+function washCard(ctx, inWash) {
+  const { lib, data, state } = ctx;
+  const load = data.load;
+  if (load && load.phase !== "done") {
+    const machine = load.machine || [];
+    const take = load.take_out || [];
+    const ends = load.phase === "washing" ? load.wash_ends : load.ends;
+    return `<div class="card stack" data-section="load">
+      <div class="row"><strong style="flex:1">${lib.esc(load.name)} · ${PHASE_LABEL[load.phase] || load.phase}</strong>
+        ${ends ? `<span class="sub">until about ${lib.esc(hhmm(ends))}</span>` : ""}</div>
+      <span class="sub">${load.mode === "manual" ? "Timer" : load.mode === "power" ? "Power sensor" : "Following the washer"}${load.combo ? " · washer-dryer" : ""}</span>
+      ${machine.length ? `<span class="sub">Dry in machine: ${machine.length}${load.dry && load.dry.label ? ` (${lib.esc(load.dry.label)})` : ""}${load.dry && load.dry.reason ? ` · ${lib.esc(load.dry.reason)}` : ""}</span>${refThumbs(ctx, machine)}` : ""}
+      ${take.length ? `<span class="sub">Take out before drying: ${take.length}${load.take_out_text ? ` — ${lib.esc(load.take_out_text)}` : ""}</span>${refThumbs(ctx, take)}` : ""}
+      <div class="row wrap">
+        ${load.phase === "washing" && machine.length ? `<button type="button" class="btn small" data-act="loadDone" data-step="wash">Wash done</button>` : ""}
+        <button type="button" class="btn small primary" data-act="loadDone" data-step="all">Load done</button>
+        <button type="button" class="link" data-act="loadCancel">Cancel</button></div></div>`;
+  }
+  const bins = data.wash_bins.map((b) => ({ b, n: inWash.filter((g) => g.wash_bin === b.id).length })).filter((x) => x.n);
+  if (!bins.length) return load && load.phase === "done" ? `<div class="card row" data-section="load"><span style="flex:1">${lib.esc(load.name)} is done.</span><button type="button" class="link" data-act="loadCancel">Dismiss</button></div>` : "";
+  const plan = state.washPlan;
+  return `<div class="card stack" data-section="wash-bin"><strong>Wash a bin</strong>
+    <div class="chips wrap">${bins.map(({ b, n }) => `<button type="button" class="chip" data-act="washPlan" data-bin="${b.id}" aria-pressed="${plan && plan.wash_bin === b.id}">${lib.esc(b.name)} · ${n}</button>`).join("")}</div>
+    ${plan ? `${planBody(ctx, plan)}<div class="row wrap"><button type="button" class="btn primary" data-act="loadStart" data-bin="${plan.wash_bin}">Start load</button></div>` : `<span class="hint" style="margin:0">Pick a bin to see its washer settings and what dries how.</span>`}
+    ${load && load.phase === "done" ? `<span class="sub">${lib.esc(load.name)} is done. <button type="button" class="link" data-act="loadCancel">Dismiss</button></span>` : ""}</div>`;
+}
+
 export function render(ctx) {
   const { lib, data } = ctx;
   const garments = data.garments.filter(active);
@@ -143,7 +194,7 @@ export function render(ctx) {
   const retire = garments.filter((g) => g.retire_suggested).slice(0, 1).map((g) => ctx.mods.detail.retireCard(ctx, g)).join("");
 
   return `${head}
-    <div class="stack">${purchases}${attention}${todayCard(ctx)}${fit}${retire}${stillWantCards(ctx, garments)}</div>
+    <div class="stack">${purchases}${attention}${washCard(ctx, inWash)}${todayCard(ctx)}${fit}${retire}${stillWantCards(ctx, garments)}</div>
     <div class="two-col">
       <section><h2 class="section-label">Closets</h2><div class="tiles">${closets}${outTile}</div>
         <h2 class="section-label">Drying</h2><div class="tiles">${dryTile}</div></section>
@@ -152,6 +203,21 @@ export function render(ctx) {
 }
 
 export const actions = {
+  async washPlan(ctx, el) {
+    const plan = await ctx.ws("load/plan", { wash_bin: el.dataset.bin });
+    if (plan) ctx.update({ washPlan: plan });
+  },
+  async loadStart(ctx, el) {
+    const res = await ctx.ws("load/start", { wash_bin: el.dataset.bin });
+    if (res) { ctx.state.washPlan = null; ctx.toast(`${res.load.name}: load started`); ctx.reload(); }
+  },
+  async loadDone(ctx, el) {
+    const res = await ctx.ws("load/done", { step: el.dataset.step });
+    if (res) { ctx.toast(el.dataset.step === "wash" ? "Take out the air-dry garments" : "Load done"); ctx.reload(); }
+  },
+  async loadCancel(ctx) {
+    if (await ctx.ws("load/cancel", {})) ctx.reload();
+  },
   suggestWho: (ctx, el) => ctx.update({ suggestOwner: el.dataset.owner }),
   async suggest(ctx, el) {
     ctx.state.busy = { ...(ctx.state.busy || {}), suggest: el.dataset.context };

@@ -168,6 +168,23 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 - Nothing is blocked while care is a suggestion; it's marked "(suggested)". The AI only
   sees the garment's facts and your bin names, never fit, weight or measurements.
 
+## Washer and dryer settings (v0.3.8)
+
+- **Every wash bin carries its washer settings:** cycle, water temperature, spin, soil, detergent, softener/bleach
+  compartment, bubble soak, extra rinse, wrinkle prevent, cycle length and handling notes.
+- **Every dry type carries its dryer settings:** heat, dryness and time, or hang / lay flat / drip-dry
+  instructions.
+- Both have sensible defaults by name and are edited in Settings.
+- **Drying is per garment:** "Wash a bin" on Home splits the load by each garment's dry type, with photos: "Dry
+  in machine: 9 (Low, Normal dry)", "Take out before drying: 3 — hang 2, lay flat 1".
+- **Washer-dryers:** the dry phase uses the gentlest heat any garment allows, and your phone lists what to take
+  out when the spin ends. Afterwards machine-dried things are clean; hung things are drying until you tap them.
+- **Settings → Washer:**
+  - Pick your washer and its entities are found automatically: SmartThings, Home Connect, LG ThinQ, GE Home and
+    Miele; Whirlpool is status only. Any role can be changed by hand.
+  - Starting a load can put the bin's settings on the washer. Remote start is opt-in.
+  - No integration? Use a smart plug's power sensor, or Manual mode (Start load / Load done with a timer).
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is built for phones first and matches the

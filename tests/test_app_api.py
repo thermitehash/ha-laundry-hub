@@ -348,12 +348,25 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "care/suggest": {"garment_id": gid},
         "care/rules": {},
         "care/rule_delete": {"rule_id": "nope"},
+        # v0.3.8: washer settings, the washer link and loads.
+        "zone/settings": {"zone_id": _bin(hub), "settings": {"cycle": "Normal"}},
+        "washer/devices": {},
+        "washer/detect": {"device_id": "nope"},
+        "washer/config": {},
+        "load/plan": {"wash_bin": _bin(hub)},
+        "load/start": {"wash_bin": _bin(hub)},
+        "load/done": {},
+        "load/cancel": {},
         "garment/wear_undo": {"garment_id": gid, "wear_id": "w"},
         "garment/attach_tag": {"garment_id": gid},
         "garment/attach_cancel": {"garment_id": gid},
         "garment/remove_tag": {"garment_id": gid, "uid": "DEADBEEF"},
         "unknown/link_candidates": {},
     }
+
+
+def _bin(hub: Any) -> str:
+    return next(z.id for z in hub.zones.values() if z.type == "wash_bin")
 
 
 def registered(hass: HomeAssistant) -> dict[str, Any]:
@@ -400,6 +413,8 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         "garment/refresh_from_link", "garment/drafts", "purchases/new_garment",
         # v0.3.7: confirming care on their own garments; reading the rules.
         "care/confirm", "care/bulk_confirm", "care/suggest", "care/rules",
+        # v0.3.8: the household runs loads; set-up stays with admins.
+        "load/plan", "load/start", "load/done", "load/cancel",
     }  # fmt: skip
 
 

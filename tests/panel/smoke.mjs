@@ -395,7 +395,72 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.waitForTimeout(400);
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
 
+  // v0.3.8: "Wash a bin" (plan split by dry type, Start load), the load card
+  // (Wash done / Load done), bin and dry-type settings, the washer set-up.
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.wash_bins[0].settings = { cycle: "Normal", water_temperature: "cold", spin: "medium", soil: "normal", detergent: "standard", softener: "none", bubble_soak: false, extra_rinse: false, wrinkle_prevent: false, cycle_minutes: 60, notes: "Inside out" };
+    p.wash_bins[0].summary = "Normal · Cold · Medium spin · Detergent standard";
+    p.dry_types[0].settings = { method: "hang", cycle: "", heat: null, dryness: null, minutes: null, instructions: "Hang on a hanger" };
+    p.dry_types[0].summary = "Hang on a hanger";
+    p.washer = { mode: "manual", device_id: null, roles: { job_state: null, spin: null }, role_labels: { job_state: "Job / phase", spin: "Spin" }, combo: false, apply_settings: true, remote_start: false, power_entity: null, power_threshold: 5, status: {} };
+    p.load = null;
+    const g02 = p.garments.find((g) => g.id === "g02");
+    window.__g02 = { state: g02.state, wash_bin: g02.wash_bin, lifecycle: g02.lifecycle };
+    Object.assign(g02, { state: "in_wash", wash_bin: "b1", lifecycle: "active" });
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Wash a bin")) fail(`${tag}: wash a bin card`);
+  await click(page, '[data-act="washPlan"][data-bin="b1"]'); await settle(page);
+  t = await text(page);
+  for (const s of ["Normal · Cold · Medium spin", "Dry in machine: 1 (Low, Less dry)", "Low because of the Black leggings", "Take out before drying: 2 — hang 1, lay flat 1", "Hang rod (1): Hang on a hanger", "(suggested)"]) if (!t.includes(s)) fail(`${tag} wash plan: missing "${s}"`);
+  await noHScroll(page, `${tag} wash plan`);
+  await shot(page, `${tag}-wash-plan`);
+  await click(page, '[data-act="loadStart"][data-bin="b1"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/load/start").pop());
+  if (!uc || uc.wash_bin !== "b1") fail(`${tag}: load start ${JSON.stringify(uc)}`);
+  await page.evaluate(() => {
+    window.__payload.load = { name: "Darks", phase: "washing", mode: "manual", combo: true, wash_ends: new Date(Date.now() + 3600e3).toISOString(),
+      dry: { label: "Low, Less dry", reason: "Low because of the Black leggings" }, machine: [{ id: "g02", name: "Red sweater" }], take_out: [{ id: "g01", name: "Navy cardigan" }], take_out_text: "Navy cardigan: hang" };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  t = await text(page);
+  for (const s of ["Darks · Washing", "washer-dryer", "Take out before drying: 1 — Navy cardigan: hang", "Wash done", "Load done"]) if (!t.includes(s)) fail(`${tag} load card: missing "${s}"`);
+  await shot(page, `${tag}-load`);
+  await click(page, '[data-act="loadDone"][data-step="wash"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/load/done").pop());
+  if (!uc || uc.step !== "wash") fail(`${tag}: wash done ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { window.__payload.load = null; window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Normal · Cold · Medium spin") || !t.includes("No washer linked")) fail(`${tag}: settings washer/bins`);
+  await click(page, '[data-act="editZone"][data-zone="b1"]'); await settle(page);
+  await sr(page, "const f = root.querySelector('form[data-submit=saveZone][data-zone=b1]'); f.querySelector('select[name=water_temperature]').value = 'warm'; f.querySelector('input[name=bubble_soak]').checked = true; f.requestSubmit();");
+  await page.waitForTimeout(200);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/zone/settings").pop());
+  if (!uc || uc.zone_id !== "b1" || uc.settings.water_temperature !== "warm" || uc.settings.bubble_soak !== true || uc.settings.cycle_minutes !== 60) fail(`${tag}: zone settings ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="findWasher"]'); await settle(page);
+  await click(page, '[data-act="pickWasher"][data-device="dev1"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
+  if (!uc || uc.device_id !== "dev1" || uc.mode !== "device") fail(`${tag}: pick washer ${JSON.stringify(uc)}`);
+  t = await text(page);
+  if (!t.includes("Laundry Hub filled these from Washer") || !t.includes("Job / phase")) fail(`${tag}: washer roles`);
+  await noHScroll(page, `${tag} washer`);
+  await shot(page, `${tag}-washer`);
+  await sr(page, "const f = root.querySelector('form[data-submit=saveRoles]'); f.querySelector('select[name=role_spin]').value = 'select.washer_spin_level'; f.requestSubmit();");
+  await page.waitForTimeout(200);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/washer/config").pop());
+  if (!uc || !uc.roles || uc.roles.spin !== "select.washer_spin_level") fail(`${tag}: save roles ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { const p = window.__payload; p.washer = { mode: "manual", roles: {}, role_labels: {}, status: {} }; Object.assign(p.garments.find((g) => g.id === "g02"), window.__g02); window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
 
+  // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
   // a screenshot when blocked, the drafts queue, and the garment's store page.
   await page.evaluate(() => { window.__clip = "https://shop.example.com/products/ferrosi-pants?utm_source=ig"; });
   await click(page, '[data-act="tab"][data-tab="add"]'); await page.waitForTimeout(300);

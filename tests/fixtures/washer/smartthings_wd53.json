@@ -1,0 +1,30 @@
+{
+  "device": {"name": "Washer", "manufacturer": "Samsung Electronics", "model": "AWM-US-M64-24-WD80", "model_id": "WD53DBA900HZA1", "integration": "smartthings"},
+  "entities": [
+    {"entity_id": "sensor.washer_energy", "original_name": "Energy", "translation_key": null, "state": "1234.5", "attributes": {"device_class": "energy", "unit_of_measurement": "kWh"}},
+    {"entity_id": "sensor.washer_power", "original_name": "Power", "translation_key": null, "state": "0", "attributes": {"device_class": "power", "unit_of_measurement": "W", "state_class": "measurement"}},
+    {"entity_id": "sensor.washer_deltaenergy", "original_name": "Energy difference", "translation_key": "energy_difference", "state": "0", "attributes": {"unit_of_measurement": "kWh"}},
+    {"entity_id": "sensor.washer_powerenergy", "original_name": "Power energy", "translation_key": "power_energy", "state": "0", "attributes": {"unit_of_measurement": "kWh"}},
+    {"entity_id": "sensor.washer_energysaved", "original_name": "Energy saved", "translation_key": "energy_saved", "state": "0", "attributes": {"unit_of_measurement": "kWh"}},
+    {"entity_id": "sensor.washer_washer_machine_state", "original_name": "Machine state", "translation_key": "washer_machine_state", "state": "stop", "attributes": {"device_class": "enum", "options": ["pause", "run", "stop"]}},
+    {"entity_id": "sensor.washer_washer_job_state", "original_name": "Job state", "translation_key": "washer_job_state", "state": "none", "attributes": {"device_class": "enum", "options": ["air_wash", "ai_rinse", "ai_spin", "ai_wash", "cooling", "delay_wash", "drying", "finish", "none", "pre_wash", "rinse", "spin", "wash", "weight_sensing", "wrinkle_prevent", "freeze_protection"]}},
+    {"entity_id": "sensor.washer_washer_completion_time", "original_name": "Completion time", "translation_key": "completion_time", "state": "2026-11-28T15:39:51+00:00", "attributes": {"device_class": "timestamp"}},
+    {"entity_id": "sensor.washer_energy_meter", "original_name": "Energy Meter", "translation_key": null, "state": "1234.5", "attributes": {"device_class": "energy", "unit_of_measurement": "kWh"}},
+    {"entity_id": "sensor.washer_power_meter", "original_name": "Power Meter", "translation_key": null, "state": "unavailable", "attributes": {"device_class": "power", "unit_of_measurement": "W", "state_class": "measurement"}},
+    {"entity_id": "switch.washer", "original_name": null, "translation_key": null, "state": "off", "attributes": {}},
+    {"entity_id": "binary_sensor.washer_wrinkle_prevent_active", "original_name": "Wrinkle prevent active", "translation_key": "dryer_wrinkle_prevent_active", "entity_category": "diagnostic", "state": "off", "attributes": {}},
+    {"entity_id": "binary_sensor.washer_child_lock", "original_name": "Child lock", "translation_key": "child_lock", "state": "off", "attributes": {}},
+    {"entity_id": "binary_sensor.washer_remote_control", "original_name": "Remote control", "translation_key": "remote_control", "state": "off", "attributes": {}},
+    {"entity_id": "binary_sensor.washer_power", "original_name": "Power", "translation_key": null, "state": "off", "attributes": {}},
+    {"entity_id": "select.washer_detergent_dispense_amount", "original_name": "Detergent dispense amount", "translation_key": "detergent_amount", "entity_category": "config", "state": "standard", "attributes": {"options": ["none", "less", "standard", "extra"]}},
+    {"entity_id": "select.washer", "original_name": null, "translation_key": "operating_state", "state": "stop", "attributes": {"options": ["stop", "run", "pause"]}},
+    {"entity_id": "select.washer_flexible_compartment_dispense_amount", "original_name": "Flexible compartment dispense amount", "translation_key": "flexible_detergent_amount", "entity_category": "config", "state": "none", "attributes": {"options": ["none", "less", "standard", "extra"]}},
+    {"entity_id": "sensor.washer_water_consumption", "original_name": "Water consumption", "translation_key": "water_consumption", "state": "12.3", "attributes": {"unit_of_measurement": "gal"}},
+    {"entity_id": "switch.washer_wrinkle_prevent", "original_name": "Wrinkle prevent", "translation_key": "wrinkle_prevent", "entity_category": "config", "state": "off", "attributes": {}},
+    {"entity_id": "switch.washer_bubble_soak", "original_name": "Bubble Soak", "translation_key": "bubble_soak", "entity_category": "config", "state": "off", "attributes": {}},
+    {"entity_id": "select.washer_spin_level", "original_name": "Spin level", "translation_key": "spin_level", "entity_category": "config", "state": "extra_high", "attributes": {"options": ["rinse_hold", "no_spin", "extra_low", "low", "medium", "high", "extra_high"]}},
+    {"entity_id": "select.washer_soil_level", "original_name": "Soil level", "translation_key": "soil_level", "entity_category": "config", "state": "normal", "attributes": {"options": ["none", "extra_light", "light", "normal", "heavy", "extra_heavy"]}},
+    {"entity_id": "select.washer_water_temperature", "original_name": "Water temperature", "translation_key": "water_temperature", "entity_category": "config", "state": "cold", "attributes": {"options": ["none", "tap_cold", "cold", "warm", "hot", "extra_hot"]}},
+    {"entity_id": "sensor.laundry_room_washer_progress", "original_name": "Progress", "translation_key": "washer_progress", "state": "1", "attributes": {"unit_of_measurement": "%", "state_class": "measurement"}}
+  ]
+}

@@ -1,3 +1,58 @@
+# Decisions (v0.3.8)
+
+The request said "add to v0.3.7, or ship as v0.3.8 if v0.3.7 is already scoped".
+- Part A (care suggestions) was already built as v0.3.7 (PR #19). It was merged and released before this work started.
+- Part B (washer and dryer settings), plus the one new item in A (confirming wash bin and dry type separately), ship as **v0.3.8**.
+
+Choices made while building v0.3.8 without asking. Each line: decision, then reason.
+
+1. **Drying is per garment** (the correction). A bin's settings are wash settings only. Each garment's own dry type and that dry type's settings decide how it dries. A load is grouped by dry type into "dry in machine" (dry types whose method is `machine`) and "take out" (hang, flat, drip).
+2. **Settings live in the hub's store, not the config subentries:**
+   - `zone_settings[zone_id]` holds only what you changed.
+   - Defaults come from the zone's name every time, so a rename picks up new defaults.
+   - Bin defaults by name:
+     - "Delicates": Delicates, low spin, light soil, less detergent, 45 min, mesh bag.
+     - "Lights & whites": warm, softener/bleach compartment standard.
+     - "Reds" and "Darks": cold, medium spin, wash with like colours.
+     - "Towels"/"Bedding": hot, extra rinse.
+     - Anything else: Normal, cold, high spin, 60 min.
+   - Dry type defaults by name: "flat" lays flat; "hang", "rod", "line" or "rack" hang; "drip" drip-dries; "low" or "delicate" is machine low / less dry; anything else is machine medium / normal.
+3. **One vocabulary, mapped to each machine:**
+   - Values use one scale per setting, for example water temperature tap_cold < cold < warm < hot < extra_hot.
+   - They're matched onto each entity's own `options` by exact name, then synonyms, then the nearest number (Home Connect's `…_g_c_40`, spin rpm), then the nearest position on the scale. Nothing is hard-coded per brand.
+   - Dryer heat is matched "at most", so it's never hotter than asked.
+4. **Roles:**
+   - The 19 roles are filled by keyword rules over each entity's id, translation key and name, plus device class, unit and options.
+   - A profile (SmartThings, Home Connect, LG ThinQ, GE Home, Miele, Whirlpool) only adds preferred translation keys. Each entity serves one role at most.
+   - Heather's SmartThings washer (WD53DBA900, 25 entities) is the test fixture. Every role it has is filled correctly, with and without the profile.
+   - It exposes no dryer heat or dryness selects, so the combo's dry choice is shown and notified but can't be set on that machine.
+5. **Washer-dryer detection:** its job options include a drying phase, or it has dryer heat or dryness entities. Heather's job states include `drying`, so it's detected as a combo. It can be switched off.
+6. **Phases from job states:**
+   - `finish`/`complete`/`done` and `wrinkle_prevent` mean finished; the clothes are dry and it only tumbles.
+   - `dry` and `cool` mean drying; `spin` means spinning; `none`/`idle`/`ready`/`delay_wash` mean idle.
+   - Anything else (wash, rinse, pre_wash, weight_sensing, air_wash) means washing.
+7. **"End of spin"** is the job leaving `spin`, or reaching `drying`. Laundry Hub doesn't pause the machine; it notifies. On Heather's Samsung, spin goes straight into drying, so the take-out list arrives as drying starts. Pausing remotely is a suggested next step.
+8. **Applying settings** happens when a load starts, only while the machine isn't running, and only for mapped writable roles whose value differs.
+   - On by default with a linked washer; it can be turned off.
+   - **Remote start is off by default.** It's only sent when it's turned on and the machine's remote-control sensor is on.
+   - Profiles marked "status only" (Whirlpool) never write anything.
+9. **Power-sensor mode:** above the threshold (default 5 W) means running; below it for 5 minutes after running means finished. A power sensor can't see the spin end, so a washer-dryer's take-out list uses the bin's cycle-length estimate, as in manual mode.
+10. **Manual mode is the default,** so "Start load" works with nothing linked:
+    - The wash phase lasts the bin's cycle length.
+    - The drying phase lasts the longest machine-dry type's time (60 min if unset).
+    - "Wash done" and "Load done" skip ahead.
+11. **Separate dryer** (washer-dryer off): when the washer finishes, machine-dry garments go "in the dryer" (state drying) and the rest hang. The dryer phase ends on its timer or with "Load done", and then machine-dry garments are clean. A washer-dryer that finishes without ever reporting a drying phase leaves machine-dry garments drying, not clean.
+12. **"Clean, not put away yet" isn't a new state.** It's `put_away` with location `laundry` (a station that already exists), so the app API stays additive. A closet tap moves it as usual. History entries say `event: "clean"`, `station: "load"`, `state_source: "load"`.
+13. **One load at a time** (`load_running`); it's stored, so a restart picks it up.
+    - Starting needs `TAP` permission, so the household can run laundry. Set-up (`zone/settings`, `washer/*`) is for admins only.
+    - Members see the load and plan counts, but only their own garments by name. Members get no take-out text or "because of" reason, since those name other people's clothes.
+14. **Notifications** go to the person who started the load (their notify target), else the default notify target.
+15. **Care, wash bin and dry type separately** (A, item 7 of the correction):
+    - `care_confirmed: {wash_bin, dry_type}` is on every garment view. `care/confirm` takes `fields`, and `care_status` is `confirmed` once both are.
+    - A phone tap into another bin confirms only the wash bin (this changes v0.3.7's behaviour).
+    - A rule can now cover just one field; the other comes from the usual guess.
+16. **A station tap can't choose a bin** (one reader for the whole laundry room), so in A item 3 the bin choice comes from the phone tap, as in v0.3.7. A station tap asks "… right?".
+
 # Decisions (v0.3.7)
 
 Heather asked for this as an addition to v0.3.6. v0.3.6 was already tagged and released, so it ships as **v0.3.7**.

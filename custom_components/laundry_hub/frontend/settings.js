@@ -103,11 +103,80 @@ function scheduleForm(ctx, id, s) {
     <button class="btn" style="align-self:flex-start">Save</button></form>`;
 }
 
+// v0.3.8: washer settings per wash bin, dryer settings per dry type.
+const TEMPS = [["tap_cold", "Tap cold"], ["cold", "Cold"], ["warm", "Warm"], ["hot", "Hot"], ["extra_hot", "Extra hot"]];
+const SPINS = [["no_spin", "No spin"], ["extra_low", "Extra low"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["extra_high", "Extra high"]];
+const SOILS = [["extra_light", "Extra light"], ["light", "Light"], ["normal", "Normal"], ["heavy", "Heavy"], ["extra_heavy", "Extra heavy"]];
+const AMOUNTS = [["none", "None"], ["less", "Less"], ["standard", "Standard"], ["extra", "Extra"]];
+const METHODS = [["machine", "Dry in machine"], ["hang", "Hang"], ["flat", "Lay flat"], ["drip", "Drip-dry"]];
+const HEATS = [["none", "No heat"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]];
+const DRYNESS = [["damp", "Damp"], ["less", "Less dry"], ["normal", "Normal dry"], ["more", "More dry"], ["very", "Very dry"]];
+const MODES = [["manual", "Manual (Start load / Load done, with a timer)"], ["device", "Linked washer"], ["power", "Power sensor (smart plug)"], ["off", "Off"]];
+
+function opts(pairs, cur) {
+  return pairs.map(([v, label]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${label}</option>`).join("");
+}
+
+function zoneForm(ctx, z) {
+  const { lib } = ctx;
+  const s = z.settings || {};
+  const sel = (name, label, pairs) => `<label class="field">${label}<select class="input" name="${name}">${opts(pairs, s[name])}</select></label>`;
+  const check = (name, label) => `<label class="check"><input type="checkbox" name="${name}" ${s[name] ? "checked" : ""}> ${label}</label>`;
+  if (z.type === "wash_bin") {
+    return `<form class="stack" data-submit="saveZone" data-zone="${z.id}" data-kind="wash_bin" data-section="zone-settings">
+      <div class="row wrap"><label class="field">Cycle<input class="input" name="cycle" value="${lib.esc(s.cycle || "")}" placeholder="Normal"></label>
+        ${sel("water_temperature", "Water temperature", TEMPS)}${sel("spin", "Spin", SPINS)}${sel("soil", "Soil level", SOILS)}</div>
+      <div class="row wrap">${sel("detergent", "Detergent", AMOUNTS)}${sel("softener", "Softener / bleach compartment", AMOUNTS)}
+        <label class="field">Cycle length (min)<input class="input" type="number" min="1" max="600" name="cycle_minutes" value="${lib.esc(s.cycle_minutes ?? 60)}"></label></div>
+      <div class="row wrap">${check("bubble_soak", "Bubble soak")}${check("extra_rinse", "Extra rinse")}${check("wrinkle_prevent", "Wrinkle prevent")}</div>
+      <label class="field">Handling notes<input class="input" name="notes" value="${lib.esc(s.notes || "")}" placeholder="Inside out, mesh bag, wash with like colours"></label>
+      <button class="btn small" style="align-self:flex-start">Save</button></form>`;
+  }
+  return `<form class="stack" data-submit="saveZone" data-zone="${z.id}" data-kind="dry_type" data-section="zone-settings">
+    <div class="row wrap">${sel("method", "How it dries", METHODS)}<label class="field">Cycle<input class="input" name="cycle" value="${lib.esc(s.cycle || "")}"></label></div>
+    <div class="row wrap">${sel("heat", "Heat (machine)", HEATS)}${sel("dryness", "Dryness level (machine)", DRYNESS)}
+      <label class="field">Time (min)<input class="input" type="number" min="1" max="600" name="minutes" value="${lib.esc(s.minutes ?? "")}"></label></div>
+    <label class="field">Instructions (hang, lay flat, drip-dry)<input class="input" name="instructions" value="${lib.esc(s.instructions || "")}"></label>
+    <button class="btn small" style="align-self:flex-start">Save</button></form>`;
+}
+
+function washerCard(ctx) {
+  const { lib, data, state } = ctx;
+  const w = data.washer || {};
+  if (data.role === "member") return w.mode ? `<div class="card"><span class="sub">Washer: ${lib.esc(w.mode)}${w.combo ? " · washer-dryer" : ""}</span></div>` : "";
+  const det = state.washerDetect;
+  const roles = w.roles || {};
+  const labels = w.role_labels || {};
+  const entities = det ? det.entities : Object.values(roles).filter(Boolean).map((e) => ({ entity_id: e, name: e }));
+  const devices = state.washerDevices;
+  return `<div class="card stack" data-section="washer">
+    <form class="stack" data-submit="saveWasher">
+      <label class="field">How loads are followed<select class="input" name="mode">${opts(MODES, w.mode)}</select></label>
+      <div class="row wrap"><label class="check"><input type="checkbox" name="combo" ${w.combo ? "checked" : ""}> Washer-dryer (washes and dries in one drum)</label>
+        <label class="check"><input type="checkbox" name="apply_settings" ${w.apply_settings ? "checked" : ""}> Put the bin's settings on the washer</label>
+        <label class="check"><input type="checkbox" name="remote_start" ${w.remote_start ? "checked" : ""}> Start it remotely when allowed</label></div>
+      <div class="row wrap"><label class="field">Power sensor<input class="input" name="power_entity" placeholder="sensor.washer_plug_power" value="${lib.esc(w.power_entity || "")}"></label>
+        <label class="field">Running above (W)<input class="input" type="number" min="0.1" step="0.1" name="power_threshold" value="${lib.esc(w.power_threshold ?? 5)}"></label></div>
+      <button class="btn small" style="align-self:flex-start">Save</button></form>
+    <div class="row wrap"><span style="flex:1">${w.device_name ? `${lib.esc(w.device_name)} · ${lib.esc(w.profile_name || "Generic")}` : "No washer linked"}</span>
+      <button type="button" class="btn small" data-act="findWasher">${w.device_id ? "Change washer" : "Find washer"}</button>
+      ${w.device_id ? `<button type="button" class="btn small" data-act="detectWasher">Roles</button>` : ""}</div>
+    ${devices ? `<div class="stack" data-section="washer-devices">${devices.length ? devices.map((d) => `<button type="button" class="btn block" data-act="pickWasher" data-device="${lib.esc(d.id)}">${lib.esc(d.name || d.id)} <span class="sub">${lib.esc([d.manufacturer, d.model].filter(Boolean).join(" "))}</span></button>`).join("") : '<span class="hint" style="margin:0">No washer or dryer found. Use Manual or a power sensor.</span>'}</div>` : ""}
+    ${det ? `<form class="stack" data-submit="saveRoles" data-section="washer-roles"><span class="sub">Laundry Hub filled these from ${lib.esc(det.device.name || "the device")}. Change any that are wrong.</span>
+      ${Object.keys(labels).map((role) => `<label class="field">${lib.esc(labels[role])}<select class="input" name="role_${role}"><option value="">—</option>${entities.map((e) => `<option value="${lib.esc(e.entity_id)}" ${roles[role] === e.entity_id ? "selected" : ""}>${lib.esc(e.name)} (${lib.esc(e.entity_id)})</option>`).join("")}</select></label>`).join("")}
+      <button class="btn small" style="align-self:flex-start">Save roles</button></form>` : ""}
+    ${w.status && w.status.phase ? `<span class="sub">Now: ${lib.esc(w.status.job || w.status.phase)}</span>` : ""}
+  </div>`;
+}
+
 export function render(ctx) {
-  const { lib, data } = ctx;
+  const { lib, data, state } = ctx;
   const zoneRows = (zones) => zones.map((z) => `
     <div class="health"><span class="dot" style="background:${lib.rgb(z.color)}"></span><span>${lib.esc(z.name)}</span>
-      <span class="state unknown">${z.light_entity ? lib.esc(z.light_entity) : "No light"} · ${z.usage} garment${z.usage === 1 ? "" : "s"}</span></div>`).join("");
+      <span class="state unknown">${z.light_entity ? lib.esc(z.light_entity) : "No light"} · ${z.usage} garment${z.usage === 1 ? "" : "s"}</span>
+      ${data.role !== "member" ? `<button type="button" class="link" data-act="editZone" data-zone="${z.id}">${state.zoneEdit === z.id ? "Close" : "Settings"}</button>` : ""}</div>
+    ${z.summary ? `<span class="hint" style="margin:0 0 6px">${lib.esc(z.summary)}</span>` : ""}
+    ${state.zoneEdit === z.id ? zoneForm(ctx, z) : ""}`).join("");
   const stations = (data.station_health || []).map((s) => {
     const state = !s.configured ? ["unknown", "Not set up"] : s.online === true ? ["ok", "Online"] : s.online === false ? ["problem", "Offline"] : ["unknown", "Unknown"];
     return `<div class="health"><span>${lib.esc(lib.stationLabel(s.station))}</span>
@@ -121,6 +190,7 @@ export function render(ctx) {
       <section>
         <h2 class="section-label">Wash bins</h2><div class="card">${zoneRows(data.wash_bins) || '<span class="hint">None</span>'}</div>
         <h2 class="section-label">Dry types</h2><div class="card">${zoneRows(data.dry_types) || '<span class="hint">None</span>'}</div>
+        <h2 class="section-label">Washer</h2>${washerCard(ctx)}
       </section>
       <section>
         <h2 class="section-label">Stations</h2><div class="card">${stations}</div>
@@ -168,6 +238,56 @@ export const actions = {
     ctx.reload();
   },
   openConfig: (ctx) => ctx.navigate(CONFIG_PATH),
+  editZone: (ctx, el) => ctx.update({ zoneEdit: ctx.state.zoneEdit === el.dataset.zone ? null : el.dataset.zone }),
+  async saveZone(ctx, form) {
+    const fd = new FormData(form);
+    const settings = {};
+    const text = (n) => (fd.get(n) ?? "").toString().trim();
+    const fields = form.dataset.kind === "wash_bin"
+      ? ["cycle", "water_temperature", "spin", "soil", "detergent", "softener", "notes"]
+      : ["method", "cycle", "heat", "dryness", "instructions"];
+    for (const f of fields) settings[f] = text(f);
+    if (form.dataset.kind === "wash_bin") {
+      settings.cycle_minutes = Number(text("cycle_minutes")) || 60;
+      for (const f of ["bubble_soak", "extra_rinse", "wrinkle_prevent"]) settings[f] = fd.has(f);
+    } else {
+      settings.minutes = text("minutes") ? Number(text("minutes")) : null;
+    }
+    if (await ctx.ws("zone/settings", { zone_id: form.dataset.zone, settings })) { ctx.state.zoneEdit = null; ctx.toast("Settings saved"); ctx.reload(); }
+  },
+  async saveWasher(ctx, form) {
+    const fd = new FormData(form);
+    const res = await ctx.ws("washer/config", {
+      mode: fd.get("mode"), combo: fd.has("combo"), apply_settings: fd.has("apply_settings"),
+      remote_start: fd.has("remote_start"), power_entity: (fd.get("power_entity") || "").toString().trim() || null,
+      power_threshold: Number(fd.get("power_threshold")) || 5,
+    });
+    if (res) { ctx.toast("Washer saved"); ctx.reload(); }
+  },
+  async findWasher(ctx) {
+    const res = await ctx.ws("washer/devices", {});
+    if (res) ctx.update({ washerDevices: res.devices });
+  },
+  async pickWasher(ctx, el) {
+    const res = await ctx.ws("washer/config", { device_id: el.dataset.device, mode: "device" });
+    if (!res) return;
+    const det = await ctx.ws("washer/detect", { device_id: el.dataset.device });
+    ctx.state.washerDevices = null;
+    ctx.state.washerDetect = det || null;
+    ctx.toast(`Linked ${res.device_name || "the washer"} (${res.profile_name || "Generic"})`);
+    ctx.reload();
+  },
+  async detectWasher(ctx) {
+    if (ctx.state.washerDetect) { ctx.update({ washerDetect: null }); return; }
+    const det = await ctx.ws("washer/detect", { device_id: ctx.data.washer.device_id });
+    if (det) ctx.update({ washerDetect: det });
+  },
+  async saveRoles(ctx, form) {
+    const fd = new FormData(form);
+    const roles = {};
+    for (const [k, v] of fd.entries()) if (k.startsWith("role_")) roles[k.slice(5)] = v || null;
+    if (await ctx.ws("washer/config", { roles })) { ctx.toast("Roles saved"); ctx.reload(); }
+  },
   async deleteCareRule(ctx, el) {
     if (!window.confirm("Forget this care rule?")) return;
     if (await ctx.ws("care/rule_delete", { rule_id: el.dataset.rule })) { ctx.toast("Rule deleted"); ctx.reload(); }

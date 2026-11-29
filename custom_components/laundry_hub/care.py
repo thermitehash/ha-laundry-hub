@@ -40,6 +40,7 @@ TO_CONFIRM = "to_confirm"
 HIGH = 0.75  # at or above: "Accept" confirms; below: still to confirm
 ACTION_PREFIX = "LH_CARE"
 MAX_RULES = 200
+FIELDS = ("wash_bin", "dry_type")  # v0.3.8: confirmed independently
 
 # Colour words → laundry families, and the words bins/dry types are named with.
 _FAMILY = {
@@ -143,13 +144,23 @@ class CareAdvisor:
         label = self._label(rule.get("wash_bin"), rule.get("dry_type"))
         return f"{left or 'anything'} → {label}"
 
-    def learn(self, garment: Garment, wash_bin: str, dry_type: str) -> dict[str, Any]:
-        """Remember a correction for this colour / material / kind."""
+    def learn(
+        self, garment: Garment, wash_bin: str | None, dry_type: str | None
+    ) -> dict[str, Any]:
+        """Remember a correction for this colour / material / kind.
+
+        v0.3.8: a rule may cover only the wash bin or only the dry type
+        (``None`` for the other); updating keeps what it already had.
+        """
         key = self.rule_key(self.facts(garment))
         now = dt_util.utcnow().isoformat()
         for rule in self.rules:
             if rule.get("key") == key:
-                rule.update(wash_bin=wash_bin, dry_type=dry_type, updated=now)
+                if wash_bin:
+                    rule["wash_bin"] = wash_bin
+                if dry_type:
+                    rule["dry_type"] = dry_type
+                rule["updated"] = now
                 rule["uses"] = int(rule.get("uses") or 0) + 1
                 self.hub.catalog.schedule_save()
                 return rule
@@ -182,7 +193,10 @@ class CareAdvisor:
         """Rules for Settings → Care rules (zones that still exist only)."""
         out = []
         for rule in self.rules:
-            if self._zone(rule.get("wash_bin"), SUBENTRY_WASH_BIN) is None:
+            if (
+                self._zone(rule.get("wash_bin"), SUBENTRY_WASH_BIN) is None
+                and self._zone(rule.get("dry_type"), SUBENTRY_DRY_TYPE) is None
+            ):
                 continue
             out.append({**rule, "text": self.rule_text(rule)})
         return out
@@ -257,14 +271,13 @@ class CareAdvisor:
     def suggest(self, facts: dict[str, Any]) -> dict[str, Any]:
         """Rule first, then the local guess (no AI: instant)."""
         rule = self._match_rule(facts)
-        if (
-            rule
-            and self._zone(rule.get("wash_bin"), SUBENTRY_WASH_BIN)
-            and self._zone(rule.get("dry_type"), SUBENTRY_DRY_TYPE)
-        ):
+        wash = rule and self._zone(rule.get("wash_bin"), SUBENTRY_WASH_BIN)
+        dry = rule and self._zone(rule.get("dry_type"), SUBENTRY_DRY_TYPE)
+        if rule and (wash or dry):
+            guess = self.local(facts) if not (wash and dry) else {}
             return {
-                "wash_bin": rule["wash_bin"],
-                "dry_type": rule["dry_type"],
+                "wash_bin": wash.id if wash else guess.get("wash_bin"),
+                "dry_type": dry.id if dry else guess.get("dry_type"),
                 "confidence": 0.95,
                 "source": "rule",
                 "reasons": [self.rule_text(rule)],
@@ -356,6 +369,7 @@ class CareAdvisor:
         self, garment: Garment, suggestion: dict[str, Any], *, accept: bool
     ) -> None:
         """Put the suggestion on the garment; confirmed only if accepted and sure."""
+        sure = float(suggestion.get("confidence") or 0) >= HIGH
         if suggestion.get("wash_bin"):
             garment.wash_bin = suggestion["wash_bin"]
         if suggestion.get("dry_type"):
@@ -369,8 +383,8 @@ class CareAdvisor:
             "label": self._label(
                 suggestion.get("wash_bin"), suggestion.get("dry_type")
             ),
+            "confirmed": dict.fromkeys(FIELDS, accept and sure),
         }
-        sure = float(suggestion.get("confidence") or 0) >= HIGH
         garment.care_status = CONFIRMED if accept and sure else TO_CONFIRM
         self.hub.catalog.schedule_save()
 
@@ -381,22 +395,35 @@ class CareAdvisor:
         wash_bin: str | None = None,
         dry_type: str | None = None,
         learn: bool = True,
+        fields: tuple[str, ...] | list[str] | None = None,
     ) -> dict[str, Any] | None:
-        """Confirm (as suggested, or with changes). Changes teach a rule."""
-        before = (garment.wash_bin, garment.dry_type)
-        if wash_bin:
+        """Confirm (as suggested, or with changes). Changes teach a rule.
+
+        v0.3.8: ``fields`` confirms only the wash bin or only the dry type;
+        the garment is ``confirmed`` once both are.
+        """
+        chosen = tuple(f for f in (fields or FIELDS) if f in FIELDS)
+        before = {"wash_bin": garment.wash_bin, "dry_type": garment.dry_type}
+        if wash_bin and "wash_bin" in chosen:
             garment.wash_bin = self.hub.resolve_zone(wash_bin, SUBENTRY_WASH_BIN).id
-        if dry_type:
+        if dry_type and "dry_type" in chosen:
             garment.dry_type = self.hub.resolve_zone(dry_type, SUBENTRY_DRY_TYPE).id
         rule = None
         suggested = garment.care_suggestion or {}
-        changed = (garment.wash_bin, garment.dry_type) != (
-            suggested.get("wash_bin") or before[0],
-            suggested.get("dry_type") or before[1],
-        )
-        if learn and changed:
-            rule = self.learn(garment, garment.wash_bin, garment.dry_type)
-        garment.care_status = CONFIRMED
+        changed = {
+            f: getattr(garment, f) != (suggested.get(f) or before[f]) for f in chosen
+        }
+        if learn and any(changed.values()):
+            rule = self.learn(
+                garment,
+                garment.wash_bin if changed.get("wash_bin") else None,
+                garment.dry_type if changed.get("dry_type") else None,
+            )
+        done = self.confirmed_fields(garment)
+        done.update(dict.fromkeys(chosen, True))
+        if garment.care_suggestion is not None:
+            garment.care_suggestion = {**garment.care_suggestion, "confirmed": done}
+        garment.care_status = CONFIRMED if all(done.values()) else TO_CONFIRM
         self.hub.catalog.schedule_save()
         self.hub.notify_changed()
         return rule
@@ -428,11 +455,20 @@ class CareAdvisor:
             and (owner is None or g.owner == owner)
         ]
 
+    @staticmethod
+    def confirmed_fields(garment: Garment) -> dict[str, bool]:
+        """Which of wash bin / dry type are confirmed (v0.3.8)."""
+        if garment.care_status != TO_CONFIRM:
+            return dict.fromkeys(FIELDS, True)
+        done = (garment.care_suggestion or {}).get("confirmed") or {}
+        return {f: bool(done.get(f)) for f in FIELDS}
+
     def view(self, garment: Garment) -> dict[str, Any]:
         """Care fields for the garment view."""
         return {
             "care_status": garment.care_status,
             "care_suggestion": garment.care_suggestion,
+            "care_confirmed": self.confirmed_fields(garment),  # v0.3.8
         }
 
     # --- the natural moment: the first laundry tap ---------------------------------
@@ -454,9 +490,10 @@ class CareAdvisor:
         target = self._notify_target(garment.owner)
         if chosen_bin and chosen_bin != garment.wash_bin:
             previous = garment.wash_bin
-            self.confirm(garment, wash_bin=chosen_bin)
+            # v0.3.8: the bin answers the wash bin only; dry type stays open.
+            self.confirm(garment, wash_bin=chosen_bin, fields=("wash_bin",))
             garment.care_suggestion = {
-                **suggestion,
+                **(garment.care_suggestion or suggestion),
                 "asked": True,
                 "undo_bin": previous,
             }
@@ -518,6 +555,10 @@ class CareAdvisor:
             if previous:
                 garment.wash_bin = previous
                 self._unlearn(garment)
+            if garment.care_suggestion is not None:
+                done = self.confirmed_fields(garment)
+                done["wash_bin"] = False
+                garment.care_suggestion = {**garment.care_suggestion, "confirmed": done}
             garment.care_status = TO_CONFIRM
             self.hub.catalog.schedule_save()
             self.hub.notify_changed()
