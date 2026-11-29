@@ -1,3 +1,32 @@
+# Laundry Hub build report: v0.3.0
+- Version: 0.3.0 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Phase 1 of the v0.3 brief (wears and fit). v0.2.8 was merged in PR #11 and released as `v0.2.8`.
+
+## Summary
+- **Wears from taps:**
+  - New state `wearing` (shown as "Wearing", or "Out" on a pile).
+  - A tap at the garment's own closet takes it out. Back within 4 h: no wear. A hamper/laundry tap, or still out after 4 h: one wear dated when it left.
+  - An untapped grab tapped at the laundry counts as worn. Never two wears per outing; "Wore it" during an outing is that outing's wear.
+- **Pile stations:** "Pile stations" in Configure. One wear a day, three per out period. "Back to closet" / "To laundry" on every out garment.
+- **Phone actions** `wore`, `wearing`, `out`.
+- **Attach sessions:** one at a time; a second is refused with "<name> is linking a tag — try again in Ns". The panel shows whose tap it's waiting for.
+- **Pile reminder:** daily, per person, opt-in, with a photo and per-item buttons.
+- **Stats:** `wash_count`, `cost_per_wear` (plus `wear_count`, `last_worn`).
+- **Fit:**
+  - Tightness and length (5 steps each), look 1–5. Hidden score weighted 45/30/25; "Show fit scores" is off by default.
+  - A 14-day weight average shifts tightness only. Confidence drops with time and drift.
+  - Asks after the first wear, on 3 % drift, or after 6 months. 1 a day, 3 a week, Skip, Pause 30 days.
+  - Tightness by notification; length and look on a follow-up card.
+  - Children: "Still fits?" every 3 months, no weight.
+  - Shrinkage tip; retire suggestion after two extreme answers.
+- **Privacy:** weight, measurements and fit answers are never sent to the AI or in notifications, and are redacted from diagnostics. Members see and change only their own.
+- **App API:** additive; `api_version` 1. Capabilities `wear_tracking`, `fit`. New commands: `fit/answer`, `fit/skip`, `fit/retire_dismiss`, `fit/pause`, `owner/settings`, `garment/pile_action`.
+
+## Tests
+- `tests/test_v030.py` (19): out→hamper, 4 h rule, back within 4 h, put-away double tap, Wore it during an outing, untapped grab, pile caps, phone actions, cost per wear, attach refusal, fit maths, weight adjustment, ask limits and triggers, follow-up card, neutral wording, child mode, shrinkage, retire, privacy (views, members, diagnostics), the pile-stations option, the pile reminder.
+- Updated: `tests/test_app_api.py` (new commands in the payload and member tables; phone actions).
+- Panel smoke: Home fit card, the details card, out garment with pile actions, Wear & fit settings.
+
 # Laundry Hub build report: v0.2.8
 - Version: 0.2.8 / Date: 2026-11-29 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - PR: https://github.com/thermitehash/ha-laundry-hub/pull/11. Heather's answers: foundation-only wears, merge on green, 1-year purge kept, a move-tag picker, and she edits the v0.2.6 page herself. v0.2.7 was merged in PR #10 (`c9e6990`) and released as `v0.2.7`.

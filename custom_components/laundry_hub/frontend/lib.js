@@ -15,7 +15,7 @@ export const stationLabel = (station) => {
 };
 export const LOCATION_LABEL = {
   closet_1: "Closet 1", closet_2: "Closet 2", in_wash: "In wash", drying: "Drying",
-  new: "Not placed", missing: "Missing", put_away: "Put away",
+  new: "Not placed", missing: "Missing", put_away: "Put away", wearing: "Out / wearing",
 };
 export const WEAR_FOR_LABEL = {
   any: "Anything", work: "Work", off_duty: "Never to work", occasion: "Occasions", athletic: "Athletic",
@@ -97,6 +97,8 @@ export const whereLabel = (g, zoneName) => {
   if (g.state === "put_away") return { text: g.location ? STATION_LABEL[g.location] || g.location : "Put away", warn: false };
   if (g.state === "in_wash") return { text: "In wash", warn: false, long: `In wash · ${zoneName(g.wash_bin)}` };
   if (g.state === "drying") return { text: "Drying", warn: false, long: `Drying · ${zoneName(g.dry_type)}` };
+  // v0.3.0: taken out of the closet; "Out" = on the pile, could wear again.
+  if (g.state === "wearing") return { text: g.out?.pile ? "Out" : "Wearing", warn: false, long: g.out?.pile ? "Out · could wear again" : "Wearing" };
   return { text: "Not placed", warn: false };
 };
 

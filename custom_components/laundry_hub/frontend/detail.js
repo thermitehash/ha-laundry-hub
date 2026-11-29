@@ -4,7 +4,42 @@
 const DESC_SINGLE = ["type", "subtype", "pattern", "sleeve_length", "neckline", "length", "fit", "rise"];
 const DESC_MULTI = ["colors", "material", "seasons", "occasions"];
 const DESC_SCALE = ["formality", "warmth"];
-const EVENT_LABEL = { in_wash: "Into the wash", drying: "To drying", put_away: "Put away", unknown: "Tapped" };
+const EVENT_LABEL = { in_wash: "Into the wash", drying: "To drying", put_away: "Put away", unknown: "Tapped", wearing: "Taken out", pile: "On the pile" };
+// v0.3.0 fit steps: two-sided, 0 = just right. Wording stays neutral.
+const TIGHT = [[-2, "Tight"], [-1, "Snug"], [0, "Just right"], [1, "Loose"], [2, "Baggy"]];
+const LONG = [[-2, "Short"], [-1, "A bit short"], [0, "Just right"], [1, "A bit long"], [2, "Long"]];
+const LOOK = [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]];
+
+// The fit question for one garment (Home and the garment page). Tightness
+// first; then an optional follow-up card for length and look & feel.
+export function fitCard(ctx, g) {
+  const { lib } = ctx;
+  const q = g.fit_question;
+  if (!q) return "";
+  const btns = (field, steps) => `<div class="seg" role="group">${steps.map(([v, label]) => `<button type="button" class="btn small" data-act="fitAnswer" data-garment="${g.id}" data-field="${field}" data-value="${v}">${lib.esc(label)}</button>`).join("")}</div>`;
+  let body;
+  if (q.stage === "still_fits") {
+    body = `<div class="row wrap"><button type="button" class="btn small" data-act="fitAnswer" data-garment="${g.id}" data-field="still_fits" data-value="1">Yes</button>
+      <button type="button" class="btn small" data-act="fitAnswer" data-garment="${g.id}" data-field="still_fits" data-value="0">No</button></div>`;
+  } else if (q.stage === "details") {
+    const label = (q.length_label || "length").replace(/^./, (c) => c.toUpperCase());
+    body = `<span class="sub">${lib.esc(label)}</span>${btns("length", LONG)}<span class="sub">Look &amp; feel (1–5)</span>${btns("look", LOOK)}`;
+  } else {
+    body = btns("tightness", TIGHT);
+  }
+  return `<div class="card stack" data-section="fit-question"><strong>${lib.esc(q.stage === "details" ? `A bit more about the ${g.name}? (optional)` : q.text)}</strong>${body}
+    <div class="row wrap"><button type="button" class="link" data-act="fitSkip" data-garment="${g.id}">${q.stage === "details" ? "Done" : "Skip"}</button>
+      <button type="button" class="link" data-act="fitPause" data-owner="${lib.esc(g.owner || "")}">Pause 30 days</button></div></div>`;
+}
+
+// After two extreme ratings: a suggestion only, never automatic.
+export function retireCard(ctx, g) {
+  const { lib } = ctx;
+  return `<div class="card stack" data-section="retire"><strong>Time to retire the ${lib.esc(g.name)}?</strong>
+    <span class="sub">The last two fit checks weren't great. Nothing changes unless you decide.</span>
+    <div class="row wrap"><button type="button" class="btn small" data-act="openGarment" data-id="${g.id}">Open</button>
+      <button type="button" class="btn small" data-act="fitKeep" data-garment="${g.id}">Keep it</button></div></div>`;
+}
 
 function statusChip(ctx, g) {
   const where = ctx.lib.whereLabel(g, ctx.zoneName);
@@ -130,21 +165,33 @@ function quickActions(ctx, g) {
   const untagged = g.tagged === false;
   const when = g.state_updated ? `Set by hand ${lib.timeAgo(g.state_updated)}` : "Not set yet";
   const stale = g.state_updated && g.state_confidence < 1 ? " · may be out of date" : "";
-  const worn = g.wear_count ? `Worn ${g.wear_count} time${g.wear_count === 1 ? "" : "s"} · last ${lib.timeAgo(g.last_worn)}` : "Not worn yet";
+  const worn = [
+    g.wear_count ? `Worn ${g.wear_count} time${g.wear_count === 1 ? "" : "s"} · last ${lib.timeAgo(g.last_worn)}` : "Not worn yet",
+    g.cost_per_wear != null ? `${lib.money(g.cost_per_wear, g.purchase?.currency)} a wear` : "",
+    g.wash_count ? `washed ${g.wash_count}×` : "",
+  ].filter(Boolean).join(" · ");
+  const out = g.state === "wearing" && g.out
+    ? `<div class="row wrap" data-section="out"><span style="flex:1">${g.out.pile ? "Out (could wear again)" : "Wearing"} since ${lib.esc(lib.timeAgo(g.out.since))}</span>
+        <button type="button" class="btn small" data-act="pileAction" data-garment="${g.id}" data-action="closet">Back to closet</button>
+        <button type="button" class="btn small" data-act="pileAction" data-garment="${g.id}" data-action="laundry">To laundry</button></div>` : "";
+  const hints = (g.fit_hints || []).includes("shrinkage")
+    ? `<span class="hint" data-section="shrinkage">Shorter after a few washes? Try a cooler wash and air drying.</span>` : "";
   return `<div class="card stack" data-section="quick-actions"><div class="stack" style="gap:2px"><strong>${untagged ? "Laundry" : "Wear"}</strong>
       <span class="sub">${lib.esc(untagged ? `${when}${stale} · ${worn}` : worn)}</span></div>
     <div class="row wrap"><button type="button" class="btn" data-act="woreIt" data-garment="${g.id}" aria-pressed="${Boolean(g.worn_since)}">Wore it</button>
       ${untagged ? `<button type="button" class="btn" data-act="manualState" data-garment="${g.id}" data-action="to_laundry" aria-pressed="${g.state === "in_wash"}">To laundry</button>
-      <button type="button" class="btn" data-act="manualState" data-garment="${g.id}" data-action="put_away" aria-pressed="${g.state === "put_away" && !g.worn_since}">Clean / put away</button>` : ""}</div></div>`;
+      <button type="button" class="btn" data-act="manualState" data-garment="${g.id}" data-action="put_away" aria-pressed="${g.state === "put_away" && !g.worn_since}">Clean / put away</button>` : ""}</div>${out}${hints}</div>
+    ${fitCard(ctx, g)}${g.retire_suggested ? retireCard(ctx, g) : ""}${g.fit ? `<div class="kv" data-section="fit-score"><span>Fit</span><span>${g.fit.score} / 100${g.fit.confidence < 0.5 ? " · needs a check" : ""}</span></div>` : ""}`;
 }
 
 function tagSection(ctx, g) {
   const { lib, data, state } = ctx;
   const waiting = data.link && data.link.garment_id === g.id;
+  const other = data.link && data.link.garment_id !== g.id ? data.link : null;
   const conflict = state.tagConflict && state.tagConflict.garment === g.id ? state.tagConflict : null;
   const tags = (g.uids || []).map((u) => `<span class="chip static" style="font-family:monospace">${lib.esc(u)}</span>`).join("");
   const body = waiting
-    ? `<div class="tagbox"><strong>Waiting for a tap…</strong><span class="hint">Tap the tag on any station or with the app (until ${lib.esc(new Date(data.link.expires).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}).</span>
+    ? `<div class="tagbox"><strong>Waiting for a tap${data.link.by ? ` (${lib.esc(data.link.by)})` : ""}…</strong><span class="hint">Tap the tag on any station or with the app (until ${lib.esc(new Date(data.link.expires).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}).</span>
         <div class="row wrap"><button type="button" class="btn" data-act="cancelAttach" data-garment="${g.id}">Cancel</button></div>
         <details class="more"><summary>Advanced: type a tag ID</summary>
           <form data-submit="typedTag" data-garment="${g.id}" class="row wrap"><input class="input" name="uid" placeholder="Tag ID" autocomplete="off" style="flex:1 1 160px"><button class="btn">Attach</button></form></details></div>`
@@ -158,7 +205,8 @@ function tagSection(ctx, g) {
           <button type="button" class="btn" data-act="removeTag" data-garment="${g.id}">Remove tag</button></div>`;
   const move = conflict ? `<div class="row wrap"><span style="flex:1">That tag belongs to <strong>${lib.esc(conflict.name)}</strong>.</span>
       <button type="button" class="btn primary" data-act="moveTag" data-garment="${g.id}">Move tag here</button></div>` : "";
-  return `<div class="card stack" data-section="tag"><strong>Tag</strong>${body}${move}</div>`;
+  const busy = other ? `<span class="hint" data-section="link-busy">Waiting for ${lib.esc(other.by || "someone")} to tap a tag on another garment.</span>` : "";
+  return `<div class="card stack" data-section="tag"><strong>Tag</strong>${busy}${body}${move}</div>`;
 }
 
 export function render(ctx) {
@@ -222,6 +270,29 @@ async function attachCall(ctx, payload) {
 
 export const actions = {
   closeGarment: (ctx) => ctx.close(),
+  async fitAnswer(ctx, el) {
+    const { field, value } = el.dataset;
+    const payload = { garment_id: el.dataset.garment };
+    payload[field] = field === "still_fits" ? value === "1" : Number(value);
+    const res = await ctx.ws("fit/answer", payload);
+    if (!res) return;
+    if (!res.follow_up) ctx.toast("Thanks");
+    ctx.reload();
+  },
+  async fitSkip(ctx, el) {
+    if (await ctx.ws("fit/skip", { garment_id: el.dataset.garment })) ctx.reload();
+  },
+  async fitPause(ctx, el) {
+    const payload = el.dataset.owner ? { owner: el.dataset.owner } : {};
+    if (await ctx.ws("fit/pause", payload)) { ctx.toast("Fit checks paused for 30 days"); ctx.reload(); }
+  },
+  async fitKeep(ctx, el) {
+    if (await ctx.ws("fit/retire_dismiss", { garment_id: el.dataset.garment })) ctx.reload();
+  },
+  async pileAction(ctx, el) {
+    const res = await ctx.ws("garment/pile_action", { garment_id: el.dataset.garment, action: el.dataset.action });
+    if (res) { ctx.toast(el.dataset.action === "closet" ? "Back in the closet" : "In the laundry"); ctx.reload(); }
+  },
   async manualState(ctx, el) {
     const res = await ctx.ws("garment/manual_state", { garment_id: el.dataset.garment, action: el.dataset.action });
     if (res) { ctx.toast(el.dataset.action === "to_laundry" ? "In the laundry" : "Clean and put away"); ctx.reload(); }

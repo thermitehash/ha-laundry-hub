@@ -1,3 +1,29 @@
+# Decisions (v0.3.0)
+
+Choices made while building v0.3.0 without asking. Each line: decision, then reason.
+
+1. **Wear logic sits outside the state machine.** `statemachine.decide()` is mutation-tested and unchanged except that it accepts the new stored state `wearing` (a closet tap puts it away, a laundry tap sends it to the wash). New `wear.py` runs before and after it. This keeps the tested core small.
+2. **"Out" tap = a tap at the closet it's already put away in**, unless that closet tap came less than 60 s after putting it away (a double tap). A tap at the *other* closet still means "moved closets", as before.
+3. **Wear dating:** an outing's wear is dated when it left the closet, not when it reached the hamper, so "last worn" is the day you wore it. An untapped grab is dated at the laundry tap (the only time known).
+4. **Never two wears per outing:** the outing records the wear's id. "Wore it" during an outing becomes that outing's wear; a second "Wore it" answers the same entry with `already: true` (no error, so the app needs no special case).
+5. **The 4-hour rule runs every 15 minutes** (and at a closet tap, in case the check was missed). So a wear can appear up to 15 minutes after the 4 hours.
+6. **Pile stations** are an option (`station_roles`, set with "Pile stations" in Configure) on the existing closet stations, so no new hardware or firmware. On the pile: `location` is the pile station, state `wearing`, `out.pile: true`. Putting something straight from the closet on the pile counts as worn (one wear that day). Moving an outing to the pile carries its wear over as the pile's first, so the 3-per-out-period cap counts it.
+7. **Phone actions:** `wore` = "Wore it" now; `wearing` = taken out (no wear yet); `out` = on the pile (logs the outing's wear when it came straight from the closet). They act like taps: recent taps record `wearing`/`pile` from `phone:<device>`.
+8. **Attach sessions:** one at a time. Someone else's open session is refused with `link_busy` ("Alex is linking a tag — try again in 90s"); the same person on the same garment restarts theirs. The name is the HA person linked to that user, else the HA user's name cached from the websocket call, else "Someone". Members see someone else's session without its garment id.
+9. **Pile reminder:** off by default, per person, needs that person's notify service (set in Settings → Wear & fit). It's sent once a day at or after the chosen time, only when something is out. Phone notifications show a single picture, so it shows the first out item's photo plus buttons for up to 3 items (Back to closet / To laundry each); the message names up to 5. The link opens the Closet.
+10. **Wear stats:** `wear_count` and `last_worn` (from v0.2.8), plus `wash_count` (counted from v0.3.0 on, so it starts at 0 for existing garments) and `cost_per_wear` (purchase price / wears, rounded to cents).
+11. **Fit score:** each measure maps to 0..100 (just right 100, one step off 70, two steps 20; look 1..5 → 0..100), weighted 45/30/25. Unrated measures count as 50. Confidence: 0.2 unrated, 0.4 from a size chart only, rising to 0.9 with all three rated, ×0.4 when stale (6 months) or the weight has drifted 3 % or more.
+12. **Weight** is sampled once a day from the chosen sensor, kept 60 days, and averaged over 14 days. It shifts only the tightness answer (1 step per 3 % change), never length or look. Children never get weight sampling, and turning "Child" on clears the weight sensor.
+13. **No size charts are bundled.** The spec asks for a starting score from body measurements and a brand chart; there's no reliable chart data to ship, so the hook exists (`SIZE_CHARTS`) but is empty, and measurements are stored for later. Without a chart the score starts at 50 with low confidence.
+14. **Asking:** at the tap-out moment (an "out" tap, a phone `wearing`, or "Wore it"), after the first wear, on drift, or 6 months after the last answer; children: "Still fits?" every 3 months. Limits: opted in, not paused, 1 a day, 3 in any 7 days, one open question per garment. Skip just closes it; Pause stops all of that person's questions for 30 days.
+15. **Notification buttons:** tightness as five steps plus Skip and Pause. iPhones show them all; Android shows only the first three, so on Android the full card is in the panel (the notification links there). The follow-up (length and look & feel) is a card in the panel and app, not a notification, as the spec says.
+16. **Neutral wording:** "How's the fit on the {name} lately?" / "Does the {name} still fit?". Never weight, numbers or direction. Tests check the notification text.
+17. **Shrinkage hint:** length rated "a bit short" or shorter, lower than before, within the first 3 washes. Shown as a care tip on the garment.
+18. **Retire suggestion:** the last two rated answers are both extreme (±2, look 1, or "No" to still fits). Shown as a card with Keep it / Open; nothing changes on its own.
+19. **Privacy:** `fit_feedback`, `fit_score` and `fit_state` are redacted in diagnostics, and diagnostics only say whether a weight sensor or measurements are set, never which or what. Views never include raw answers; `fit` (score) is sent only when that person turned on "Show fit scores". Owner settings in views leave out weight samples and ask times. Members only ever receive their own person's settings and can only change their own (`owner/settings`, `fit/pause`).
+20. **Settings for wear and fit are in the panel** (Settings → Wear & fit), not in the integration's Configure dialog, because members need to set their own.
+21. **Notify target per person** is a free-text `notify.*` service name (validated as `notify.<name>`), matching the existing global notify field.
+
 # Decisions (v0.2.8)
 
 Choices made while building v0.2.8 without asking. Each line: decision, then reason.

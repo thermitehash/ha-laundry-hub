@@ -7,7 +7,7 @@ from typing import Final
 
 DOMAIN: Final = "laundry_hub"
 NAME: Final = "Laundry Hub"
-VERSION: Final = "0.2.8"
+VERSION: Final = "0.3.0"
 
 # Event fired by the tap stations (ESPHome `homeassistant.event`).
 TAP_EVENT: Final = "esphome.laundry_tap"
@@ -94,8 +94,11 @@ STATE_NEW: Final = "new"
 STATE_PUT_AWAY: Final = "put_away"
 STATE_IN_WASH: Final = "in_wash"
 STATE_DRYING: Final = "drying"
+STATE_WEARING: Final = "wearing"  # v0.3.0: out of the closet (worn or on the pile)
 STATE_MISSING: Final = "missing"  # derived, never stored
-STORED_STATES: Final = (STATE_NEW, STATE_PUT_AWAY, STATE_IN_WASH, STATE_DRYING)
+STORED_STATES: Final = (
+    STATE_NEW, STATE_PUT_AWAY, STATE_IN_WASH, STATE_DRYING, STATE_WEARING,
+)  # fmt: skip
 
 # Tap results / LED feedback.
 FEEDBACK_KNOWN: Final = "known"
@@ -108,7 +111,17 @@ EVENT_IN_WASH: Final = "in_wash"
 EVENT_DRYING: Final = "drying"
 EVENT_PUT_AWAY: Final = "put_away"
 EVENT_UNKNOWN: Final = "unknown"
-EVENT_TYPES: Final = [EVENT_IN_WASH, EVENT_DRYING, EVENT_PUT_AWAY, EVENT_UNKNOWN]
+EVENT_WEARING: Final = "wearing"  # v0.3.0: taken out (closet "out" tap)
+EVENT_PILE: Final = "pile"  # v0.3.0: put on / taken from the bedside pile
+EVENT_TYPES: Final = [
+    EVENT_IN_WASH, EVENT_DRYING, EVENT_PUT_AWAY, EVENT_UNKNOWN,
+    EVENT_WEARING, EVENT_PILE,
+]  # fmt: skip
+# v0.3.0: station roles. A closet station can instead be the bedside "pile".
+CONF_STATION_ROLES: Final = "station_roles"
+CONF_PILE_STATIONS: Final = "pile_stations"  # form field only; stored as station_roles
+ROLE_CLOSET: Final = "closet"
+ROLE_PILE: Final = "pile"
 
 REPEAT_WINDOW: Final = timedelta(minutes=5)
 

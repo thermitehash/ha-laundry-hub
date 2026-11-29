@@ -358,6 +358,51 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!uc || uc.garment_id !== "g01" || uc.wear_id !== "w1") fail(`${tag}: wear undo ${JSON.stringify(uc)}`);
   await click(page, '[data-act="closeGarment"]'); await settle(page);
 
+  // v0.3.0: out (pile) with Back to closet / To laundry; a fit question on Home
+  // (tightness, then the optional details card); Wear & fit settings.
+  await page.evaluate(() => {
+    const g = window.__payload.garments.find((x) => x.id === "g02");
+    Object.assign(g, { state: "wearing", location: null, out: { since: new Date(Date.now() - 3600e3).toISOString(), pile: true, wear_logged: true },
+      fit_question: { asked_at: new Date().toISOString(), kind: "tightness", reason: "first_wear", stage: "tightness", text: "How's the fit on the Red sweater lately?", length_label: "sleeves" },
+      fit_hints: [], retire_suggested: false });
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("How's the fit on the Red sweater lately?") || !t.includes("Just right") || !t.includes("Out")) fail(`${tag}: home fit card / out tile`);
+  for (const bad of ["weight", "score", "kg"]) if (t.toLowerCase().includes(`fit ${bad}`)) fail(`${tag}: fit card wording "${bad}"`);
+  await shot(page, `${tag}-fit-question`);
+  await click(page, '[data-act="fitAnswer"][data-field="tightness"][data-value="0"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/fit/answer").pop());
+  if (!uc || uc.garment_id !== "g02" || uc.tightness !== 0) fail(`${tag}: fit answer ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { window.__payload.garments.find((x) => x.id === "g02").fit_question.stage = "details"; window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
+  t = await text(page);
+  if (!t.includes("Sleeves") || !t.includes("Look & feel")) fail(`${tag}: fit details card`);
+  await click(page, '[data-act="fitAnswer"][data-field="look"][data-value="4"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/fit/answer").pop());
+  if (!uc || uc.look !== 4) fail(`${tag}: fit look ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
+  await click(page, '.gcard[data-id="g02"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Out (could wear again)") || !t.includes("Back to closet") || !t.includes("To laundry")) fail(`${tag}: out garment pile actions`);
+  await noHScroll(page, `${tag} out detail`);
+  await click(page, '[data-act="pileAction"][data-garment="g02"][data-action="closet"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/pile_action").pop());
+  if (!uc || uc.action !== "closet") fail(`${tag}: pile action ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="closeGarment"]'); await settle(page);
+  await page.evaluate(() => { const g = window.__payload.garments.find((x) => x.id === "g02"); Object.assign(g, { state: "put_away", location: "closet_1", out: null, fit_question: null }); window.__push({ changed: true }); });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Wear & fit") || !t.includes("Show fit scores") || !t.includes("never sent to the AI")) fail(`${tag}: wear & fit settings`);
+  await sr(page, "const f = root.querySelector('form[data-submit=saveWearFit]'); f.querySelector('input[name=fit_enabled]').checked = true; f.requestSubmit();");
+  await page.waitForTimeout(200);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/owner/settings").pop());
+  if (!uc || uc.fit_enabled !== true || uc.owner !== "person.heather" || uc.show_fit_scores !== false) fail(`${tag}: owner settings ${JSON.stringify(uc)}`);
+  await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
+
   // Add: listening, then a live unknown tap fills the UID
   await click(page, '[data-act="tab"][data-tab="add"]'); await settle(page);
   if (!(await text(page)).includes("Waiting for a tag")) fail(`${tag}: add step 1`);

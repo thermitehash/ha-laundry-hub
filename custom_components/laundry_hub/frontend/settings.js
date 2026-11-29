@@ -32,6 +32,29 @@ function purchaseRow(ctx) {
     <a class="link" href="${CONFIG_PATH}" data-act="openConfig">${p.connected ? "Change in Configure" : "Connect in Configure"}</a></div>`;
 }
 
+// v0.3.0: per-person wear and fit settings. Members only ever receive
+// their own person here; weight and measurements stay in Home Assistant.
+function wearFitForm(ctx, id, s) {
+  const { lib } = ctx;
+  const m = s.measurements || {};
+  const pile = s.pile_reminder || {};
+  const paused = s.fit_paused_until && new Date(s.fit_paused_until) > new Date();
+  const num = (key, label) => `<label class="field">${label}<input class="input" name="m_${key}" type="number" min="0" max="400" step="0.5" inputmode="decimal" value="${lib.esc(m[key] ?? "")}"></label>`;
+  return `<form class="card stack" data-submit="saveWearFit" data-owner="${lib.esc(id)}" data-section="wear-fit">
+    <strong>${lib.esc(ctx.personName(id))}</strong>
+    <label class="check"><input type="checkbox" name="fit_enabled" ${s.fit_enabled ? "checked" : ""}> Ask about fit now and then</label>
+    <label class="check"><input type="checkbox" name="child" ${s.child ? "checked" : ""}> Child (a “Still fits?” check every 3 months, no weight)</label>
+    <label class="check"><input type="checkbox" name="show_fit_scores" ${s.show_fit_scores ? "checked" : ""}> Show fit scores</label>
+    ${paused ? `<span class="hint">Fit checks paused until ${lib.esc(lib.shortDate(s.fit_paused_until))}.</span>` : ""}
+    <label class="field">Weight sensor (optional)<input class="input" name="weight_entity" placeholder="sensor.weight" value="${lib.esc(s.weight_entity || "")}" ${s.child ? "disabled" : ""}></label>
+    <details class="more"><summary>Body measurements (optional, cm)</summary><div class="row wrap">${num("chest", "Chest")}${num("waist", "Waist")}${num("hips", "Hips")}${num("inseam", "Inseam")}${num("height", "Height")}</div></details>
+    <label class="field">Notify (for questions and reminders)<input class="input" name="notify" placeholder="notify.mobile_app_phone" value="${lib.esc(s.notify || "")}"></label>
+    <div class="row wrap"><label class="check" style="flex:1"><input type="checkbox" name="pile_enabled" ${pile.enabled ? "checked" : ""}> Daily reminder of what's out</label>
+      <input class="input" type="time" name="pile_time" value="${lib.esc(pile.time || "20:00")}" style="max-width:130px" aria-label="Reminder time"></div>
+    <p class="hint" style="margin:0">Weight, measurements and fit answers stay in Home Assistant: never sent to the AI, never in notifications.</p>
+    <button class="btn" style="align-self:flex-start">Save</button></form>`;
+}
+
 export function render(ctx) {
   const { lib, data } = ctx;
   const zoneRows = (zones) => zones.map((z) => `
@@ -66,6 +89,7 @@ export function render(ctx) {
             <label class="field" style="flex:1">${lib.esc(ctx.personName(id))}: name for “work”
               <input class="input" name="work_label" maxlength="30" value="${lib.esc(s.work_label)}"></label>
             <button class="btn" style="align-self:flex-end">Save</button></form>`).join("")}</div>` : ""}
+        ${owners.length ? `<h2 class="section-label">Wear &amp; fit</h2>${owners.map(([id, s]) => wearFitForm(ctx, id, s)).join("")}` : ""}
         <p class="hint">Laundry Hub ${lib.esc(data.version || "")}</p>
       </section>
     </div>`;
@@ -92,6 +116,26 @@ export const actions = {
     ctx.reload();
   },
   openConfig: (ctx) => ctx.navigate(CONFIG_PATH),
+  async saveWearFit(ctx, form) {
+    const fd = new FormData(form);
+    const measurements = {};
+    for (const key of ["chest", "waist", "hips", "inseam", "height"]) {
+      const v = (fd.get(`m_${key}`) || "").toString().trim();
+      measurements[key] = v ? Number(v) : null;
+    }
+    const text = (name) => (fd.get(name) || "").toString().trim() || null;
+    const payload = {
+      owner: form.dataset.owner,
+      fit_enabled: fd.has("fit_enabled"),
+      child: fd.has("child"),
+      show_fit_scores: fd.has("show_fit_scores"),
+      measurements,
+      notify: text("notify"),
+      pile_reminder: { enabled: fd.has("pile_enabled"), time: text("pile_time") || "20:00" },
+    };
+    if (!fd.has("child")) payload.weight_entity = text("weight_entity");
+    if (await ctx.ws("owner/settings", payload)) { ctx.toast("Saved"); ctx.reload(); }
+  },
   async saveOwner(ctx, form) {
     const label = new FormData(form).get("work_label").toString().trim();
     if (await ctx.ws("owner/update", { owner: form.dataset.owner, work_label: label })) ctx.toast("Saved");

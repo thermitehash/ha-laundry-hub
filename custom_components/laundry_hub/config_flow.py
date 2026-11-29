@@ -21,6 +21,7 @@ import probatio as vol
 
 from .access import ACCESS_ADMINS, ACCESS_HOUSEHOLD, owner_for
 from .const import (
+    CLOSET_STATIONS,
     CONF_AI_TASK_ENTITY,
     CONF_APP_ACCESS,
     CONF_COLOR,
@@ -33,6 +34,7 @@ from .const import (
     CONF_NAME,
     CONF_NOTIFY_TARGET,
     CONF_ORDER,
+    CONF_PILE_STATIONS,
     CONF_PURCHASE_ARCHIVE_DAYS,
     CONF_PURCHASE_BACKFILL,
     CONF_PURCHASE_CLOTHING_ONLY,
@@ -42,6 +44,7 @@ from .const import (
     CONF_PURCHASE_SHOPIFY,
     CONF_PURCHASE_STORES,
     CONF_STATION_DEVICES,
+    CONF_STATION_ROLES,
     CONF_USER_OWNERS,
     CONF_WARDROBE_ENABLED,
     DEFAULT_FEEDBACK_TIMEOUT,
@@ -56,6 +59,7 @@ from .const import (
     NAME,
     PURCHASE_BACKFILL_CHOICES,
     PURCHASE_COUNT_DAYS,
+    ROLE_PILE,
     SEED_DRY_TYPES,
     SEED_WASH_BINS,
     STATIONS,
@@ -171,6 +175,21 @@ def settings_schema(defaults: dict[str, Any]) -> vol.Schema:
             mode=selector.SelectSelectorMode.LIST,
         )
     )
+    # v0.3.0: a closet station can be a "pile" (out, could wear again).
+    roles = defaults.get(CONF_STATION_ROLES) or {}
+    fields[
+        vol.Optional(
+            CONF_PILE_STATIONS,
+            default=[s for s, r in roles.items() if r == ROLE_PILE],
+        )
+    ] = selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=list(CLOSET_STATIONS),
+            multiple=True,
+            translation_key="pile_stations",
+            mode=selector.SelectSelectorMode.LIST,
+        )
+    )
     return vol.Schema(fields)
 
 
@@ -194,6 +213,11 @@ def validate_settings(
             errors[CONF_NOTIFY_TARGET] = "notify_not_found"
     options = {
         CONF_STATION_DEVICES: devices,
+        CONF_STATION_ROLES: {
+            station: ROLE_PILE
+            for station in user_input.get(CONF_PILE_STATIONS) or []
+            if station in CLOSET_STATIONS
+        },
         CONF_FEEDBACK_TIMEOUT: float(user_input[CONF_FEEDBACK_TIMEOUT]),
         CONF_FLASH_DURATION: int(user_input[CONF_FLASH_DURATION]),
         CONF_MISSING_AFTER: int(user_input[CONF_MISSING_AFTER]),

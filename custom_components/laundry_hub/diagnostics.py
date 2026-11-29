@@ -27,6 +27,8 @@ TO_REDACT_OPTIONS = {
 }
 TO_REDACT_GARMENT = {
     "name", "owner", "notes", "photo", "photos", "uids", "purchase", "brand_size_note",
+    # v0.3.0 privacy: fit answers and scores never leave HA.
+    "fit_feedback", "fit_score", "fit_state",
 }  # fmt: skip
 
 
@@ -74,6 +76,22 @@ async def async_get_config_entry_diagnostics(
         "ai_entity_configured": bool(hub.wardrobe.ai_entity),
         "station_health": hub.station_health(),
         "purchases": _purchases(hub),
+        # v0.3.0: which wear/fit features are on, per person, never the values
+        # (no weight, measurements or fit answers).
+        "people": [
+            {
+                "fit_enabled": bool(settings.get("fit_enabled")),
+                "child": bool(settings.get("child")),
+                "weight_entity_set": bool(settings.get("weight_entity")),
+                "measurements_set": bool(settings.get("measurements")),
+                "pile_reminder": bool(
+                    (settings.get("pile_reminder") or {}).get("enabled")
+                ),
+            }
+            for settings in (
+                hub.catalog.owner_settings(owner) for owner in hub.catalog.owners
+            )
+        ],
     }
 
 
