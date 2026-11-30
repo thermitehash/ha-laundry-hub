@@ -632,6 +632,24 @@ one-line `summary`.
   - The paused notification offers Resume only when the load's starter is an admin and remote start is on.
 - `data.clean_to_put_away` → `{total, by_person: {person: count}}`. Members get only their own count. `sensor.laundry_hub_clean_to_put_away` stays.
 
+## Progress flow (0.3.15, capability `flow`)
+
+- Steps, defined once on the server (`flow.py`). Every active garment with a tracked state is in exactly one:
+
+  | Step | Garment state |
+  |---|---|
+  | `standby` (Standby pile) | `wearing` (worn, not in a bin) |
+  | `bin` (Laundry bin) | `in_wash` (a wash bin or a washer load, queued or running) |
+  | `drying` (Drying) | `drying` (dryer, hang rod, rack), or `put_away` at `location: "laundry"` (to put away) |
+  | `closet` (Closet) | `put_away` anywhere else (a closet, or put away by hand) |
+  | `untracked` | `new` (never tapped): not shown in the flow |
+
+  Archived garments (`lifecycle` other than `active`, drafts included) aren't counted at all.
+- `data.flow` → `{standby, bin, drying, drying_put_away, closet, untracked}` for the **requesting user's own garments**, admins included. `drying` includes `drying_put_away` (show it as "+N to put away"). `null` when the user isn't linked to a person.
+- Each garment view adds `flow` (the step, `untracked`, or `null` when archived) and `to_put_away` (bool).
+- `garment/list {state?: "standby"|"bin"|"drying"|"closet"|"untracked"}` (read) → `{state, garments, flow}`: the caller's own active garments, sorted by name, photo URLs signed. Without `state`, all of them. Admins also get only their own here.
+- Counts change with taps and loads; they arrive with the usual `changed` push (re-read `data`).
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

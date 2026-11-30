@@ -94,6 +94,23 @@ Both platforms use this order:
 8. Tag.
 9. Recent taps.
 
+## Progress flow (v0.3.15)
+
+- On Home just below the "Laundry Hub" title, above every other card: a card with four steps in one row
+  at 390 pt, joined by chevrons: **Standby pile → Laundry bin → Drying → Closet**.
+- Each step: a 52 pt round icon in the accent tint (`flow-standby`, `flow-bin`,
+  `flow-drying`, `flow-closet` in the icon map, tinted with the matching state
+  colour), the count as a badge on its top-right corner, the label underneath.
+  Drying adds a small "+N to put away" line when some are clean in the laundry room.
+- A step at 0 is dimmed (icon and label at 45 %, grey badge) but still opens.
+- Counts are the signed-in person's own garments only (admins too), from
+  `data.flow`. Hidden when the user isn't linked to a person (`flow: null`).
+- Tapping a step opens the garment list filtered to that step:
+  - title = the step's name, with a Home back button;
+  - a removable chip "Yours · <step>";
+  - Drying lists "Drying · N" then "To put away · N";
+  - a footer "N garments without a tracked state aren't shown" when there are any.
+
 ## v0.3 cards
 
 - **Today (suggestions):** the day type and weather, then up to 3 outfits as a

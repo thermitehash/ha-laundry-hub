@@ -227,6 +227,8 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
     """A member sees only their own owner's garments (and matched cards)."""
     data["role"] = caller.role
     data["me"] = caller.owner  # v0.3.9: the acting person (preselected in pickers)
+    # v0.3.15: the progress flow is always the caller's own garments (admins too).
+    data["flow"] = hub.flow_counts(caller.owner)
     if caller.is_admin:
         return data
     own = {g["id"] for g in data["garments"] if g.get("owner") == caller.owner}
@@ -2764,6 +2766,41 @@ async def ws_load_cancel(
     return {"load": None}
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/list",
+        vol.Optional("state"): vol.In(
+            ["standby", "bin", "drying", "closet", "untracked"]
+        ),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_garment_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.15: the caller's own garments, optionally in one flow step.
+
+    Admins get their own garments here too, like the flow on Home.
+    """
+    caller = caller_of(msg)
+    garments = sorted(
+        hub.flow_garments(caller.owner, msg.get("state")), key=lambda g: g.name.lower()
+    )
+    views = [hub.garment_view(g) for g in garments]
+    sign = _signer(hass, connection)
+    for view in views:
+        _sign_garment(view, sign)
+    return {
+        "state": msg.get("state"),
+        "garments": views,
+        "flow": hub.flow_counts(caller.owner),
+    }
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/api_info"})
 @websocket_api.async_response
 @_with_hub(Policy.READ)
@@ -2850,6 +2887,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps.extend(["calibrate_drying", "care_undo", "remote_start_admin"])  # v0.3.11
     caps.append("power_candidates")  # v0.3.12
     caps.extend(["dry_set_by_hand", "clean_counts"])  # v0.3.14
+    caps.append("flow")  # v0.3.15
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -3112,5 +3150,6 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_load_cancel,
         ws_load_pause,
         ws_load_dry_set,
+        ws_garment_list,
     ):
         websocket_api.async_register_command(hass, handler)

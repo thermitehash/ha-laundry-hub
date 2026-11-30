@@ -724,6 +724,51 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!priv || priv[0] !== "Privacy policy" || priv[1] !== "_blank" || !priv[2].includes("noopener")) fail(`${tag}: About privacy link ${JSON.stringify(priv)}`);
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
 
+  // v0.3.15: the progress flow on Home: four steps in one row, counts as
+  // badges, a dimmed zero step that still opens, Drying grouped, live counts.
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+  const flowInfo = await sr(page, `const nav = root.querySelector('[data-section=flow]'); if (!nav) return null;
+    const steps = [...nav.querySelectorAll('.flow-step')]; const tops = steps.map((s) => Math.round(s.getBoundingClientRect().top));
+    const head = root.querySelector('.page-head'); const cards = root.querySelector('.page-head ~ .stack');
+    return { ids: steps.map((s) => s.dataset.step), badges: steps.map((s) => s.querySelector('.flow-badge').textContent), zero: steps.filter((s) => s.classList.contains('zero')).map((s) => s.dataset.step),
+      oneRow: new Set(tops).size === 1, first: Boolean(head.compareDocumentPosition(nav) & 4) && Boolean(nav.compareDocumentPosition(cards) & 4) && head.nextElementSibling === nav,
+      shirt: Boolean(nav.querySelector('.flow-icon.standby svg path[d^="M16,21H8"]')), arrows: nav.querySelectorAll('.flow-arrow').length,
+      cut: [...nav.querySelectorAll('.flow-label')].filter((e) => e.scrollWidth > e.clientWidth + 1).length };`);
+  if (!flowInfo || flowInfo.ids.join() !== "standby,bin,drying,closet" || flowInfo.badges.join() !== "0,1,1,3" || flowInfo.zero.join() !== "standby" || !flowInfo.oneRow || !flowInfo.first || !flowInfo.shirt || flowInfo.arrows !== 3 || flowInfo.cut) fail(`${tag}: flow strip ${JSON.stringify(flowInfo)}`);
+  await noHScroll(page, `${tag} flow`);
+  await shot(page, `${tag}-flow`);
+  // A zero step still opens (an empty view, with a way back).
+  await click(page, '.flow-step[data-step="standby"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Standby pile") || !t.includes("Nothing here right now")) fail(`${tag}: empty flow step`);
+  await click(page, '[data-act="flowBack"]'); await settle(page);
+  if (!(await sr(page, "return Boolean(root.querySelector('[data-section=flow]'));"))) fail(`${tag}: flow back to Home`);
+  // Drying: only my garments, grouped, with the untracked footer.
+  await page.evaluate(() => {
+    const p = window.__payload;
+    p.garments.push({ ...p.garments.find((g) => g.id === "g05"), id: "g07", name: "Clean tee", state: "put_away", location: "laundry", flow: "drying", to_put_away: true });
+    p.garments.push({ ...p.garments.find((g) => g.id === "g05"), id: "g08", name: "Alex socks", owner: "person.alex", state: "drying", location: "laundry", flow: "drying" });
+    p.flow = { standby: 0, bin: 1, drying: 2, drying_put_away: 1, closet: 3, untracked: 2 };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  t = await text(page);
+  if (!t.includes("+1 to put away")) fail(`${tag}: drying put-away line`);
+  if (await sr(page, "return root.querySelector('.flow-step[data-step=drying] .flow-badge').textContent;") !== "2") fail(`${tag}: live flow count`);
+  await click(page, '.flow-step[data-step="drying"]'); await settle(page);
+  t = await text(page);
+  for (const s of ["Drying · 1", "To put away · 1", "Black leggings", "Clean tee", "2 garments without a tracked state aren't shown", "Yours · Drying"]) if (!t.includes(s)) fail(`${tag} flow drying: missing "${s}"`);
+  if (t.includes("Alex socks") || t.includes("Red sweater")) fail(`${tag}: flow view shows someone else's or another step`);
+  await noHScroll(page, `${tag} flow drying`);
+  await shot(page, `${tag}-flow-drying`);
+  // The chip removes the flow filter (all garments); the tab bar also leaves it.
+  await click(page, '[data-act="clearFlow"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Red sweater") || t.includes("Yours · Drying")) fail(`${tag}: clear flow chip`);
+  await page.evaluate(() => { const p = window.__payload; p.garments = p.garments.filter((g) => !["g07", "g08"].includes(g.id)); p.flow = { standby: 0, bin: 1, drying: 1, drying_put_away: 0, closet: 3, untracked: 0 }; window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+
   // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),
   // a screenshot when blocked, the drafts queue, and the garment's store page.
   await page.evaluate(() => { window.__clip = "https://shop.example.com/products/ferrosi-pants?utm_source=ig"; });
