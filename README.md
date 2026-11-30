@@ -39,7 +39,8 @@ Manual install: copy `custom_components/laundry_hub` into `/config/custom_compon
 
 **2. The iPhone app (optional)**
 
-- iPhone app: TestFlight link (coming). The App Store listing follows at 1.0.
+- iPhone app (beta): join on TestFlight — https://testflight.apple.com/join/FrjE89mb (opens once Apple
+  approves the current beta build). The App Store listing follows at 1.0.
 - Sign in with your Home Assistant address. To let other people in your household use it, set
   **App access** to *Household* (see [App access](#app-access-iphone-app)).
 
