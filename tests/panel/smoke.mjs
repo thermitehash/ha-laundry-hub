@@ -729,11 +729,12 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
   const flowInfo = await sr(page, `const nav = root.querySelector('[data-section=flow]'); if (!nav) return null;
     const steps = [...nav.querySelectorAll('.flow-step')]; const tops = steps.map((s) => Math.round(s.getBoundingClientRect().top));
-    const head = root.querySelector('.page-head'); 
+    const head = root.querySelector('.page-head'); const cards = root.querySelector('.page-head ~ .stack');
     return { ids: steps.map((s) => s.dataset.step), badges: steps.map((s) => s.querySelector('.flow-badge').textContent), zero: steps.filter((s) => s.classList.contains('zero')).map((s) => s.dataset.step),
-      oneRow: new Set(tops).size === 1, first: nav.compareDocumentPosition(head) & 4 ? true : false, arrows: nav.querySelectorAll('.flow-arrow').length,
+      oneRow: new Set(tops).size === 1, first: Boolean(head.compareDocumentPosition(nav) & 4) && Boolean(nav.compareDocumentPosition(cards) & 4) && head.nextElementSibling === nav,
+      shirt: Boolean(nav.querySelector('.flow-icon.standby svg path[d^="M16,21H8"]')), arrows: nav.querySelectorAll('.flow-arrow').length,
       cut: [...nav.querySelectorAll('.flow-label')].filter((e) => e.scrollWidth > e.clientWidth + 1).length };`);
-  if (!flowInfo || flowInfo.ids.join() !== "standby,bin,drying,closet" || flowInfo.badges.join() !== "0,1,1,3" || flowInfo.zero.join() !== "standby" || !flowInfo.oneRow || !flowInfo.first || flowInfo.arrows !== 3 || flowInfo.cut) fail(`${tag}: flow strip ${JSON.stringify(flowInfo)}`);
+  if (!flowInfo || flowInfo.ids.join() !== "standby,bin,drying,closet" || flowInfo.badges.join() !== "0,1,1,3" || flowInfo.zero.join() !== "standby" || !flowInfo.oneRow || !flowInfo.first || !flowInfo.shirt || flowInfo.arrows !== 3 || flowInfo.cut) fail(`${tag}: flow strip ${JSON.stringify(flowInfo)}`);
   await noHScroll(page, `${tag} flow`);
   await shot(page, `${tag}-flow`);
   // A zero step still opens (an empty view, with a way back).

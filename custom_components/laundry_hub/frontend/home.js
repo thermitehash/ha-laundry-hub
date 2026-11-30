@@ -164,7 +164,7 @@ function washCard(ctx, inWash) {
 // Drying → Closet. Counts come from the server (data.flow); each step opens
 // the Closet filtered to it. A step at 0 is dimmed but still opens.
 export const FLOW_STEPS = [
-  { id: "standby", label: "Standby pile", icon: "pile" },
+  { id: "standby", label: "Standby pile", icon: "tshirt" },
   { id: "bin", label: "Laundry bin", icon: "hamper" },
   { id: "drying", label: "Drying", icon: "dryer" },
   { id: "closet", label: "Closet", icon: "hanger" },
@@ -241,7 +241,7 @@ export function render(ctx) {
   const fit = asking.length ? ctx.mods.detail.fitCard(ctx, asking[0]) : "";
   const retire = garments.filter((g) => g.retire_suggested).slice(0, 1).map((g) => ctx.mods.detail.retireCard(ctx, g)).join("");
 
-  return `${flow}${head}
+  return `${head}${flow}
     <div class="stack">${purchases}${attention}${washCard(ctx, inWash)}${todayCard(ctx)}${fit}${retire}${stillWantCards(ctx, garments)}</div>
     <div class="two-col">
       <section><h2 class="section-label">Closets</h2><div class="tiles">${cleanTile}${closets}${outTile}</div>

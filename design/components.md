@@ -96,7 +96,7 @@ Both platforms use this order:
 
 ## Progress flow (v0.3.15)
 
-- The first thing on Home, above the title: a card with four steps in one row
+- On Home just below the "Laundry Hub" title, above every other card: a card with four steps in one row
   at 390 pt, joined by chevrons: **Standby pile → Laundry bin → Drying → Closet**.
 - Each step: a 52 pt round icon in the accent tint (`flow-standby`, `flow-bin`,
   `flow-drying`, `flow-closet` in the icon map, tinted with the matching state

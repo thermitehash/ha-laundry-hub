@@ -3,7 +3,7 @@
 - A progress flow at the top of Home, for the signed-in person's own garments (the iOS app will match).
 
 ## Summary
-- **Flow strip:** Standby pile → Laundry bin → Drying → Closet, with icons, count badges and chevrons, in one row at 390 px, light and dark. Zero steps are dimmed but open; Drying shows "+N to put away".
+- **Flow strip:** just below the title. Standby pile (T-shirt) → Laundry bin → Drying → Closet, with icons, count badges and chevrons, in one row at 390 px, light and dark. Zero steps are dimmed but open; Drying shows "+N to put away".
 - **Mapping on the server** (`flow.py`): every active, tracked garment is in exactly one step; never-tapped garments are untracked; archived ones aren't counted.
 - **Filtered view:** the Closet list filtered to that step, with a removable chip, a Home back button, Drying grouped into "Drying" and "To put away", and an untracked footer.
 - **App API:** `data.flow`, each garment's `flow` and `to_put_away`, `garment/list {state}`, capability `flow`. Icons added to the shared map.
