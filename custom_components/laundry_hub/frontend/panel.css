@@ -337,3 +337,10 @@ div.zone-btn { cursor: default; }
 .flow-arrow { flex: none; color: var(--hub-text-muted); margin-top: 17px; display: grid; place-items: center; width: 14px; }
 .flow-arrow svg { width: 14px; height: 14px; }
 .flow-group { margin-top: var(--hub-space-4); }
+
+/* v0.3.16: the purchase review's step dots. */
+.step-dot { width: 8px; height: 8px; border-radius: var(--hub-radius-pill); background: var(--app-border-strong); }
+.step-dot.on { background: var(--app-accent); width: 20px; }
+/* v0.3.16: where a prefilled review value came from. */
+.src-badge { font-size: var(--hub-text-xs); font-weight: 600; padding: 1px 8px; border-radius: var(--hub-radius-pill); background: var(--app-accent-tint); color: var(--app-accent); }
+.src-badge.suggested { background: var(--hub-warn-tint); color: var(--hub-warn); }

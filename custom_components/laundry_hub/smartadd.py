@@ -680,18 +680,26 @@ class SmartAdd:
         card: dict[str, Any],
         owner: str | None,
         care_choice: str | dict[str, Any] = "accept",
+        *,
+        owner_chosen: bool = False,
     ) -> Garment:
-        """New garment from a card: its details, plus the link's photos etc."""
+        """New garment from a card: its details, plus the link's photos etc.
+
+        ``owner_chosen`` (v0.3.16, the review's owner step): ``owner`` wins over
+        the card's own owner, None included.
+        """
         bins = self.hub.zones_of(SUBENTRY_WASH_BIN)
         dries = self.hub.zones_of(SUBENTRY_DRY_TYPE)
         garment = self.hub.enroll(
             uid=None,
             name=str(card.get("name") or "New garment")[:60],
-            owner=card.get("owner") or owner,
+            owner=owner if owner_chosen else (card.get("owner") or owner),
             wash_bin=bins[0].id if bins else None,
             dry_type=dries[0].id if dries else None,
         )
         await self.hub.purchases.async_match(str(card["id"]), garment, units=1)
+        if owner_chosen:
+            garment.owner = owner  # matching gives an unowned garment the card's owner
         url = card.get("product_url")
         if url:
             try:

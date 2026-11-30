@@ -1,3 +1,57 @@
+# Decisions (v0.3.16)
+
+Review one purchase card at a time, with whose it is as the first step (the iOS app will match). Choices made without asking. Each line: decision, then reason.
+
+1. **The review is "a new garment from this card":** owner → size, wash bin, dry type, care → Tag it now / Wardrobe only.
+   - "New garment from this" is gone from the cards, because Review replaces it.
+   - "It's a garment I have" (Match) and Not clothing stay on the review's first step.
+   - Skip appears only in the top Review.
+2. **Owner step:**
+   - Chips for every person plus "No owner", preselected to the signed-in person, as asked. It isn't preselected to the card's owner or to a suggested owner.
+   - Members skip the step and the server keeps the garment theirs. Sending someone else is refused.
+   - The chosen owner, `null` included, wins over the card's owner. Before, matching gave an unowned garment the card's owner; that still happens when no owner is sent.
+3. **No owner control on cards:** the "Assign to…" button and the "Suggested: …" chip are gone. Bulk "Assign to…" in Select mode stays: it isn't on a card, and households already use it to route cards to members' phones. The "For <person>" line stays as information.
+4. **Care step:**
+   - Wash bin and dry type chips start on "Suggest for me", so the existing suggestion runs and is confirmed only when sure.
+   - Picking either chip confirms the pick. "Decide care later" leaves it to confirm.
+   - Size is prefilled from the card and saved as the garment's size label, marked as set by you.
+5. **Tag it now:** the garment is added, then the usual 2-minute attach session starts. The screen shows the countdown with Done and Next. If nobody taps in time, the garment stays untagged, and the tag can be attached later from the garment.
+6. **Next item in this order:** the same card while units remain, then other waiting cards with the same `order_key`.
+   - `order_key` is a short hash of store + order number, falling back to the email it came from, so cards from one email count as one order.
+   - Reviewing one card with nothing else from its order returns straight to Purchases with a toast. Otherwise a short "added" screen offers Next and Done.
+7. **Returning:** Done restores the scroll position saved when the review started. The card is gone and the To review count updates from the reloaded data.
+8. **API:** `purchases/new_garment` gains optional `owner`, `size` and `fields`, and cards gain `order_key` and `review_fields`. Tagging reuses `garment/attach_tag`. One new command, `purchases/review_values`, because the wash bin and dry type suggestion depends on the owner picked in the review.
+9. **Review answers:** the owner picked last stays picked for the rest of that review session (Next item, Next card, the top Review's next card); a new session starts from the signed-in person. Next and Done stay available while Tag it now waits.
+10. **Fields from the email:**
+    - There are no per-store email parsers. Every store's email goes through the same AI read; the store list only decides which emails are read. So the new fields (material, care) were added to that read.
+    - The combined detail call would go over the 12-property budget with them, so a small follow-up call asks for name, material and care. The split "look" call carries them within budget.
+    - Product pages aren't fetched at import, only when the garment is created, so nothing extra comes from them yet.
+11. **What's stored:** each card keeps `review` (name, brand, colour, normalized size with the raw text, material, care, quantity, each with source `email`) at import, after an email fills a gap, and in a one-time backfill for cards still waiting for review when the integration starts. The card view works the fields out again from the card's current values, so a merge or split never shows stale ones.
+12. **Size format:**
+    - Letter sizes (and "Large" → L) are read as letter sizes.
+    - Waist × inseam ("32x30", "32/30", "W32 L30") becomes 32x30.
+    - US shoe sizes with a width ("8.5 W"), or half sizes, are US shoes; 34–49 with a shoe-like name is an EU shoe.
+    - Plain numbers are numeric sizes, and "One Size" is one size.
+    - Anything else is kept as written ("other").
+    - Tall, petite, plus and maternity become the cut. The review shows label + cut + width, and saving parses it back.
+13. **Suggestions:**
+    - Care or fabric text goes through the existing local care guess. This uses no AI, so it's instant and works offline.
+    - Without either, the most common confirmed wash bin and dry type among the owner's active garments of the same brand and type is used (type from the description, else guessed from the name).
+    - Otherwise nothing is preselected ("Suggest for me").
+14. **Mixed sizes:**
+    - Two sizes or colours of one product in the same order were treated as another email about the same units, so the second size was lost. They're now separate purchases in the group card.
+    - The v0.2.6 rule that buying the same product again forms one ×N card is kept.
+    - Each purchase line keeps its size and colour, and units are prefilled in the order bought.
+15. **Shopify variants:** a "M / Heather Grey" suffix (size first) is read the right way round when only the first part reads as a size.
+16. **Fabric in the product name:** none of the sample emails prints a material line or care instructions. When there's no material line, a fabric word in the product name ("Cotton Rib Turtleneck", "Wool Hiking Socks") is used, still marked "from email".
+17. **Saving edited values:**
+    - Name, brand and care text are saved as given.
+    - Colour words map to the closet's palette (longest names first, so "light blue" isn't also "blue").
+    - Fabric words map to its materials.
+    - Each is marked as set by the user.
+
+18. **Per-store field table:** `docs/purchase-email-fields.md` lists which of name, brand, colour, size, material, care and quantity each store's emails provide, built from the test fixtures and labelled as hand-written samples. No per-store parsers or new fixtures: extraction is one AI read for every store. The `lands_end_care` fixture is relabelled hypothetical, since no real sample prints material or care; it stays because it proves those fields pass through when an email does print them.
+
 # Decisions (v0.3.15)
 
 A progress flow at the top of the Laundry Hub panel's Home (the iOS app will match). Choices made without asking. Each line: decision, then reason.

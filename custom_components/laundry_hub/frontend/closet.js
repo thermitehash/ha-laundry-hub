@@ -207,9 +207,7 @@ function groupControls(ctx, c) {
         <span class="value" aria-live="polite">${qty}</span>
         <button type="button" class="icon-btn" data-act="purchaseQty" data-card="${lib.esc(c.id)}" data-qty="${qty + 1}" aria-label="One more">+</button></span>
       ${c.quantity_locked ? `<span class="sub">Set by you</span><button type="button" class="btn small" data-act="purchaseQtyReset" data-card="${lib.esc(c.id)}">Use the emails' count</button>` : ""}
-      <span class="spacer"></span>
-      <button type="button" class="btn small" data-act="openSheet" data-kind="assignPurchase" data-field="${lib.esc(c.id)}">${c.owner ? `For ${lib.esc(ctx.personName(c.owner))}` : "Assign to…"}</button>
-      ${c.suggested_owner ? `<button type="button" class="chip suggest" data-act="assignSuggested" data-card="${lib.esc(c.id)}" data-owner="${lib.esc(c.suggested_owner)}">Suggested: ${lib.esc(ctx.personName(c.suggested_owner))}</button>` : ""}</div>
+</div>
     ${historyList(ctx, c)}`;
 }
 
@@ -233,26 +231,106 @@ function careConfirmView(ctx) {
     }).join("")}</div>`;
 }
 
-// v0.3.3: Review mode, as in the app: one card at a time with big buttons
-// (the app's swipe actions: Match, New garment, Not clothing, Skip).
+// v0.3.16: review one card at a time (its own Review button, or the photo /
+// title), or every "To review" card (the top Review). Steps: whose is it
+// (admins; members skip) → size and care → Tag it now / Wardrobe only. Each
+// pass adds one garment; ×N cards and multi-item orders offer "Next item in
+// this order". Done returns to Purchases where you were.
+const reviewCards = (ctx) => ctx.lib.unmatchedCards(ctx.data);
+
+function nextInOrder(ctx, r) {
+  const cards = reviewCards(ctx);
+  const same = cards.find((c) => c.id === r.cardId && (c.remaining ?? c.quantity ?? 1) > 0);
+  if (same) return same;
+  return r.orderKey ? cards.find((c) => c.order_key === r.orderKey && !(r.seen || []).includes(c.id)) || null : null;
+}
+
+function reviewStepFor(ctx) {
+  return ctx.data.role === "member" ? "details" : "owner";
+}
+
+// v0.3.16: the review's values, prefilled from what the email gave
+// (card.review_fields, each with its source); unknown ones stay blank.
+const REVIEW_TEXT = ["name", "brand", "size", "color", "material", "care"];
+function prefillFrom(fields) {
+  const f = fields || {};
+  const values = Object.fromEntries(REVIEW_TEXT.map((k) => [k, f[k] ? String(f[k].value) : ""]));
+  const src = Object.fromEntries([...REVIEW_TEXT, "wash_bin", "dry_type"].filter((k) => f[k]).map((k) => [k, f[k].source]));
+  return { ...values, wash_bin: f.wash_bin ? f.wash_bin.value : "", dry_type: f.dry_type ? f.dry_type.value : "", src };
+}
+
+function freshReview(ctx, card, extra = {}) {
+  // Q1: the owner picked last stays picked for the rest of this review session.
+  const me = ctx.data.role === "member" ? ctx.data.me : (ctx.data.me || null);
+  const owner = ctx.data.role === "member" ? me : ("owner" in extra ? extra.owner : me);
+  return {
+    cardId: card.id, orderKey: card.order_key || null, step: reviewStepFor(ctx),
+    ...prefillFrom(card.review_fields), later: false, busy: false, added: 0, touched: [], ...extra, owner,
+  };
+}
+
 function purchaseReview(ctx) {
-  const { lib, state } = ctx;
-  const cards = lib.unmatchedCards(ctx.data);
-  const i = state.review.index;
-  if (i >= cards.length) {
+  const { lib, data, state } = ctx;
+  const r = state.review;
+  const cards = reviewCards(ctx);
+  const c = cards.find((x) => x.id === r.cardId);
+  const head = (label) => `<div class="row" data-section="review-head"><span class="sub" style="flex:1">${label}</span><button type="button" class="link" data-act="reviewDone">Done</button></div>`;
+  if (r.step === "tag" || r.step === "added") {
+    const next = nextInOrder(ctx, r);
+    const link = data.link && r.garmentId && data.link.garment_id === r.garmentId;
+    const body = r.step === "tag"
+      ? `<div class="card stack" data-section="review-tag"><strong>${link ? "Tap the tag now" : "Tag linked or waiting"}</strong>
+          <span class="hint">${link ? `Hold the new tag to a station or your phone. Waiting until ${lib.esc(new Date(data.link.expires).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}.` : `${lib.esc(r.garmentName || "The garment")} is in the closet. If the tag wasn't tapped in time, attach it later from the garment.`}</span></div>`
+      : `<div class="card stack" data-section="review-added"><strong>${lib.esc(r.garmentName || "Garment")} added to the closet</strong><span class="hint">No tag yet: attach one any time from the garment.</span></div>`;
+    return `<div class="stack" data-section="review">${head(`${r.added} added`)}${body}
+      ${next ? `<button type="button" class="btn block primary" data-act="reviewNextInOrder">Next item in this order</button>` : ""}
+      ${!next && r.all && cards.some((x) => !(r.seen || []).includes(x.id)) ? `<button type="button" class="btn block primary" data-act="reviewSkip">Next card</button>` : ""}
+      <button type="button" class="btn block" data-act="reviewDone">Done</button></div>`;
+  }
+  if (!c) {
     return `<div class="card empty" data-section="review-done"><strong>All reviewed</strong><span class="hint">Nothing else is waiting.</span>
       <button type="button" class="btn" data-act="reviewDone">Done</button></div>`;
   }
-  const c = cards[i];
-  const big = (act, label, extra = "", primary = false) => `<button type="button" class="btn block ${primary ? "primary" : ""}" data-act="${act}" data-card="${lib.esc(c.id)}" ${extra}>${label}</button>`;
-  return `<div class="stack" data-section="review"><div class="row"><span class="sub" style="flex:1">${i + 1} of ${cards.length}</span><button type="button" class="link" data-act="reviewDone">Done</button></div>
-    <div class="card inbox-item review-card">${lib.purchaseCard(c, { ownerName: ctx.personName })}</div>
-    ${big("openSheet", (c.remaining ?? c.quantity ?? 1) > 1 ? `Match one (${c.remaining ?? c.quantity} left)` : "Match to a garment", `data-kind="matchPurchase" data-field="${lib.esc(c.id)}"`, true)}
-    ${big("garmentFromCard", "New garment from this")}
-    ${big("garmentFromCard", "New garment · decide care later", 'data-care="later"')}
-    ${big("triedReturning", "Tried — returning")}
-    ${big("reviewNotClothing", "Not clothing")}
-    ${big("reviewSkip", "Skip")}</div>`;
+  const left = c.remaining ?? c.quantity ?? 1;
+  const position = r.all ? `${Math.min(cards.findIndex((x) => x.id === c.id) + 1, cards.length)} of ${cards.length}` : "Review";
+  const qty = left > 1 ? ` · ${left} left on this card` : "";
+  const cardView = `<div class="card inbox-item review-card">${lib.purchaseCard(c, { ownerName: ctx.personName })}</div>`;
+  const steps = data.role === "member" ? ["details", "care", "finish"] : ["owner", "details", "care", "finish"];
+  const dots = `<div class="row" style="gap:6px" aria-label="Step ${steps.indexOf(r.step) + 1} of ${steps.length}">${steps.map((s) => `<span class="step-dot${s === r.step ? " on" : ""}"></span>`).join("")}</div>`;
+  const badge = (k) => (r.src || {})[k] ? `<span class="src-badge ${r.src[k]}" data-src="${r.src[k]}">${r.src[k] === "email" ? "from email" : "suggested"}</span>` : "";
+  const chipRowOf = (field, zones) => `<div class="chips wrap" role="group">${[{ id: "", name: "Suggest for me" }, ...zones].map((z) => `<button type="button" class="chip" data-act="reviewPick" data-field="${field}" data-value="${lib.esc(z.id)}" aria-pressed="${(r[field] || "") === z.id}">${lib.esc(z.name)}</button>`).join("")}</div>`;
+  let body = "";
+  if (r.step === "owner") {
+    const people = [...(data.persons || []).map((p) => [p.entity_id, p.name]), ["", "No owner"]];
+    body = `<div class="card stack" data-section="review-owner"><strong>Whose is it?</strong>
+        <div class="chips wrap" role="group">${people.map(([id, name]) => `<button type="button" class="chip tall" data-act="reviewOwner" data-owner="${lib.esc(id)}" aria-pressed="${(r.owner || "") === id}">${lib.esc(name)}</button>`).join("")}</div></div>
+      <button type="button" class="btn block primary" data-act="reviewStep" data-step="details">Next</button>`;
+  } else if (r.step === "details") {
+    const input = (k, label, max, ph = "") => `<label class="field"><span class="row" style="gap:6px">${label}${badge(k)}</span><input class="input" name="${k}" maxlength="${max}" value="${lib.esc(r[k] || "")}" placeholder="${lib.esc(ph)}"></label>`;
+    body = `<form class="card stack" data-section="review-details" data-submit="reviewDetails">
+        ${input("name", "Name", 100)}${input("brand", "Brand", 60)}${input("size", "Size", 20, "e.g. M Tall, 32x30, 8.5 W")}
+        ${input("color", "Colour", 40)}${input("material", "Material", 80, "e.g. 100% cotton")}${input("care", "Care", 200, "e.g. machine wash cold")}
+        <button class="btn block primary">Next</button></form>
+      ${steps[0] === "details" ? "" : `<button type="button" class="btn block" data-act="reviewStep" data-step="owner">Back</button>`}`;
+  } else if (r.step === "care") {
+    body = `<form class="card stack" data-section="review-care" data-submit="reviewCare">
+        <span class="row" style="gap:6px"><span class="sub">Wash bin</span>${badge("wash_bin")}</span>${chipRowOf("wash_bin", data.wash_bins)}
+        <span class="row" style="gap:6px"><span class="sub">Dry type</span>${badge("dry_type")}</span>${chipRowOf("dry_type", data.dry_types)}
+        <label class="check"><input type="checkbox" name="later" ${r.later ? "checked" : ""}> Decide care later</label>
+        <button class="btn block primary">Next</button></form>
+      <button type="button" class="btn block" data-act="reviewStep" data-step="details">Back</button>`;
+  } else {
+    body = `<div class="card stack" data-section="review-finish"><strong>Add it to the closet</strong>
+        <span class="hint">${lib.esc(r.name || "")} · ${lib.esc(ctx.personName(r.owner) || "No owner")} · size ${lib.esc(r.size || "not set")} · ${r.later ? "care later" : lib.esc([r.wash_bin ? ctx.zoneName(r.wash_bin) : "suggested bin", r.dry_type ? ctx.zoneName(r.dry_type) : "suggested drying"].join(" · "))}</span></div>
+      <button type="button" class="btn block primary" data-act="reviewAdd" data-tag="1" ${r.busy ? "disabled" : ""}>Tag it now</button>
+      <button type="button" class="btn block" data-act="reviewAdd" ${r.busy ? "disabled" : ""}>Wardrobe only</button>
+      <button type="button" class="btn block" data-act="reviewStep" data-step="care">Back</button>`;
+  }
+  const other = r.step === steps[0] ? `<div class="row wrap" data-section="review-other">
+      <button type="button" class="btn small" data-act="openSheet" data-kind="matchPurchase" data-field="${lib.esc(c.id)}">It's a garment I have</button>
+      <button type="button" class="btn small" data-act="reviewNotClothing" data-card="${lib.esc(c.id)}">Not clothing</button>
+      ${r.all ? `<button type="button" class="btn small" data-act="reviewSkip">Skip</button>` : ""}</div>` : "";
+  return `<div class="stack" data-section="review">${head(`${position}${qty}`)}${cardView}${dots}${body}${other}</div>`;
 }
 
 function purchasesInbox(ctx) {
@@ -272,10 +350,10 @@ function purchasesInbox(ctx) {
   const actionsFor = (c) => archivedView
     ? `<div class="row wrap"><span class="sub" style="flex:1">${c.status === "dismissed" ? "Dismissed" : "Archived"} ${lib.esc(lib.timeAgo(c.status_changed))}</span>
         <button type="button" class="btn primary" data-act="restorePurchase" data-card="${lib.esc(c.id)}">Restore</button></div>`
-    : `${groupControls(ctx, c)}<div class="row wrap"><button type="button" class="btn primary" data-act="openSheet" data-kind="matchPurchase" data-field="${lib.esc(c.id)}">Match to garment</button>
-        <button type="button" class="btn" data-act="garmentFromCard" data-card="${lib.esc(c.id)}">New garment from this</button>
-        <button type="button" class="btn" data-act="openSheet" data-kind="mergePurchase" data-field="${lib.esc(c.id)}">Merge…</button>
+    : `${groupControls(ctx, c)}<div class="row wrap"><button type="button" class="btn primary" data-act="reviewOne" data-card="${lib.esc(c.id)}">Review</button>
         <button type="button" class="btn" data-act="triedReturning" data-card="${lib.esc(c.id)}">Tried — returning</button>
+        <button type="button" class="btn" data-act="openSheet" data-kind="matchPurchase" data-field="${lib.esc(c.id)}">Match to garment</button>
+        <button type="button" class="btn" data-act="openSheet" data-kind="mergePurchase" data-field="${lib.esc(c.id)}">Merge…</button>
         <button type="button" class="btn" data-act="dismissPurchase" data-card="${lib.esc(c.id)}">Dismiss</button>
         <button type="button" class="btn" data-act="notClothing" data-card="${lib.esc(c.id)}">Not clothing</button></div>`;
   const empty = archivedView
@@ -283,7 +361,7 @@ function purchasesInbox(ctx) {
     : `<div class="card empty"><strong>No purchases waiting</strong><span class="hint">New orders from the stores you chose show up here.</span></div>`;
   const item = (c) => psel.on && !archivedView
     ? `<div class="card inbox-item">${lib.purchaseCard(c, { act: "togglePurchaseSelect", pressed: psel.ids.has(c.id), ownerName: ctx.personName })}</div>`
-    : `<div class="card inbox-item">${lib.purchaseCard(c, { ownerName: ctx.personName })}${actionsFor(c)}</div>`;
+    : `<div class="card inbox-item">${lib.purchaseCard(c, archivedView ? { ownerName: ctx.personName } : { act: "reviewOne", attrs: `aria-label="Review ${lib.esc(c.name)}"`, ownerName: ctx.personName })}${actionsFor(c)}</div>`;
   const list = cards.length ? `<div class="inbox">${cards.map(item).join("")}</div>` : empty;
   const chips = `<div class="chips" role="group" aria-label="Purchase views">
       <button type="button" class="chip" data-act="purchasesView" data-view="new" aria-pressed="${!archivedView}">To review <span class="count">${waiting.length}</span></button>
@@ -661,11 +739,123 @@ export const actions = {
     const res = await ctx.ws("care/bulk_confirm", { accept_high: true });
     if (res) { ctx.toast(`${res.done.length} confirmed`); ctx.reload(); }
   },
-  reviewStart: (ctx) => ctx.update({ review: { index: 0 } }),
-  reviewDone: (ctx) => ctx.update({ review: null }),
-  reviewSkip: (ctx) => ctx.update({ review: { index: (ctx.state.review?.index || 0) + 1 } }),
+  // v0.3.16: one card (its Review button, photo or title) or all of them.
+  reviewOne(ctx, el) {
+    const card = reviewCards(ctx).find((c) => c.id === el.dataset.card);
+    if (!card) return;
+    ctx.update({ review: freshReview(ctx, card, { all: false, scroll: window.scrollY || 0, seen: [card.id] }) });
+    window.scrollTo?.(0, 0);
+  },
+  reviewStart(ctx) {
+    const first = reviewCards(ctx)[0];
+    if (!first) return;
+    ctx.update({ review: freshReview(ctx, first, { all: true, scroll: window.scrollY || 0, seen: [first.id] }) });
+    window.scrollTo?.(0, 0);
+  },
+  reviewDone(ctx) {
+    const y = ctx.state.review?.scroll || 0;
+    ctx.update({ review: null });
+    setTimeout(() => window.scrollTo?.(0, y), 0);
+  },
+  reviewSkip(ctx) {
+    const r = ctx.state.review;
+    const cards = reviewCards(ctx);
+    const i = cards.findIndex((c) => c.id === r.cardId);
+    const next = cards.slice(i + 1).find((c) => !(r.seen || []).includes(c.id));
+    if (!next) { ctx.update({ review: { ...r, cardId: null, step: "owner" } }); return; }
+    ctx.update({ review: freshReview(ctx, next, { all: true, scroll: r.scroll, seen: [...(r.seen || []), next.id], added: r.added, owner: r.owner }) });
+  },
+  reviewOwner(ctx, el) { ctx.update({ review: { ...ctx.state.review, owner: el.dataset.owner || null } }); },
+  async reviewStep(ctx, el) {
+    const r = ctx.state.review;
+    // Leaving the owner step: the wash bin / dry type suggestion for that person.
+    if (r.step === "owner" && el.dataset.step === "details") {
+      const res = await ctx.ws("purchases/review_values", { card_id: r.cardId, owner: r.owner || null });
+      if (res) {
+        const now = ctx.state.review;
+        const touched = now.touched || [];
+        const f = res.fields || {};
+        const src = { ...(now.src || {}) };
+        const next = { ...now };
+        for (const k of ["wash_bin", "dry_type"]) {
+          if (touched.includes(k)) continue;
+          next[k] = f[k] ? f[k].value : "";
+          if (f[k]) src[k] = f[k].source; else delete src[k];
+        }
+        ctx.update({ review: { ...next, src, step: "details" } });
+        return;
+      }
+    }
+    ctx.update({ review: { ...r, step: el.dataset.step } });
+  },
+  reviewPick(ctx, el) {
+    const r = ctx.state.review;
+    const src = { ...(r.src || {}) };
+    if (src[el.dataset.field] === "suggested" && el.dataset.value !== r[el.dataset.field]) delete src[el.dataset.field];
+    ctx.update({ review: { ...r, [el.dataset.field]: el.dataset.value, src, touched: [...new Set([...(r.touched || []), el.dataset.field])] } });
+  },
+  reviewDetails(ctx, form) {
+    const fd = new FormData(form);
+    const r = ctx.state.review;
+    const next = { ...r, step: "care" };
+    const src = { ...(r.src || {}) };
+    for (const k of REVIEW_TEXT) {
+      const v = String(fd.get(k) || "").trim();
+      if (v !== (r[k] || "")) delete src[k]; // edited: no longer "from email"
+      next[k] = v;
+    }
+    ctx.update({ review: { ...next, src } });
+  },
+  reviewCare(ctx, form) {
+    const fd = new FormData(form);
+    ctx.update({ review: { ...ctx.state.review, later: fd.get("later") === "on", step: "finish" } });
+  },
+  async reviewAdd(ctx, el) {
+    const r = ctx.state.review;
+    const care = r.later ? "later" : (r.wash_bin || r.dry_type)
+      ? Object.fromEntries([["wash_bin", r.wash_bin], ["dry_type", r.dry_type]].filter(([, v]) => v))
+      : "accept";
+    const fields = Object.fromEntries(["brand", "color", "material", "care"].map((k) => [k, r[k] || null]));
+    if (r.name) fields.name = r.name;
+    const payload = { card_id: r.cardId, care, size: r.size || null, fields };
+    if (ctx.data.role !== "member") payload.owner = r.owner || null;
+    ctx.update({ review: { ...r, busy: true } });
+    const res = await ctx.ws("purchases/new_garment", payload);
+    if (!res) { ctx.update({ review: { ...ctx.state.review, busy: false } }); return; }
+    const tag = el.dataset.tag === "1";
+    if (tag) await ctx.ws("garment/attach_tag", { garment_id: res.id });
+    await ctx.reload();
+    ctx = ctx.fresh ? ctx.fresh() : ctx; // the cards as they are now
+    const done = { ...ctx.state.review, busy: false, added: r.added + 1, garmentId: res.id, garmentName: res.name };
+    // The top Review moves on to the next card unless this order has more.
+    if (r.all && !tag && !nextInOrder(ctx, done)) {
+      const next = reviewCards(ctx).find((c) => !(done.seen || []).includes(c.id));
+      ctx.toast(`${res.name} added to the closet`);
+      ctx.update({ review: next ? freshReview(ctx, next, { all: true, scroll: r.scroll, seen: [...done.seen, next.id], added: done.added, owner: r.owner }) : { ...done, cardId: null } });
+      return;
+    }
+    // One card, nothing else from this order, wardrobe only: back to Purchases.
+    if (!r.all && !tag && !nextInOrder(ctx, done)) {
+      ctx.toast(`${res.name} added to the closet`);
+      ctx.state.review = done;
+      actions.reviewDone(ctx);
+      return;
+    }
+    ctx.update({ review: { ...done, step: tag ? "tag" : "added" } });
+  },
+  reviewNextInOrder(ctx) {
+    const r = ctx.state.review;
+    const next = nextInOrder(ctx, r);
+    if (!next) { actions.reviewDone(ctx); return; }
+    ctx.update({ review: freshReview(ctx, next, { all: r.all, scroll: r.scroll, seen: [...new Set([...(r.seen || []), next.id])], added: r.added, owner: r.owner }) });
+  },
   async reviewNotClothing(ctx, el) {
-    if (await ctx.ws("purchases/dismiss", { card_id: el.dataset.card, not_clothing: true })) { ctx.toast("Marked not clothing"); ctx.reload(); }
+    if (await ctx.ws("purchases/dismiss", { card_id: el.dataset.card, not_clothing: true })) {
+      ctx.toast("Marked not clothing");
+      await ctx.reload();
+      ctx = ctx.fresh ? ctx.fresh() : ctx;
+      if (ctx.state.review?.all) actions.reviewSkip(ctx); else actions.reviewDone(ctx);
+    }
   },
   toggleTryons(ctx) {
     ctx.state.filters.tryons = !ctx.state.filters.tryons;
@@ -791,9 +981,6 @@ export const actions = {
       ctx.reload();
     }
   },
-  async assignSuggested(ctx, el) {
-    if (await ctx.ws("purchases/assign", { card_id: el.dataset.card, owner: el.dataset.owner })) { ctx.toast(`Assigned to ${ctx.personName(el.dataset.owner)}`); ctx.reload(); }
-  },
   async matchPurchase(ctx, el) {
     const units = ctx.state.sheet?.units === 1 ? { units: 1 } : {};
     const res = await ctx.ws("purchases/match", { card_id: el.dataset.card, garment_id: el.dataset.id, ...units });
@@ -854,24 +1041,6 @@ export const actions = {
     const uid = ctx.state.sheet?.field;
     const res = await ctx.ws("garment/attach_tag", { garment_id: el.dataset.id, uid });
     if (res) { ctx.toast(`Linked to ${res.garment.name}`); ctx.update({ sheet: null }); ctx.reload(); }
-  },
-  async garmentFromCard(ctx, el) {
-    // "New garment from this": an untagged garment filled from the card.
-    const card = (ctx.data.purchases?.cards || []).find((c) => c.id === el.dataset.card);
-    if (!card) return;
-    // v0.3.4: one call; with a product link it also adds photos, care and styling.
-    ctx.toast(card.product_url ? "Adding, and reading the product page…" : "Adding…");
-    const res = await ctx.ws("purchases/new_garment", { card_id: card.id, care: el.dataset.care === "later" ? "later" : "accept" });
-    if (!res) return;
-    // v0.3.7: never asked for a bin; the suggestion is shown with Change.
-    const s = res.care_suggestion || {};
-    const reviewing = Boolean(ctx.state.review);
-    ctx.toast(`${res.name} added · ${s.label || ""}${res.care_status === "to_confirm" ? " (suggested)" : ""}`, false,
-      { label: "Change", run: () => { ctx.state.review = null; ctx.state.filters.purchases = false; ctx.open(res.id); } });
-    if (reviewing) { await ctx.reload(); return; }
-    ctx.state.filters.purchases = false;
-    await ctx.reload();
-    ctx.open(res.id);
   },
   closeSheet(ctx) { ctx.update({ sheet: null }); },
   pickSetField(ctx, el) { ctx.update({ sheet: { ...ctx.state.sheet, field: el.dataset.field || null, picked: [] } }); },

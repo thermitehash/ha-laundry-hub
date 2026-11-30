@@ -246,6 +246,8 @@ class LaundryHubPanel extends HTMLElement {
       update: (patch) => { Object.assign(this.state, patch || {}); this.render(); },
       render: () => this.render(),
       reload: () => this._load(),
+      // v0.3.16: a context with the data as it is now (after a reload).
+      fresh: () => this.ctx(),
       toast: (text, error, action) => this.toast(text, error, action),
       go: (tab, extra = {}) => this.go(tab, extra),
       open: (id) => { this.state.garment = id; this.state.menu = false; this.state.editing = null; this.render(); },

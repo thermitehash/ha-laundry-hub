@@ -187,7 +187,8 @@ def replying(
 @pytest.mark.parametrize(
     ("rejected", "expected", "complete"),
     [
-        (set(), ["extract.order", "extract.item"], True),
+        # v0.3.16: after the combined call, a small one for material and care.
+        (set(), ["extract.order", "extract.item", "extract.item_fabric"], True),
         (
             {"extract.order", "extract.item"},
             [
@@ -233,9 +234,13 @@ async def test_fallback_order_keeps_is_apparel(
     ]
     assert all(fields > 0 for _, fields in hook)
     # Every pass-2 structure sent with clothing-only on asks for is_apparel,
-    # except the colour/size one, which only runs after is_apparel was read.
+    # except the colour/size one and the material/care one (v0.3.16), which
+    # only run after is_apparel was read.
     for name in calls:
-        if name.startswith("extract.item") and name != "extract.item_look":
+        if name.startswith("extract.item") and name not in (
+            "extract.item_look",
+            "extract.item_fabric",
+        ):
             items = ai_schema.json_schema(all_structures()[name])["properties"]["items"]
             assert "is_apparel" in items["items"]["required"]
     (item,) = order.items
@@ -296,7 +301,7 @@ async def test_items_are_asked_in_batches_of_ten() -> None:
             text=EMAIL,
             clothing_only=True,
         )
-    assert calls == ["extract.order"] + ["extract.item"] * 3
+    assert calls == ["extract.order"] + ["extract.item", "extract.item_fabric"] * 3
     assert [i.name for i in order.items] == names
     assert all(i.size == "M" for i in order.items)
 

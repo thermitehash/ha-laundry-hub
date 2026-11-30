@@ -203,10 +203,22 @@ _LOOK_FIELDS: dict[str, dict[str, Any]] = {
     "cut": _TEXT,
     "brand": _TEXT,  # v0.2.6
     "product_url": _TEXT,  # keeps the product link when the split is used
+    "material": _TEXT,  # v0.3.16: fabric, as printed ("100% cotton")
+    "care": _TEXT,  # v0.3.16: care instructions, as printed
 }
 
 
-_ITEM_FIELDS: dict[str, dict[str, Any]] = {**_APPAREL_FIELDS, **_LOOK_FIELDS}
+# v0.3.16: material and care ride in the split look call, or in a small
+# follow-up after the combined call (which would exceed the budget with them).
+_FABRIC_FIELDS: dict[str, dict[str, Any]] = {
+    "name": _TEXT,
+    "material": _TEXT,
+    "care": _TEXT,
+}
+_ITEM_FIELDS: dict[str, dict[str, Any]] = {
+    **_APPAREL_FIELDS,
+    **{k: v for k, v in _LOOK_FIELDS.items() if k not in ("material", "care")},
+}
 
 
 def item_structure() -> probatio.Schema:
@@ -218,6 +230,11 @@ def item_structure() -> probatio.Schema:
             "next to the product, or empty.",
         )
     )
+
+
+def fabric_structure() -> probatio.Schema:
+    """Pass 2 follow-up (v0.3.16): material and care text per item."""
+    return _schema(_items(_FABRIC_FIELDS, _DETAIL_HELP))
 
 
 def apparel_structure() -> probatio.Schema:
@@ -243,6 +260,7 @@ STRUCTURES: dict[str, Callable[[], probatio.Schema]] = {
     "item": item_structure,
     "item_apparel": apparel_structure,
     "item_look": look_structure,
+    "item_fabric": fabric_structure,
 }
 BATCH_SIZE = 10
 
@@ -279,6 +297,8 @@ def detail_instructions(store_name: str, text: str, names: list[str]) -> str:
             "is_apparel is true only for clothing, shoes and wearable accessories.",
             'quantity and unit_price may be written as in the email ("2", "$12.99").',
             "cut is the fit or cut if printed (slim, relaxed, tall, petite...).",
+            "material is the fabric if printed; care is the care instructions if",
+            "printed (machine wash cold, tumble dry low...). Copy them as written.",
             "Never invent or modify links: product_url must be copied character for",
             "character from a [link: ...] marker next to that product.",
             f"The email is from: {store_name}.",
@@ -304,6 +324,8 @@ class Item:
     image_url: str | None = None
     is_apparel: bool = True
     is_health: bool = False
+    material: str | None = None  # v0.3.16
+    care: str | None = None  # v0.3.16
 
 
 @dataclass(slots=True)
@@ -381,12 +403,23 @@ def split_suffix(
     if not 2 <= len(parts) <= 3 or not all(parts) or any(len(p) > 30 for p in parts):
         return name, color, size, cut
     parts += [""] * (3 - len(parts))
+    # v0.3.16: Shopify writes "Size / Colour" ("M / Heather Grey"): swap when
+    # only the first part reads as a size.
+    if _looks_like_size(parts[0]) and not _looks_like_size(parts[1]):
+        parts[0], parts[1] = parts[1], parts[0]
     return (
         match.group("name").strip(),
         color or parts[0] or None,
         size or parts[1] or None,
         cut or parts[2] or None,
     )
+
+
+def _looks_like_size(text: str) -> bool:
+    from .prefill import normalize_size  # noqa: PLC0415
+
+    size = normalize_size(text)
+    return bool(size) and size["system"] != "other"  # type: ignore[index]
 
 
 def validate(raw: Any, sent_text: str, *, clothing_only: bool) -> Order:
@@ -446,6 +479,8 @@ def validate(raw: Any, sent_text: str, *, clothing_only: bool) -> Order:
                 product_url=product_url,
                 image_url=image_url,
                 is_apparel=is_apparel,
+                material=_clean(entry.get("material"), 80),
+                care=_clean(entry.get("care"), 200),
             )
         )
     return order
@@ -552,9 +587,19 @@ async def _details(
     """
     try:
         raw = await _ask(hass, entity_id, prompt, "item", hook)
-        return _by_name(names, raw.get("items"), _ITEM_FIELDS)
+        combined = _by_name(names, raw.get("items"), _ITEM_FIELDS)
     except Exception as err:
         first: Exception = err
+    else:
+        try:  # v0.3.16: material and care, best effort
+            fabric = _by_name(
+                names,
+                (await _ask(hass, entity_id, prompt, "item_fabric", hook)).get("items"),
+                _FABRIC_FIELDS,
+            )
+        except Exception:
+            fabric = [{} for _ in names]
+        return [{**a, **b} for a, b in zip(combined, fabric, strict=True)]
     try:
         apparel = _by_name(
             names,

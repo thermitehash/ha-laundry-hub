@@ -65,6 +65,16 @@ for (const theme of ["light", "dark"]) {
   await click(page, '[data-act="reviewStart"]'); await settle(page);
   await view(`15-purchases-review-${theme}`, "review");
   await click(page, '[data-act="reviewDone"]'); await settle(page);
+  // v0.3.16: one card's review: whose is it, size and care, then add it.
+  await click(page, '[data-act="reviewOne"][data-card="p4"].btn'); await settle(page);
+  await view(`39-review-owner-${theme}`, "review-owner");
+  await click(page, '[data-act="reviewStep"][data-step="details"]'); await settle(page);
+  await view(`42-review-details-${theme}`, "review-details");
+  await sr(page, "root.querySelector('[data-section=review-details] button.primary').click();"); await settle(page);
+  await view(`40-review-care-${theme}`, "review-care");
+  await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
+  await view(`41-review-finish-${theme}`, "review-finish");
+  await click(page, '[data-act="reviewDone"]'); await settle(page);
   await click(page, '[data-act="togglePurchases"]'); await settle(page);
   await click(page, '[data-act="tagFilter"][data-value="untagged"]'); await settle(page);
   await view(`19-closet-no-tag-${theme}`, "closet-no-tag");
