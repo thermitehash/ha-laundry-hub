@@ -31,16 +31,30 @@ Thumbnail, name (×N for several units), then store · date · price and brand �
 colour · size · cut. "For <person>" when assigned, and "Tried before: size M,
 returned (too small)" when there's an earlier try-on. Actions are always buttons:
 
+- **Review** (primary; tapping the photo or name does the same);
+- Tried — returning (asks "Whose was this?" on an unassigned card);
 - Match to garment;
-- New garment from this;
-- Tried — returning;
 - Merge…;
 - Dismiss;
 - Not clothing.
 
-The app's swipes do the same: right is Match, left is Dismiss. **Review mode**
-shows one card at a time with big buttons: Match, New garment, Tried — returning,
-Not clothing and Skip.
+No owner control on the card (v0.3.16). The app's swipes still work: right is Match,
+left is Dismiss.
+
+**Review (v0.3.16)**, for one card or, from the top Review button, for every card:
+the card at the top, step dots, then:
+
+1. **Whose is it?** Chips for each person plus "No owner", preselected to the
+   signed-in person. Members skip this step.
+2. **Size, wash bin, dry type, care:** size prefilled from the card; wash bin and dry
+   type chips start on "Suggest for me"; a "Decide care later" checkbox.
+3. **Add it to the closet:** a summary, then **Tag it now** (a station or phone tap)
+   or **Wardrobe only**.
+
+The first step also offers "It's a garment I have" (Match), Not clothing and, in the
+top Review, Skip. After a garment is added: **Next item in this order** for a ×N card
+or another card from the same order, and **Done**, which goes back to Purchases at the
+same scroll position.
 
 ## Chips and filters
 

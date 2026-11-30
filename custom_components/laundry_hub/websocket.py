@@ -2291,6 +2291,10 @@ async def ws_drafts(
     {
         vol.Required("type"): f"{DOMAIN}/purchases/new_garment",
         vol.Required("card_id"): _str,
+        # v0.3.16: the review's owner step (admins: anyone or None; members:
+        # themselves) and size step. Both optional, as before.
+        vol.Optional("owner"): vol.Any(None, _str),
+        vol.Optional("size"): vol.Any(None, vol.All(str, vol.Length(max=20))),
         # v0.3.7: "accept" (the suggestion; confirmed only if sure), "later",
         # or an explicit {wash_bin, dry_type}. Never required.
         vol.Optional("care", default="accept"): vol.Any(
@@ -2313,8 +2317,26 @@ async def ws_purchases_new_garment(
     hub.wardrobe.require()
     card = hub.purchases.get(msg["card_id"])
     caller = caller_of(msg)
-    owner = card.get("owner") or (None if caller.is_admin else caller.owner)
-    garment = await hub.smart.async_from_card(card, owner, care_choice=msg["care"])
+    if "owner" in msg:
+        owner = hub.validate_owner(msg["owner"])
+        if not caller.is_admin and owner != caller.owner:
+            raise Forbidden("You can only add a garment for yourself")
+        garment = await hub.smart.async_from_card(
+            card, owner, care_choice=msg["care"], owner_chosen=True
+        )
+    else:
+        owner = card.get("owner") or (None if caller.is_admin else caller.owner)
+        garment = await hub.smart.async_from_card(card, owner, care_choice=msg["care"])
+    if msg.get("size"):
+        garment.size = {
+            **(
+                garment.size
+                or {"system": "other", "cut": None, "brand_size_note": None}
+            ),
+            "label": msg["size"].strip(),
+        }
+        garment.description_provenance["size"] = "user"
+        hub.catalog.schedule_save()
     view = hub.garment_view(garment)
     _sign_garment(view, _signer(hass, connection))
     return view

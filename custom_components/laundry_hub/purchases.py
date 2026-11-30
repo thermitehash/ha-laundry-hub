@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
+import hashlib
 import logging
 import re
 from typing import TYPE_CHECKING, Any
@@ -124,6 +125,18 @@ _WORD = re.compile(r"[a-z]+")
 
 def _norm(name: str | None) -> str:
     return " ".join(_WORD.findall((name or "").lower()))
+
+
+def order_key(card: dict[str, Any]) -> str | None:
+    """The order a card came from: store + order number, or its email.
+
+    Opaque; equal for cards of one order. None when neither is known.
+    """
+    ref = card.get("order_ref") or card.get("source_message_id")
+    if not ref:
+        return None
+    raw = f"{card.get('store_key') or ''}|{ref}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 def ensure_history(card: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1876,6 +1889,8 @@ class PurchaseInbox:
         view["remaining"] = max(0, _remaining(card))
         view["owner"] = card.get("owner")
         view["suggested_owner"] = self.suggested_owner(card)
+        # v0.3.16: cards from one order share this ("Next item in this order").
+        view["order_key"] = order_key(card)
         view["fit"] = cut_fit(card.get("cut"))
         view["size_cut"] = cut_size_line(card.get("cut"))
         # v0.3.2: try-ons.

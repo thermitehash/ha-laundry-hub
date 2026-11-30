@@ -57,7 +57,10 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   // Purchases inbox
   await click(page, '[data-act="togglePurchases"]'); await settle(page);
   t = await text(page);
-  if (!t.includes("Match to garment") || !t.includes("Not clothing") || !/Checked 1[2-4] min ago/.test(t)) fail(`${tag}: purchases inbox`);
+  if (!t.includes("Match to garment") || !t.includes("Not clothing") || !t.includes("Review") || !/Checked 1[2-4] min ago/.test(t)) fail(`${tag}: purchases inbox`);
+  // v0.3.16: no owner control on the cards; each has its own Review.
+  if (t.includes("Assign to…") || t.includes("Suggested: Sam") || t.includes("New garment from this")) fail(`${tag}: owner control still on a card`);
+  if (await sr(page, "return root.querySelectorAll('.inbox [data-act=reviewOne][data-card]').length;") < 8) fail(`${tag}: Review button and tappable card per item`);
   await noHScroll(page, `${tag} purchases`);
   await shot(page, `${tag}-purchases`);
   if (!t.includes("Mark all matched garments from Blauer as uniform")) fail(`${tag}: uniform offer missing`);
@@ -76,7 +79,7 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="purchasesView"][data-view="new"]'); await settle(page);
   // v0.2.6: group card ×N, stepper, history with Split, suggestion, assign, merge, bulk assign.
   t = await text(page);
-  for (const s of ["×2", "Set by you", "Suggested: Sam", "113-1", "Split", "Assign to…", "Tall"]) if (!t.includes(s)) fail(`${tag}: group card missing "${s}"`);
+  for (const s of ["×2", "Set by you", "113-1", "Split", "Tall"]) if (!t.includes(s)) fail(`${tag}: group card missing "${s}"`);
   const call = (type) => page.evaluate((ty) => window.__calls.filter((c) => c.type === ty).pop(), type);
   await click(page, '[data-act="purchaseQty"][data-card="p4"][data-qty="3"]'); await settle(page);
   let c = await call("laundry_hub/purchases/set_quantity");
@@ -87,13 +90,6 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="splitPurchase"][data-card="p4"][data-line="h1"]'); await settle(page);
   c = await call("laundry_hub/purchases/split");
   if (!c || c.purchase_id !== "h1") fail(`${tag}: split ${JSON.stringify(c)}`);
-  await click(page, '[data-act="assignSuggested"][data-card="p4"]'); await settle(page);
-  c = await call("laundry_hub/purchases/assign");
-  if (!c || c.card_id !== "p4" || c.owner !== "person.sam") fail(`${tag}: suggested assign ${JSON.stringify(c)}`);
-  await click(page, '[data-act="openSheet"][data-kind="assignPurchase"][data-field="p2"]'); await settle(page);
-  await click(page, '[data-act="assignPurchase"][data-owner="person.heather"]'); await settle(page);
-  c = await call("laundry_hub/purchases/assign");
-  if (!c || JSON.stringify(c.card_ids) !== '["p2"]' || c.owner !== "person.heather") fail(`${tag}: assign ${JSON.stringify(c)}`);
   await click(page, '[data-act="openSheet"][data-kind="mergePurchase"][data-field="p4"]'); await settle(page);
   await click(page, '[data-act="mergePurchase"][data-other="p2"]'); await settle(page);
   c = await call("laundry_hub/purchases/merge");
@@ -376,12 +372,18 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!uc || uc.garment_id !== "g06" || uc.wash_bin) fail(`${tag}: detail yes ${JSON.stringify(uc)}`);
   await click(page, '[data-act="closeGarment"]'); await settle(page);
   await click(page, '[data-act="togglePurchases"]'); await settle(page);
+  // v0.3.16: the top Review: owner first (preselected to me), then size and
+  // care, then Wardrobe only; it moves on to the next card.
   await click(page, '[data-act="reviewStart"]'); await settle(page);
-  await click(page, '[data-act="garmentFromCard"][data-care="later"]'); await settle(page);
-  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/purchases/new_garment").pop());
-  if (!uc || uc.care !== "later") fail(`${tag}: review decide later ${JSON.stringify(uc)}`);
   t = await text(page);
-  if (!t.includes("Darks · Hang rod (suggested)")) fail(`${tag}: new garment toast shows the suggestion`);
+  if (!t.includes("Whose is it?") || !t.includes("1 of 4")) fail(`${tag}: top review owner step`);
+  if (await sr(page, "return root.querySelector('[data-act=reviewOwner][aria-pressed=true]')?.dataset.owner;") !== "person.heather") fail(`${tag}: owner preselected to me`);
+  await click(page, '[data-act="reviewStep"][data-step="care"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-section=review-care] input[name=later]').checked = true;");
+  await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
+  await click(page, '[data-act="reviewAdd"]:not([data-tag])'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/purchases/new_garment").pop());
+  if (!uc || uc.care !== "later" || uc.owner !== "person.heather") fail(`${tag}: review decide later ${JSON.stringify(uc)}`);
   await sr(page, "root.querySelector('[data-act=reviewDone]')?.click()"); await settle(page);
   if (await page.evaluate(() => document.querySelector("laundry-hub-panel").state.filters.purchases)) { await click(page, '[data-act="togglePurchases"]'); await settle(page); }
   await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
@@ -767,6 +769,76 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!t.includes("Red sweater") || t.includes("Yours · Drying")) fail(`${tag}: clear flow chip`);
   await page.evaluate(() => { const p = window.__payload; p.garments = p.garments.filter((g) => !["g07", "g08"].includes(g.id)); p.flow = { standby: 0, bin: 1, drying: 1, drying_put_away: 0, closet: 3, untracked: 0 }; window.__push({ changed: true }); });
   await page.waitForTimeout(300);
+  await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
+
+  // v0.3.16: review one card from its own Review button: owner (admin picks
+  // anyone), size, wash bin, dry type; Tag it now; Next item in this order;
+  // Done returns to Purchases where you were, card gone, count updated.
+  await page.evaluate(() => { window.__statefulReview = true; });
+  await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
+  await click(page, '[data-act="togglePurchases"]'); await settle(page);
+  const toReview0 = await sr(page, "return root.querySelector('[data-act=purchasesView][data-view=new] .count').textContent;");
+  await sr(page, "window.scrollTo(0, 400)");
+  const y0 = await page.evaluate(() => window.scrollY);
+  await click(page, '[data-act="reviewOne"][data-card="p4"].btn'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Whose is it?") || !t.includes("RUMIA Dress") || !t.includes("2 left on this card")) fail(`${tag}: single review owner step`);
+  await click(page, '[data-act="reviewOwner"][data-owner=""]'); await settle(page);
+  await click(page, '[data-act="reviewStep"][data-step="care"]'); await settle(page);
+  if ((await sr(page, "return root.querySelector('[data-section=review-care] input[name=size]').value;")) !== "L") fail(`${tag}: size prefilled from the card`);
+  await click(page, '[data-act="reviewPick"][data-field="wash_bin"][data-value="b1"]'); await settle(page);
+  await click(page, '[data-act="reviewPick"][data-field="dry_type"][data-value="d1"]'); await settle(page);
+  await sr(page, "const i = root.querySelector('[data-section=review-care] input[name=size]'); i.value = 'L Tall';");
+  await noHScroll(page, `${tag} review care`);
+  await shot(page, `${tag}-review-care`);
+  await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
+  await click(page, '[data-act="reviewAdd"][data-tag="1"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/purchases/new_garment").pop());
+  if (!uc || uc.card_id !== "p4" || uc.owner !== null || uc.size !== "L Tall" || uc.care.wash_bin !== "b1" || uc.care.dry_type !== "d1") fail(`${tag}: single review add ${JSON.stringify(uc)}`);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/attach_tag").pop());
+  if (!uc || uc.garment_id !== "g01" || uc.uid) fail(`${tag}: tag it now starts a link ${JSON.stringify(uc)}`);
+  t = await text(page);
+  if (!t.includes("Next item in this order")) fail(`${tag}: ×2 offers the next item`);
+  await click(page, '[data-act="reviewNextInOrder"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("RUMIA Dress") || t.includes("2 left on this card")) fail(`${tag}: next item is the second unit`);
+  await click(page, '[data-act="reviewStep"][data-step="care"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
+  await click(page, '[data-act="reviewAdd"]:not([data-tag])'); await settle(page);
+  // Nothing else from this order: back on Purchases, same scroll, card gone.
+  t = await text(page);
+  const back = await sr(page, "return { review: Boolean(root.querySelector('[data-section=review]')), p4: Boolean(root.querySelector('.inbox [data-card=p4]')) };");
+  if (back.review || back.p4 || !t.includes("RUMIA Dress added to the closet")) fail(`${tag}: done returns to Purchases without the card ${JSON.stringify(back)}`);
+  const toReview1 = await sr(page, "return root.querySelector('[data-act=purchasesView][data-view=new] .count').textContent;");
+  if (Number(toReview1) !== Number(toReview0) - 1) fail(`${tag}: To review count ${toReview0} → ${toReview1}`);
+  await page.waitForTimeout(50);
+  const [y1, yMax] = await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight - window.innerHeight]);
+  if (y0 > 0 && Math.abs(y1 - Math.min(y0, Math.max(0, yMax))) > 40) fail(`${tag}: scroll restored ${y0} → ${y1} (max ${yMax})`);
+  // A multi-item order: tapping the card's title reviews it; Next item goes to
+  // the other card from the same order.
+  await click(page, '.pcard[data-act="reviewOne"][data-card="p1"]'); await settle(page);
+  await click(page, '[data-act="reviewStep"][data-step="care"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
+  await shot(page, `${tag}-review-finish`);
+  await click(page, '[data-act="reviewAdd"]:not([data-tag])'); await settle(page);
+  t = await text(page);
+  if (!t.includes("added to the closet") || !t.includes("Next item in this order")) fail(`${tag}: multi-item order offers the next item`);
+  await click(page, '[data-act="reviewNextInOrder"]'); await settle(page);
+  if (!(await text(page)).includes("Short Sleeve T-Shirt")) fail(`${tag}: next item from the same order`);
+  await click(page, '[data-act="reviewDone"]'); await settle(page);
+  if (!(await text(page)).includes("Short Sleeve T-Shirt")) fail(`${tag}: stopping keeps the rest in To review`);
+  // A member skips the owner step.
+  await page.evaluate(() => { window.__payload.role = "member"; window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+  await click(page, '[data-act="reviewOne"][data-card="p2"].btn'); await settle(page);
+  t = await text(page);
+  if (t.includes("Whose is it?") || !t.includes("Wash bin")) fail(`${tag}: member skips the owner step`);
+  await click(page, '[data-act="reviewDone"]'); await settle(page);
+  await page.evaluate(() => { const p = window.__payload; p.role = "admin"; window.__statefulReview = false;
+    for (const c of p.purchases.cards) { if (["p1", "p4"].includes(c.id)) { c.status = "new"; c.remaining = c.quantity; } }
+    window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+  await click(page, '[data-act="togglePurchases"]'); await settle(page);
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
 
   // v0.3.4: the clipboard prompt, a pasted link's editable preview (method shown),

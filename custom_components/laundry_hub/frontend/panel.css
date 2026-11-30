@@ -337,3 +337,7 @@ div.zone-btn { cursor: default; }
 .flow-arrow { flex: none; color: var(--hub-text-muted); margin-top: 17px; display: grid; place-items: center; width: 14px; }
 .flow-arrow svg { width: 14px; height: 14px; }
 .flow-group { margin-top: var(--hub-space-4); }
+
+/* v0.3.16: the purchase review's step dots. */
+.step-dot { width: 8px; height: 8px; border-radius: var(--hub-radius-pill); background: var(--app-border-strong); }
+.step-dot.on { background: var(--app-accent); width: 20px; }

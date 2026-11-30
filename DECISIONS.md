@@ -1,3 +1,27 @@
+# Decisions (v0.3.16)
+
+Review one purchase card at a time, with whose it is as the first step (the iOS app will match). Choices made without asking. Each line: decision, then reason.
+
+1. **The review is "a new garment from this card":** owner → size, wash bin, dry type, care → Tag it now / Wardrobe only.
+   - "New garment from this" is gone from the cards, because Review replaces it.
+   - "It's a garment I have" (Match) and Not clothing stay on the review's first step.
+   - Skip appears only in the top Review.
+2. **Owner step:**
+   - Chips for every person plus "No owner", preselected to the signed-in person, as asked. It isn't preselected to the card's owner or to a suggested owner.
+   - Members skip the step and the server keeps the garment theirs. Sending someone else is refused.
+   - The chosen owner, `null` included, wins over the card's owner. Before, matching gave an unowned garment the card's owner; that still happens when no owner is sent.
+3. **No owner control on cards:** the "Assign to…" button and the "Suggested: …" chip are gone. Bulk "Assign to…" in Select mode stays: it isn't on a card, and households already use it to route cards to members' phones. The "For <person>" line stays as information.
+4. **Care step:**
+   - Wash bin and dry type chips start on "Suggest for me", so the existing suggestion runs and is confirmed only when sure.
+   - Picking either chip confirms the pick. "Decide care later" leaves it to confirm.
+   - Size is prefilled from the card and saved as the garment's size label, marked as set by you.
+5. **Tag it now:** the garment is added, then the usual 2-minute attach session starts. The screen shows the countdown with Done and Next. If nobody taps in time, the garment stays untagged, and the tag can be attached later from the garment.
+6. **Next item in this order:** the same card while units remain, then other waiting cards with the same `order_key`.
+   - `order_key` is a short hash of store + order number, falling back to the email it came from, so cards from one email count as one order.
+   - Reviewing one card with nothing else from its order returns straight to Purchases with a toast. Otherwise a short "added" screen offers Next and Done.
+7. **Returning:** Done restores the scroll position saved when the review started. The card is gone and the To review count updates from the reloaded data.
+8. **API:** no new command. `purchases/new_garment` gains optional `owner` and `size`, and cards gain `order_key`. Tagging reuses `garment/attach_tag`.
+
 # Decisions (v0.3.15)
 
 A progress flow at the top of the Laundry Hub panel's Home (the iOS app will match). Choices made without asking. Each line: decision, then reason.

@@ -1,3 +1,24 @@
+# Laundry Hub build report: v0.3.16
+- Version: 0.3.16 / Date: 2026-11-30 / Repo: https://github.com/thermitehash/ha-laundry-hub
+- Review one purchase card at a time; choose the owner inside the review (the iOS app will match).
+
+## Summary
+- **Per-card Review:** a Review button on every To review card, and tapping the photo or name does the same. No owner control on cards; no "assign first".
+- **Review steps:** Whose is it (preselected to me; members skip) → size, wash bin, dry type, care → Tag it now / Wardrobe only. Back to Purchases at the same scroll, card gone, count updated.
+- **×N and multi-item orders:** one garment at a time with "Next item in this order" and Done.
+- **Top Review:** walks every card with the same steps.
+- **API (new only):** `purchases/new_garment {owner?, size?}`, card `order_key`.
+
+## Tests
+- `tests/test_v0316.py` (4):
+  - single-card review, wardrobe only (owner picked, size, care) and tag it now (attach session plus a tap);
+  - an unassigned card reviews normally, and To review updates;
+  - members only for themselves, with another owner refused;
+  - ×2 with two owners, and order keys by order number and by email;
+  - the old call without owner or size still works.
+- Panel smoke: no owner control on cards, a Review per card, the top Review owner step preselected to me, single review with ×2 Next item, Tag it now, Done back at the same scroll with the count down by one, multi-item order Next, member skips the owner step.
+- Parity: `39-review-owner`, `40-review-care`, `41-review-finish`, light and dark at 390×844; Purchases and the top Review screenshots updated.
+
 # Laundry Hub build report: v0.3.15
 - Version: 0.3.15 / Date: 2026-11-30 / Repo: https://github.com/thermitehash/ha-laundry-hub
 - A progress flow at the top of Home, for the signed-in person's own garments (the iOS app will match).

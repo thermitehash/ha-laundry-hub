@@ -650,6 +650,19 @@ one-line `summary`.
 - `garment/list {state?: "standby"|"bin"|"drying"|"closet"|"untracked"}` (read) → `{state, garments, flow}`: the caller's own active garments, sorted by name, photo URLs signed. Without `state`, all of them. Admins also get only their own here.
 - Counts change with taps and loads; they arrive with the usual `changed` push (re-read `data`).
 
+## Purchase review, one card at a time (0.3.16)
+
+The existing calls cover the review; two optional fields and one card field are new:
+
+- `purchases/new_garment {card_id, owner?, size?, care?}`:
+  - `owner` is the review's "Whose is it?" step. Admins send any person or `null` ("No owner"); members may only send themselves, or leave it out. When given, it wins over the card's owner. Left out, the card's owner is used, as before.
+  - `size` sets the garment's size label (up to 20 characters).
+  - `care` is unchanged: `"accept"`, `"later"`, or `{wash_bin, dry_type}`.
+  - Each call adds one garment and matches one unit. A ×N card stays in To review until every unit is matched.
+- "Tag it now" is the existing `garment/attach_tag {garment_id}` without `uid` (waits for the next unknown tap at a station or phone). "Wardrobe only" is just the `new_garment` call.
+- Cards add `order_key`: equal for cards from one order (store + order number, else the email). Use it for "Next item in this order": the same card while `remaining > 0`, then other `status: "new"` cards with the same `order_key`.
+- No card needs an owner before review.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

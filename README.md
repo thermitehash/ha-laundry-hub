@@ -115,7 +115,7 @@ Every laundry-station tap, repeats included, restarts the 5-minute window.
 ## Garments without a tag (0.2.8)
 
 A garment doesn't need an NFC tag. In **Add**, choose **No tag (wardrobe only)**, or use
-**New garment from this** on a purchase card. Untagged garments have the same photos,
+**Review** on a purchase card and choose **Wardrobe only**. Untagged garments have the same photos,
 details, AI description and fit as any other, with a small "No tag" badge and a
 **Tagged / No tag** filter in Closet.
 
@@ -188,15 +188,14 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   care and colour; only the garment photo is kept.
 - **Up to 20 photos** become drafts you keep, edit or discard one by one (hidden until
   kept).
-- **New garment from this** on a purchase card also reads the email's product link.
+- **Reviewing a purchase card** also reads the email's product link.
 - **From the store page:** styling notes from the model photos, "Pairs with" / "Similar"
   products, "You already own something like this" and "You have 3 navy cardigans".
   **Refresh from link** fills in empty details only.
 
 ## Care suggestions (v0.3.7)
 
-- **No hunting for the garment:** "New garment from this" on a purchase card (and in Review
-  mode or the app) suggests the wash bin and dry type from the colour, material, care text,
+- **No hunting for the garment:** reviewing a purchase card (in the panel or the app) suggests the wash bin and dry type from the colour, material, care text,
   brand and type, for example "Darks · Hang rod". Accept, change, or **Decide care later**.
 - **Care to confirm:** unsure or postponed garments get a "Confirm care" badge and a Closet
   filter. One screen lists them with photo, suggestion and bin/dry chips, plus **Accept all
@@ -374,11 +373,17 @@ deletes the stored address and password and asks whether to keep or delete exist
   ("×2") with its own line in the card's purchase history. Each card offers *Match to
   garment* (one garment for all units, or one unit per garment), a quantity stepper (a
   quantity you set stays put until you choose *Use the emails' count*), *Split* (pull a
-  purchase out into its own card), *Merge…*, *Assign to…*, *Dismiss*, and *Not clothing*
-  (dismisses it and remembers that product for that store).
-- **Assigning cards:** give a card to a household member from its *Assign to…* button, or
-  select several and use *Assign to…* at the bottom. Filter the inbox by All, Unassigned or
-  person. After you assign two similar items (the same size line such as "Kids", or the same
+  purchase out into its own card), *Merge…*, *Dismiss*, and *Not clothing* (dismisses it
+  and remembers that product for that store).
+- **Review one card (v0.3.16):** each card has **Review** (or tap its photo or name). Pick
+  whose it is first (preselected to you; members skip this), then the size, wash bin, dry
+  type and care, then **Tag it now** (tap a station or your phone) or **Wardrobe only**.
+  The garment joins the closet and the card leaves To review; you land back where you were.
+  A ×2 card or an order with several items offers **Next item in this order**; stop any
+  time with **Done**. The **Review** button at the top walks every card the same way.
+- **Assigning cards:** you can still select several cards and use *Assign to…* at the
+  bottom, but no card needs an owner before review. Filter the inbox by All, Unassigned
+  (not reviewed yet) or person. After you assign two similar items (the same size line such as "Kids", or the same
   product line) to one person, new similar cards show *Suggested: <name>*; nothing is
   assigned without a tap. With App access set to Household, members see (in the app) only
   the cards assigned to them, and can match them to their own garments, dismiss them or mark
