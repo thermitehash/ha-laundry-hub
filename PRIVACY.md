@@ -1,6 +1,6 @@
 # Privacy policy
 
-**Last updated: 29 November 2026**
+**Last updated: 30 November 2026**
 
 This policy covers two things:
 
@@ -21,6 +21,10 @@ The app talks only to **your own Home Assistant**:
 
 - either its address on your home network;
 - or the remote URL you enter yourself, such as Home Assistant Cloud or your own domain.
+
+When you sign in, your Home Assistant server (not the app) loads the app's sign-in page at
+thermitehash.github.io/laundry-hub-ios/client/ to confirm the sign-in redirect. GitHub, which
+hosts that page, sees your server's internet address, as with any web page.
 
 The integration runs inside your Home Assistant and keeps its data there. Neither connects
 to any server run by the developer, because there isn't one.
@@ -47,9 +51,11 @@ Settings.
 - **NFC:** to read a garment's tag when you hold it to your iPhone.
 - **Camera and photo library:** to take or pick garment photos, and screenshots of product
   pages for Smart add.
-<!-- TODO: say how notifications are delivered (local, through the Home Assistant Companion
-app, or remote push) once the iOS app confirms it. -->
 - **Notifications:** to tell you when a load is done and what to take out before drying.
+  Notifications are created on your iPhone by the app itself (local notifications). There is
+  no push service; nothing is sent through Apple's or anyone's servers. Notifications from your
+  own Home Assistant automations through the Home Assistant Companion app are separate and not
+  part of this app.
 - **Local network:** to find your Home Assistant server on your home network.
 
 ## AI features
@@ -88,9 +94,10 @@ out of diagnostics.
 ## Deleting your data
 
 - **Garments:** delete them in the app or in the Laundry Hub panel in Home Assistant.
-- **On your iPhone:** uninstalling the app removes the app's other data. iOS can keep the
-  access token in the Keychain after an app is deleted. To make sure the token can't be used
-  again, revoke it in your Home Assistant profile → **Security**.
+- **On your iPhone:** signing out revokes the token and removes it from your iPhone. If you
+  delete the app without signing out, iOS keeps the token in the Keychain until the app is
+  reinstalled and opened (it's then deleted). You can also revoke it any time in your Home
+  Assistant profile → **Security**.
 - **On your server:** removing the Laundry Hub integration removes its data from Home
   Assistant. To remove every file, delete `/config/.storage/laundry_hub` and
   `/config/laundry_hub/` as well.

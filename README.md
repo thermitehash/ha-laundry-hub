@@ -478,12 +478,20 @@ The iPhone app and the server agree on a version through `api_info` and `hello` 
 | | Server (this integration) | iPhone app |
 |---|---|---|
 | API version | Speaks `api_version` 1 (`api_versions_supported: [1]`) | Speaks `api_version` 1 |
-| Oldest accepted | `min_client` 1: any app build | Minimum Laundry Hub version: to be confirmed by the iOS app |
+| Oldest accepted | `min_client` 1: any app build | Every build needs Laundry Hub 0.2.3 or later |
 | New features | Announced in `capabilities` | Shows a feature only when the server announces it |
 
-| App build | Needs server | Notes |
-|---|---|---|
-| 1 and later (TestFlight) | To be confirmed by the iOS app | Older servers lack features the app hides; update for the washer, loads and Smart add |
+Every app build works with Laundry Hub 0.2.3 or later; each feature turns on when the server
+announces its capability. For everything a build can do, it needs:
+
+| App version (build) | Needs Laundry Hub for all its features |
+|---|---|
+| 1.0 | 0.2.3 |
+| 1.1 (builds 2–3) | 0.2.8 |
+| 1.2 (build 4) | 0.3.6 |
+| 1.3 (build 5) | 0.3.9 |
+| 1.4 (build 6) | 0.3.13 |
+| 1.5 | 0.3.14 |
 
 If the app says the server is too old, update Laundry Hub in Marketplace (HACS). If the server says the app
 is too old, update the app.
@@ -565,9 +573,10 @@ Please include:
    it in Marketplace (HACS).
 2. Optionally delete `/config/.storage/laundry_hub` and `/config/laundry_hub/` (photos) to
    remove every file.
-3. Delete the iPhone app. That removes the app's other data, but iOS can keep its access token
-   in the Keychain. To make sure the token can't be used again, revoke it in your Home Assistant
-   profile → **Security**.
+3. In the iPhone app, sign out first: signing out revokes the token and removes it from your
+   iPhone. Then delete the app. If you delete the app without signing out, iOS keeps the token
+   in the Keychain until the app is reinstalled and opened (it's then deleted). You can also
+   revoke it any time in your Home Assistant profile → **Security**.
 
 ## Releases and versions
 
