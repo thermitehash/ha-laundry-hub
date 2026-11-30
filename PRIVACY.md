@@ -22,12 +22,13 @@ The app talks only to **your own Home Assistant**:
 - either its address on your home network;
 - or the remote URL you enter yourself, such as Home Assistant Cloud or your own domain.
 
+The integration runs inside your Home Assistant and keeps its data there. The developer runs
+no servers. The only thing the developer publishes online is the app's static sign-in page,
+hosted by GitHub (see below); it never receives your data.
+
 When you sign in, your Home Assistant server (not the app) loads the app's sign-in page at
 thermitehash.github.io/laundry-hub-ios/client/ to confirm the sign-in redirect. GitHub, which
 hosts that page, sees your server's internet address, as with any web page.
-
-The integration runs inside your Home Assistant and keeps its data there. Neither connects
-to any server run by the developer, because there isn't one.
 
 ## What the app and the integration handle, and why
 

@@ -486,12 +486,12 @@ announces its capability. For everything a build can do, it needs:
 
 | App version (build) | Needs Laundry Hub for all its features |
 |---|---|
-| 1.0 | 0.2.3 |
+| 1.0 (build 1) | 0.2.3 |
 | 1.1 (builds 2–3) | 0.2.8 |
 | 1.2 (build 4) | 0.3.6 |
 | 1.3 (build 5) | 0.3.9 |
 | 1.4 (build 6) | 0.3.13 |
-| 1.5 | 0.3.14 |
+| 1.5 (builds 7–8) | 0.3.14 |
 
 If the app says the server is too old, update Laundry Hub in Marketplace (HACS). If the server says the app
 is too old, update the app.
