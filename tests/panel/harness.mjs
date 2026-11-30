@@ -80,9 +80,13 @@ export function data(wardrobe) {
       cleanup: { not_clothing: 31, health: 2, grouped: 10 },
       unreadable: [{ store: "Outdoor Research", date: "2026-11-15T15:00:00+00:00", sender_domain: "outdoorresearch.narvar.com", error: "HomeAssistantError" }],
       cards: [
-        { id: "p1", status: "new", order_key: "o1", store: "Old Navy", store_key: "old_navy", order_ref: "ON-1", order_date: "2026-11-22", currency: "USD", name: `High-Waisted Wow Jeans ${XSS}`, brand: "Old Navy", color: "Black", size: "8 Tall", quantity: 1, unit_price: 44.99, product_url: "https://oldnavy.example/p", photos: ["purchase-p1-a.jpg"], photo_urls: [{ name: "purchase-p1-a.jpg", full: PIXEL, thumb: PIXEL }], garment_id: null, created: iso(60), updated: iso(60), status_changed: iso(60) },
+        { id: "p1", status: "new", order_key: "o1", review_fields: { name: { value: "High-Waisted Wow Jeans", source: "email" }, brand: { value: "Old Navy", source: "email" }, size: { value: "8 Tall", label: "8", system: "numeric", cut: "tall", raw: "8 Tall", source: "email" }, color: { value: "Black", source: "email" } }, store: "Old Navy", store_key: "old_navy", order_ref: "ON-1", order_date: "2026-11-22", currency: "USD", name: `High-Waisted Wow Jeans ${XSS}`, brand: "Old Navy", color: "Black", size: "8 Tall", quantity: 1, unit_price: 44.99, product_url: "https://oldnavy.example/p", photos: ["purchase-p1-a.jpg"], photo_urls: [{ name: "purchase-p1-a.jpg", full: PIXEL, thumb: PIXEL }], garment_id: null, created: iso(60), updated: iso(60), status_changed: iso(60) },
         { id: "p3", status: "new", order_key: "o3", store: "Blauer", store_key: "blauer", uniform_supplier: true, order_ref: "B-1", order_date: "2026-11-21", currency: "USD", name: "8703 Long Sleeve Shirt", brand: "Blauer", color: "French Blue", size: "L", quantity: 1, unit_price: 64, product_url: null, photos: [], photo_urls: [], garment_id: null, created: iso(100), updated: iso(100), status_changed: iso(100) },
-        { id: "p4", status: "new", order_key: "o4", store: "Amazon", store_key: "amazon", order_ref: "113-2", order_date: "2026-11-19", currency: "USD", name: "RUMIA Dress", brand: "RUMIA", color: "Green", size: "L", cut: "Tall", quantity: 2, remaining: 2, quantity_locked: true, owner: null, suggested_owner: "person.sam", matches: [], unit_price: 39.99, product_url: null, photos: [], photo_urls: [], garment_id: null, created: iso(95), updated: iso(95), status_changed: iso(95),
+        { id: "p4", status: "new", order_key: "o4",
+          review_fields: { name: { value: "RUMIA Dress", source: "email" }, brand: { value: "RUMIA", source: "email" }, size: { value: "L Tall", label: "L", system: "letter", cut: "tall", raw: "L Tall", source: "email" },
+            color: { value: "Green", source: "email" }, material: { value: "95% cotton, 5% spandex", source: "email" }, care: { value: "Machine wash cold, hang dry", source: "email" },
+            quantity: { value: 2, source: "email" }, wash_bin: { value: "b1", source: "suggested", basis: "care" }, dry_type: { value: "d1", source: "suggested", basis: "care" } },
+          store: "Amazon", store_key: "amazon", order_ref: "113-2", order_date: "2026-11-19", currency: "USD", name: "RUMIA Dress", brand: "RUMIA", color: "Green", size: "L", cut: "Tall", quantity: 2, remaining: 2, quantity_locked: true, owner: null, suggested_owner: "person.sam", matches: [], unit_price: 39.99, product_url: null, photos: [], photo_urls: [], garment_id: null, created: iso(95), updated: iso(95), status_changed: iso(95),
           history: [{ id: "h1", order_ref: "113-1", order_date: "2026-11-18", store: "Amazon", unit_price: 39.99, currency: "USD", quantity: 1 }, { id: "h2", order_ref: "113-2", order_date: "2026-11-19", store: "Amazon", unit_price: 39.99, currency: "USD", quantity: 1 }] },
         { id: "p2", status: "new", order_key: "o1", store: "Target", store_key: "target", order_ref: "T-9", order_date: "2026-11-20", currency: "USD", name: "Short Sleeve T-Shirt with a rather long product name that wraps", brand: null, color: "White", size: "XS", quantity: 1, unit_price: 8, product_url: null, photos: [], photo_urls: [], garment_id: null, created: iso(90), updated: iso(90), status_changed: iso(90) },
       ],
@@ -156,6 +160,10 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
             method_label: msg.type === "laundry_hub/import/preview" ? "Read from store data" : "Read by AI from a screenshot", images: [], styling_notes: "Cuffed with a tucked tee", styled_with: ["fitted tee"],
             related_items: [{ name: "Ferrosi Hoodie", kind: "similar", url: "https://shop.example.com/products/hoodie", owned_like: null }],
             duplicates: { count: 2, text: "You have 2 black trousers", garment_ids: [] }, owner: "person.heather" };
+        }
+        if (msg.type === "laundry_hub/purchases/review_values") {
+          const card = (payload.purchases?.cards || []).find((c) => c.id === msg.card_id);
+          return { card_id: msg.card_id, owner: msg.owner ?? null, fields: (card && card.review_fields) || {} };
         }
         if (msg.type === "laundry_hub/purchases/new_garment") {
           // Like the hub: one unit of the card is matched; a used-up card leaves To review.

@@ -175,7 +175,12 @@ def same_purchase(
     """
     theirs, ours = norm_ref(purchase.get("order_ref")), norm_ref(order_ref)
     if theirs and ours:
-        return refs_equal(purchase.get("order_ref"), order_ref)
+        # v0.3.16: one order with two sizes (or colours) of a product is two
+        # purchases, each line keeping its own size and colour.
+        return refs_equal(purchase.get("order_ref"), order_ref) and all(
+            not (purchase.get(k) and item.get(k)) or _same_text(purchase[k], item[k])
+            for k in ("size", "color")
+        )
     kinds = purchase.get("kinds") or []
     if kind == "confirmation" and kinds:
         # A confirmation is the first email of an order: one that arrives

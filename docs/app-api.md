@@ -663,6 +663,22 @@ The existing calls cover the review; two optional fields and one card field are 
 - Cards add `order_key`: equal for cards from one order (store + order number, else the email). Use it for "Next item in this order": the same card while `remaining > 0`, then other `status: "new"` cards with the same `order_key`.
 - No card needs an owner before review.
 
+### Review fields from the email (capability `purchase_prefill`)
+
+- Each card adds `review_fields`: `{field: {value, source, ...}}` for the next unit to review. Fields the email didn't give are left out (show them blank).
+  - `name`, `brand`, `color`, `material`, `care`, `quantity`: `source: "email"`.
+  - `size`: `{value, label, system, cut, note, raw, source: "email"}`.
+    - `value` is what the review shows ("L Tall", "32x30", "8.5 W").
+    - `label`, `system` and `cut` are the closet's size format.
+    - `raw` is the email's own text.
+  - `wash_bin`, `dry_type`: `{value, source: "suggested", basis}`, with `basis` `"care"` / `"material"` (from the care or fabric text) or `"history"` (the owner's past choices for the same brand and kind of garment). Left out when there's nothing to go on ("Suggest for me").
+  - A card with several units of different sizes (one product, two sizes in one order) gives each unit its own size and colour, in the order bought. History lines add `size` and `color`.
+- `purchases/review_values {card_id, owner?}` (purchase policy) → `{card_id, owner, fields}`: the same, with wash bin and dry type suggested for that owner. Call it after the owner step. Members always get their own.
+- `purchases/new_garment` adds `fields: {name?, brand?, color?, material?, care?}`: the values the user confirmed or edited, saved as set by the user.
+  - Colour words map to the closet's colours, and fabric words to its materials.
+  - `size` is normalized the same way ("L Tall" → L, letter, tall).
+- Nothing finishes on its own: the user still picks Tag it now or Wardrobe only.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

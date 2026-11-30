@@ -376,8 +376,10 @@ deletes the stored address and password and asks whether to keep or delete exist
   purchase out into its own card), *Merge…*, *Dismiss*, and *Not clothing* (dismisses it
   and remembers that product for that store).
 - **Review one card (v0.3.16):** each card has **Review** (or tap its photo or name). Pick
-  whose it is first (preselected to you; members skip this), then the size, wash bin, dry
-  type and care, then **Tag it now** (tap a station or your phone) or **Wardrobe only**.
+  whose it is first (preselected to you; members skip this), then the details from the
+  email (name, brand, size, colour, material, care, each marked "from email"; blanks where
+  the email didn't say), then wash bin and dry type (suggested from the care text or your
+  past choices), then **Tag it now** (tap a station or your phone) or **Wardrobe only**.
   The garment joins the closet and the card leaves To review; you land back where you were.
   A ×2 card or an order with several items offers **Next item in this order**; stop any
   time with **Done**. The **Review** button at the top walks every card the same way.

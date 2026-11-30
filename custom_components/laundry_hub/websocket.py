@@ -14,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 import probatio as vol
 
+from . import prefill
 from .access import (
     ACCESS_HOUSEHOLD,
     Caller,
@@ -2295,6 +2296,19 @@ async def ws_drafts(
         # themselves) and size step. Both optional, as before.
         vol.Optional("owner"): vol.Any(None, _str),
         vol.Optional("size"): vol.Any(None, vol.All(str, vol.Length(max=20))),
+        # v0.3.16: the review's other values, prefilled from the email and
+        # confirmed or edited by the user. Saved as set by the user.
+        vol.Optional("fields"): vol.Schema(
+            {
+                vol.Optional("name"): vol.All(str, vol.Length(max=100)),
+                vol.Optional("brand"): vol.Any(None, vol.All(str, vol.Length(max=60))),
+                vol.Optional("color"): vol.Any(None, vol.All(str, vol.Length(max=40))),
+                vol.Optional("material"): vol.Any(
+                    None, vol.All(str, vol.Length(max=80))
+                ),
+                vol.Optional("care"): vol.Any(None, vol.All(str, vol.Length(max=200))),
+            }
+        ),
         # v0.3.7: "accept" (the suggestion; confirmed only if sure), "later",
         # or an explicit {wash_bin, dry_type}. Never required.
         vol.Optional("care", default="accept"): vol.Any(
@@ -2328,15 +2342,17 @@ async def ws_purchases_new_garment(
         owner = card.get("owner") or (None if caller.is_admin else caller.owner)
         garment = await hub.smart.async_from_card(card, owner, care_choice=msg["care"])
     if msg.get("size"):
+        norm = prefill.normalize_size(msg["size"], name=garment.name) or {}
         garment.size = {
-            **(
-                garment.size
-                or {"system": "other", "cut": None, "brand_size_note": None}
-            ),
-            "label": msg["size"].strip(),
+            "label": norm.get("label") or msg["size"].strip(),
+            "system": norm.get("system") or "other",
+            "cut": norm.get("cut"),
+            "brand_size_note": norm.get("note"),
         }
         garment.description_provenance["size"] = "user"
-        hub.catalog.schedule_save()
+    if msg.get("fields"):
+        prefill.apply(garment, msg["fields"], hub)
+    hub.catalog.schedule_save()
     view = hub.garment_view(garment)
     _sign_garment(view, _signer(hass, connection))
     return view
@@ -2823,6 +2839,31 @@ async def ws_garment_list(
     }
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/purchases/review_values",
+        vol.Required("card_id"): _str,
+        vol.Optional("owner"): vol.Any(None, _str),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.PURCHASE)
+async def ws_purchases_review_values(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.16: the review's prefill for the chosen owner (fields + suggestion)."""
+    card = hub.purchases.get(msg["card_id"])
+    caller = caller_of(msg)
+    owner = msg.get("owner", card.get("owner"))
+    if not caller.is_admin:
+        owner = caller.owner
+    return {"card_id": card["id"], "owner": owner,
+            "fields": prefill.view(hub, card, owner)}  # fmt: skip
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/api_info"})
 @websocket_api.async_response
 @_with_hub(Policy.READ)
@@ -2910,6 +2951,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps.append("power_candidates")  # v0.3.12
     caps.extend(["dry_set_by_hand", "clean_counts"])  # v0.3.14
     caps.append("flow")  # v0.3.15
+    caps.append("purchase_prefill")  # v0.3.16
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -3173,5 +3215,6 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_load_pause,
         ws_load_dry_set,
         ws_garment_list,
+        ws_purchases_review_values,
     ):
         websocket_api.async_register_command(hass, handler)

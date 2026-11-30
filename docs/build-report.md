@@ -7,17 +7,26 @@
 - **Review steps:** Whose is it (preselected to me; members skip) → size, wash bin, dry type, care → Tag it now / Wardrobe only. Back to Purchases at the same scroll, card gone, count updated.
 - **×N and multi-item orders:** one garment at a time with "Next item in this order" and Done.
 - **Top Review:** walks every card with the same steps.
-- **API (new only):** `purchases/new_garment {owner?, size?}`, card `order_key`.
+- **Fields from the email:** name, brand, colour, size (normalized, raw kept), material, care and quantity stored on each card, at import and in a one-time backfill. They're prefilled in a new Details step marked "from email"; wash bin and dry type are "suggested" from care/fabric text or the owner's past choices.
+- **Fix:** two sizes or colours of one product in one order are now separate purchases (the second was lost). Shopify "size / colour" suffixes are read the right way round.
+- **API (new only):** `purchases/new_garment {owner?, size?, fields?}`, card `order_key` and `review_fields`, `purchases/review_values`, capability `purchase_prefill`.
 
 ## Tests
-- `tests/test_v0316.py` (4):
+- `tests/test_v0316.py` (9 test functions, 26 cases with the parametrized ones):
   - single-card review, wardrobe only (owner picked, size, care) and tag it now (attach session plus a tap);
   - an unassigned card reviews normally, and To review updates;
   - members only for themselves, with another owner refused;
   - ×2 with two owners, and order keys by order number and by email;
-  - the old call without owner or size still works.
+  - the old call without owner or size still works;
+  - 13 size formats normalized with the raw text kept;
+  - 6 email shapes (name suffix, separate fields with ×2, name only, material and care printed, Shopify size-first variant, shoe width);
+  - a multi-item order with mixed sizes (each unit its own size);
+  - backfill once for waiting cards only, suggestions from care text, from the owner's history, and none;
+  - members get their own prefill;
+  - prefilled values saved as edited.
 - Panel smoke: no owner control on cards, a Review per card, the top Review owner step preselected to me, single review with ×2 Next item, Tag it now, Done back at the same scroll with the count down by one, multi-item order Next, member skips the owner step.
-- Parity: `39-review-owner`, `40-review-care`, `41-review-finish`, light and dark at 390×844; Purchases and the top Review screenshots updated.
+- Panel smoke also covers the Details step prefilled and marked "from email", unknown fields blank, the care suggestion preselected and marked, edited values sent, the owner kept within a session and reset in a new one.
+- Parity: `39-review-owner`, `42-review-details`, `40-review-care`, `41-review-finish`, light and dark at 390×844; Purchases and the top Review screenshots updated.
 
 # Laundry Hub build report: v0.3.15
 - Version: 0.3.15 / Date: 2026-11-30 / Repo: https://github.com/thermitehash/ha-laundry-hub

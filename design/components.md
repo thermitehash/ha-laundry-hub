@@ -45,10 +45,15 @@ left is Dismiss.
 the card at the top, step dots, then:
 
 1. **Whose is it?** Chips for each person plus "No owner", preselected to the
-   signed-in person. Members skip this step.
-2. **Size, wash bin, dry type, care:** size prefilled from the card; wash bin and dry
-   type chips start on "Suggest for me"; a "Decide care later" checkbox.
-3. **Add it to the closet:** a summary, then **Tag it now** (a station or phone tap)
+   signed-in person (then to the last pick, within one review session). Members
+   skip this step.
+2. **Details:** name, brand, size, colour, material and care text, prefilled from the
+   order email with a small "from email" label each; unknown ones blank. Editing a
+   value drops its label.
+3. **Care:** wash bin and dry type chips, preselected to the suggestion (from the care
+   or fabric text, or the person's past choices for that brand and kind) with a
+   "suggested" label, else "Suggest for me"; a "Decide care later" checkbox.
+4. **Add it to the closet:** a summary, then **Tag it now** (a station or phone tap)
    or **Wardrobe only**.
 
 The first step also offers "It's a garment I have" (Match), Not clothing and, in the

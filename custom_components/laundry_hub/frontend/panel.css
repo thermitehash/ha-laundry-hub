@@ -341,3 +341,6 @@ div.zone-btn { cursor: default; }
 /* v0.3.16: the purchase review's step dots. */
 .step-dot { width: 8px; height: 8px; border-radius: var(--hub-radius-pill); background: var(--app-border-strong); }
 .step-dot.on { background: var(--app-accent); width: 20px; }
+/* v0.3.16: where a prefilled review value came from. */
+.src-badge { font-size: var(--hub-text-xs); font-weight: 600; padding: 1px 8px; border-radius: var(--hub-radius-pill); background: var(--app-accent-tint); color: var(--app-accent); }
+.src-badge.suggested { background: var(--hub-warn-tint); color: var(--hub-warn); }

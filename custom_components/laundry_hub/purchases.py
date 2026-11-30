@@ -35,7 +35,7 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
-from . import extract, grouping, taxonomy as tx
+from . import extract, grouping, prefill, taxonomy as tx
 from .const import (
     CONF_PURCHASE_ARCHIVE_DAYS,
     CONF_PURCHASE_BACKFILL,
@@ -100,10 +100,14 @@ CARD_FIELDS = (
     "product_url", "image_url", "photos", "garment_id", "source_message_id", "created",
     "updated",
     "status_changed",
+    "material", "care",  # v0.3.16
 )  # fmt: skip
-MERGE_FIELDS = ("brand", "color", "size", "cut", "unit_price", "product_url")
+MERGE_FIELDS = (
+    "brand", "color", "size", "cut", "unit_price", "product_url", "material", "care",
+)  # fmt: skip
 HISTORY_FIELDS = (
     "id", "order_ref", "order_date", "store", "unit_price", "currency", "quantity",
+    "size", "color",  # v0.3.16
 )  # fmt: skip
 GROUPABLE = ("new", "dismissed", "archived")  # grouping never touches matched cards
 CLEANUP_STATUSES = ("new", "dismissed")
@@ -230,6 +234,8 @@ def _fill(card: dict[str, Any], item: extract.Item) -> bool:
         if value not in (None, "") and card.get(key) in (None, ""):
             card[key] = value
             changed = True
+    if changed:
+        prefill.store(card)  # v0.3.16: a later email filled a review field
     return changed
 
 
@@ -253,6 +259,9 @@ def _purchase(
         "quantity": item.quantity,
         "kinds": [kind],
         "message_ids": [header.message_id] if header.message_id else [],
+        # v0.3.16: each purchase's own size and colour (mixed sizes in one card).
+        "size": item.size,
+        "color": item.color,
     }
 
 
@@ -429,8 +438,21 @@ class PurchaseInbox:
 
     # --- lifecycle -------------------------------------------------------
 
+    def backfill_review(self) -> int:
+        """v0.3.16: give cards imported earlier their review fields (once each)."""
+        done = 0
+        for card in self.cards.values():
+            if prefill.needs_backfill(card):
+                prefill.store(card)
+                done += 1
+        if done:
+            self.hub.catalog.schedule_save()
+            _LOGGER.debug("Review fields added to %s older purchase card(s)", done)
+        return done
+
     async def async_setup(self) -> None:
         """Start the schedule (only when active) and the one-time cleanup."""
+        self.backfill_review()
         if self.hub.wardrobe.enabled and self.cleanup_pending:
             self._unsubs.append(
                 async_call_later(self.hass, CLEANUP_DELAY, self._scheduled_cleanup)
@@ -1310,6 +1332,8 @@ class PurchaseInbox:
             "unit_price": item.unit_price,
             "product_url": item.product_url,
             "image_url": item.image_url,
+            "material": item.material,
+            "care": item.care,
             "photos": [],
             "garment_id": None,
             "source_message_id": header.message_id,
@@ -1336,6 +1360,7 @@ class PurchaseInbox:
             photo = await self._async_photo(card_id, item.image_url)
             if photo:
                 new_card["photos"] = [photo]
+        prefill.store(new_card)  # v0.3.16: the review fields this email gave
         self.cards[card_id] = new_card
         return new_card
 
@@ -1889,8 +1914,10 @@ class PurchaseInbox:
         view["remaining"] = max(0, _remaining(card))
         view["owner"] = card.get("owner")
         view["suggested_owner"] = self.suggested_owner(card)
-        # v0.3.16: cards from one order share this ("Next item in this order").
+        # v0.3.16: cards from one order share this ("Next item in this order"),
+        # and the review fields to prefill (for the card's owner, if any).
         view["order_key"] = order_key(card)
+        view["review_fields"] = prefill.view(self.hub, card, card.get("owner"))
         view["fit"] = cut_fit(card.get("cut"))
         view["size_cut"] = cut_size_line(card.get("cut"))
         # v0.3.2: try-ons.

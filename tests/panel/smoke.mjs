@@ -378,7 +378,8 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   t = await text(page);
   if (!t.includes("Whose is it?") || !t.includes("1 of 4")) fail(`${tag}: top review owner step`);
   if (await sr(page, "return root.querySelector('[data-act=reviewOwner][aria-pressed=true]')?.dataset.owner;") !== "person.heather") fail(`${tag}: owner preselected to me`);
-  await click(page, '[data-act="reviewStep"][data-step="care"]'); await settle(page);
+  await click(page, '[data-act="reviewStep"][data-step="details"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-section=review-details] button.primary').click();"); await settle(page);
   await sr(page, "root.querySelector('[data-section=review-care] input[name=later]').checked = true;");
   await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
   await click(page, '[data-act="reviewAdd"]:not([data-tag])'); await settle(page);
@@ -784,17 +785,27 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   t = await text(page);
   if (!t.includes("Whose is it?") || !t.includes("RUMIA Dress") || !t.includes("2 left on this card")) fail(`${tag}: single review owner step`);
   await click(page, '[data-act="reviewOwner"][data-owner=""]'); await settle(page);
-  await click(page, '[data-act="reviewStep"][data-step="care"]'); await settle(page);
-  if ((await sr(page, "return root.querySelector('[data-section=review-care] input[name=size]').value;")) !== "L") fail(`${tag}: size prefilled from the card`);
-  await click(page, '[data-act="reviewPick"][data-field="wash_bin"][data-value="b1"]'); await settle(page);
-  await click(page, '[data-act="reviewPick"][data-field="dry_type"][data-value="d1"]'); await settle(page);
-  await sr(page, "const i = root.querySelector('[data-section=review-care] input[name=size]'); i.value = 'L Tall';");
+  await click(page, '[data-act="reviewStep"][data-step="details"]'); await settle(page);
+  // Prefilled from the email, each marked; edits drop the mark.
+  const pre = await sr(page, `const f = root.querySelector('[data-section=review-details]'); const v = (n) => f.querySelector('input[name=' + n + ']').value;
+    return { name: v('name'), brand: v('brand'), size: v('size'), color: v('color'), material: v('material'), care: v('care'), marks: f.querySelectorAll('.src-badge[data-src=email]').length };`);
+  if (!pre || pre.size !== "L Tall" || pre.color !== "Green" || pre.material !== "95% cotton, 5% spandex" || pre.care !== "Machine wash cold, hang dry" || pre.marks !== 6) fail(`${tag}: review prefilled from email ${JSON.stringify(pre)}`);
+  if (!(await text(page)).includes("from email")) fail(`${tag}: "from email" label`);
+  await noHScroll(page, `${tag} review details`);
+  await shot(page, `${tag}-review-details`);
+  await sr(page, "const i = root.querySelector('[data-section=review-details] input[name=size]'); i.value = 'L Petite';");
+  await sr(page, "root.querySelector('[data-section=review-details] button.primary').click();"); await settle(page);
+  // Care: the suggestion from the care text is preselected and marked.
+  const sug = await sr(page, "return { bin: root.querySelector('[data-act=reviewPick][data-field=wash_bin][aria-pressed=true]')?.dataset.value, dry: root.querySelector('[data-act=reviewPick][data-field=dry_type][aria-pressed=true]')?.dataset.value, marks: root.querySelectorAll('[data-section=review-care] .src-badge[data-src=suggested]').length };");
+  if (!sug || sug.bin !== "b1" || sug.dry !== "d1" || sug.marks !== 2) fail(`${tag}: care suggestion preselected ${JSON.stringify(sug)}`);
   await noHScroll(page, `${tag} review care`);
   await shot(page, `${tag}-review-care`);
   await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
   await click(page, '[data-act="reviewAdd"][data-tag="1"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/purchases/new_garment").pop());
-  if (!uc || uc.card_id !== "p4" || uc.owner !== null || uc.size !== "L Tall" || uc.care.wash_bin !== "b1" || uc.care.dry_type !== "d1") fail(`${tag}: single review add ${JSON.stringify(uc)}`);
+  if (!uc || uc.card_id !== "p4" || uc.owner !== null || uc.size !== "L Petite" || uc.care.wash_bin !== "b1" || uc.care.dry_type !== "d1"
+    || uc.fields.material !== "95% cotton, 5% spandex" || uc.fields.care !== "Machine wash cold, hang dry" || uc.fields.color !== "Green") fail(`${tag}: single review add ${JSON.stringify(uc)}`);
+  if (!(await page.evaluate(() => window.__calls.some((c) => c.type === "laundry_hub/purchases/review_values" && c.card_id === "p4" && c.owner === null)))) fail(`${tag}: owner-specific suggestion asked`);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/attach_tag").pop());
   if (!uc || uc.garment_id !== "g01" || uc.uid) fail(`${tag}: tag it now starts a link ${JSON.stringify(uc)}`);
   t = await text(page);
@@ -802,7 +813,10 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="reviewNextInOrder"]'); await settle(page);
   t = await text(page);
   if (!t.includes("RUMIA Dress") || t.includes("2 left on this card")) fail(`${tag}: next item is the second unit`);
-  await click(page, '[data-act="reviewStep"][data-step="care"]'); await settle(page);
+  // Q1: the owner picked for the first unit stays picked for the next one.
+  if (await sr(page, "return root.querySelector('[data-act=reviewOwner][aria-pressed=true]')?.dataset.owner;") !== "") fail(`${tag}: owner remembered within the session`);
+  await click(page, '[data-act="reviewStep"][data-step="details"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-section=review-details] button.primary').click();"); await settle(page);
   await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
   await click(page, '[data-act="reviewAdd"]:not([data-tag])'); await settle(page);
   // Nothing else from this order: back on Purchases, same scroll, card gone.
@@ -817,7 +831,12 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   // A multi-item order: tapping the card's title reviews it; Next item goes to
   // the other card from the same order.
   await click(page, '.pcard[data-act="reviewOne"][data-card="p1"]'); await settle(page);
-  await click(page, '[data-act="reviewStep"][data-step="care"]'); await settle(page);
+  if (await sr(page, "return root.querySelector('[data-act=reviewOwner][aria-pressed=true]')?.dataset.owner;") !== "person.heather") fail(`${tag}: a new session starts from me`);
+  await click(page, '[data-act="reviewStep"][data-step="details"]'); await settle(page);
+  // Unknown fields stay blank.
+  const blank = await sr(page, "const f = root.querySelector('[data-section=review-details]'); return [f.querySelector('input[name=material]').value, f.querySelector('input[name=care]').value];");
+  if (blank.join("|") !== "|") fail(`${tag}: unknown fields blank ${blank}`);
+  await sr(page, "root.querySelector('[data-section=review-details] button.primary').click();"); await settle(page);
   await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
   await shot(page, `${tag}-review-finish`);
   await click(page, '[data-act="reviewAdd"]:not([data-tag])'); await settle(page);
@@ -832,7 +851,7 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await page.waitForTimeout(300);
   await click(page, '[data-act="reviewOne"][data-card="p2"].btn'); await settle(page);
   t = await text(page);
-  if (t.includes("Whose is it?") || !t.includes("Wash bin")) fail(`${tag}: member skips the owner step`);
+  if (t.includes("Whose is it?") || !t.includes("Material")) fail(`${tag}: member skips the owner step`);
   await click(page, '[data-act="reviewDone"]'); await settle(page);
   await page.evaluate(() => { const p = window.__payload; p.role = "admin"; window.__statefulReview = false;
     for (const c of p.purchases.cards) { if (["p1", "p4"].includes(c.id)) { c.status = "new"; c.remaining = c.quantity; } }
