@@ -260,6 +260,20 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 - A washer-dryer that goes straight from spin into drying is detected too.
 - Only admins can start the washer remotely, after confirming. The iPhone app can undo what a phone tap learned.
 
+## Progress flow (v0.3.15)
+
+The top of Home shows where **your own** garments are: **Standby pile → Laundry bin → Drying →
+Closet**, with a count on each step. Tap a step to see those garments.
+
+- **Standby pile:** worn and not yet in a bin.
+- **Laundry bin:** in a wash bin, or in a washer load.
+- **Drying:** in the dryer or on a rack, plus clean things still in the laundry room
+  ("+N to put away").
+- **Closet:** clean and put away.
+
+Garments that have never been tapped aren't counted. Admins see their own garments here too, not
+the household's.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is built for phones first and matches the

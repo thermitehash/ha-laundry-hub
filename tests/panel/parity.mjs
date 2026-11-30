@@ -144,6 +144,20 @@ for (const theme of ["light", "dark"]) {
   await view(`36-dry-by-hand-${theme}`, "dry-by-hand");
   await push(page, () => { window.__payload.load = null; });
 
+  // v0.3.15: the progress flow on Home, and the Drying view it opens.
+  await push(page, () => {
+    const p = window.__payload;
+    p.garments.push({ ...p.garments.find((g) => g.id === "g05"), id: "g07", name: "Clean tee", state: "put_away", location: "laundry", flow: "drying", to_put_away: true });
+    p.garments.push({ ...p.garments.find((g) => g.id === "g05"), id: "g09", name: "Gym shorts", state: "wearing", location: null, flow: "standby" });
+    p.flow = { standby: 1, bin: 1, drying: 2, drying_put_away: 1, closet: 3, untracked: 1 };
+  });
+  await tab("home");
+  await sr(page, "window.scrollTo(0, 0)");
+  await view(`37-flow-${theme}`, "flow");
+  await click(page, '.flow-step[data-step="drying"]'); await settle(page);
+  await view(`38-flow-drying-${theme}`, "flow-drying");
+  await click(page, '[data-act="flowBack"]'); await settle(page);
+
   // The tab bar and Scan button never move.
   const first = positions.home;
   const parsed = JSON.parse(first);

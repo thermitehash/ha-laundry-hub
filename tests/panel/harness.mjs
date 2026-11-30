@@ -22,7 +22,7 @@ export function garment(id, name, extra = {}) {
     id, uids: [`04A1B2C3D4E5${id.slice(-2).padStart(2, "0")}`], name, owner: "person.heather", wash_bin: "b1", dry_type: "d1",
     notes: "", photos: [], photo_urls: [], state: "put_away", location: "closet_1", last_seen: { time: iso(30), station: "closet_1" },
     last_laundry_tap: null, created: iso(5000), recent_taps: [{ time: iso(30), station: "closet_1", event: "put_away", mode: "auto", repeat: false }],
-    lifecycle: "active", photo: null, missing: false, ...extra,
+    lifecycle: "active", photo: null, missing: false, flow: "closet", to_put_away: false, ...extra,
   };
 }
 
@@ -35,9 +35,9 @@ export function data(wardrobe) {
   const w = (g, d, more = {}) => (wardrobe ? { ...g, description: d, description_provenance: { type: "ai", fit: "user" }, description_confidence: { type: 0.9 }, description_ai: d, description_model: "ai_task.openai", description_updated: iso(60), brand: "Old Navy", size: { label: "M", system: "letter", cut: "regular", brand_size_note: null }, purchase: { store: "Old Navy", purchased_on: "2025-10-02", price: 39.99, currency: "USD", product_url: "https://example.com/p", order_ref: null, source: "url" }, wear_for: "any", uniform: false, needs_review: false, ...more } : g);
   const garments = [
     w(garment("g01", `Navy cardigan ${XSS}`, { photos: ["g01-a.jpg", "g01-b.jpg"], photo_urls: [{ name: "g01-a.jpg", full: PIXEL, thumb: PIXEL }, { name: "g01-b.jpg", full: PIXEL, thumb: PIXEL }] }), desc("top", "cardigan", ["navy"])),
-    w(garment("g02", "Red sweater", { state: "in_wash", location: "laundry" }), desc("top", "sweater", ["red"])),
+    w(garment("g02", "Red sweater", { state: "in_wash", location: "laundry", flow: "bin" }), desc("top", "sweater", ["red"])),
     w(garment("g03", "Grey hoodie", { missing: true, owner: null }), null, { needs_review: true }),
-    w(garment("g04", "Black leggings", { state: "drying", location: "laundry", recent_taps: [{ time: iso(120), station: "laundry", event: "drying", mode: "auto", repeat: false }] }), desc("bottom", "leggings", ["navy"], { rise: "high", sleeve_length: "n/a" })),
+    w(garment("g04", "Black leggings", { state: "drying", location: "laundry", flow: "drying", recent_taps: [{ time: iso(120), station: "laundry", event: "drying", mode: "auto", repeat: false }] }), desc("bottom", "leggings", ["navy"], { rise: "high", sleeve_length: "n/a" })),
     w(garment("g06", "Linen shirt", { uids: [], tagged: false, location: null, last_seen: null, recent_taps: [], state_source: "manual", state_updated: iso(60 * 24 * 10), state_confidence: 0.7 }), desc("top", "button-down", ["cream"])),
     w(garment("g05", "White button-down", { location: "closet_2", wash_bin: "b2" }), desc("top", "button-down", ["navy"]), { purchase: { store: "Target", purchased_on: "2026-11-20", price: 8, currency: "USD", product_url: "https://target.example/p", order_ref: "T-9", source: "email" } }),
   ];
@@ -57,6 +57,9 @@ export function data(wardrobe) {
     last_unknown: { uid: "AABBCCDD", station: "closet_2", time: iso(2) },
     unknown_tags: [{ uid: "AABBCCDD", station: "closet_2", first_seen: iso(2), last_seen: iso(2), count: 1 }],
     missing_after_days: 14,
+    // v0.3.15: the signed-in person's progress flow (the server computes it).
+    me: "person.heather",
+    flow: { standby: 0, bin: 1, drying: 1, drying_put_away: 0, closet: 3, untracked: 0 },
     entry_id: "e1",
     version: "0.2.0",
     owners: { "person.heather": { work_label: "Work", body_profile: null, schedule: null } },

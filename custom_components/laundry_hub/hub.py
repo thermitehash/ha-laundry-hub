@@ -24,7 +24,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
-from . import taxonomy
+from . import flow, taxonomy
 from .access import Caller, Forbidden, can_see_garment
 from .care import TO_CONFIRM, CareAdvisor
 from .const import (
@@ -642,6 +642,27 @@ class LaundryHub:
             and g.location == STATION_LAUNDRY
             and g.lifecycle == "active"
         ]
+
+    def flow_garments(
+        self, owner: str | None, step: str | None = None
+    ) -> list[Garment]:
+        """v0.3.15: one person's active garments, optionally in one flow step."""
+        if owner is None:
+            return []
+        return [
+            g
+            for g in self.catalog.garments.values()
+            if g.owner == owner
+            and (
+                flow.step_of(g) is not None if step is None else flow.step_of(g) == step
+            )
+        ]
+
+    def flow_counts(self, owner: str | None) -> dict[str, Any] | None:
+        """v0.3.15: the progress flow for one person (None: not linked to one)."""
+        if owner is None:
+            return None
+        return flow.counts(self.flow_garments(owner))
 
     def clean_counts(self) -> dict[str, Any]:
         """v0.3.14: the Clean (to put away) count for data: total and per person."""
@@ -1982,6 +2003,9 @@ class LaundryHub:
             garment.state_updated.isoformat() if garment.state_updated else None
         )
         data["state_confidence"] = state_confidence(garment, now or dt_util.utcnow())
+        # v0.3.15: its step in the progress flow, and "to put away" under Drying.
+        data["flow"] = flow.step_of(garment)
+        data["to_put_away"] = flow.to_put_away(garment)
         # v0.2.8: wears ("Wore it"; station wears come in v0.3).
         data["wear_count"] = len(wear_entries(garment))
         data["last_worn"] = last_worn(garment)

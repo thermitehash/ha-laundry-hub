@@ -359,6 +359,7 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "load/cancel": {},
         "load/pause": {},
         "load/dry_set": {},
+        "garment/list": {"state": "closet"},
         "garment/assign_unowned": {"owner": SAM},
         "washer/calibrate": {"action": "cancel"},
         "care/undo_learned": {"garment_id": gid},
@@ -422,6 +423,7 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         # v0.3.8: the household runs loads; set-up stays with admins.
         "load/plan", "load/start", "load/done", "load/cancel", "load/pause",
         "load/dry_set",  # v0.3.14
+        "garment/list",  # v0.3.15: their own garments in a flow step
         # v0.3.11: undoing what their own phone tap learned.
         "care/undo_learned",
     }  # fmt: skip

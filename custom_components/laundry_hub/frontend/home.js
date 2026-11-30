@@ -160,6 +160,31 @@ function washCard(ctx, inWash) {
     ${load && load.phase === "done" ? `<span class="sub">${lib.esc(load.name)} is done. <button type="button" class="link" data-act="loadCancel">Dismiss</button></span>${missed}` : ""}</div>`;
 }
 
+// v0.3.15: the signed-in person's own garments, Standby pile → Laundry bin →
+// Drying → Closet. Counts come from the server (data.flow); each step opens
+// the Closet filtered to it. A step at 0 is dimmed but still opens.
+export const FLOW_STEPS = [
+  { id: "standby", label: "Standby pile", icon: "pile" },
+  { id: "bin", label: "Laundry bin", icon: "hamper" },
+  { id: "drying", label: "Drying", icon: "dryer" },
+  { id: "closet", label: "Closet", icon: "hanger" },
+];
+
+export function flowStrip(ctx) {
+  const { lib, data } = ctx;
+  const f = data.flow;
+  if (!f) return "";
+  const steps = FLOW_STEPS.map((s) => {
+    const n = Number(f[s.id] || 0);
+    const extra = s.id === "drying" && f.drying_put_away ? `<span class="flow-extra">+${f.drying_put_away} to put away</span>` : "";
+    return `<button type="button" class="flow-step${n ? "" : " zero"}" data-act="flowOpen" data-step="${s.id}" data-flow="${s.id}" aria-label="${lib.esc(s.label)}: ${n}">
+      <span class="flow-icon ${s.id}">${lib.ICON[s.icon]}<span class="flow-badge">${n}</span></span>
+      <span class="flow-label">${lib.esc(s.label)}</span>${extra}</button>`;
+  });
+  const arrow = `<span class="flow-arrow" aria-hidden="true">${lib.ICON.chevron}</span>`;
+  return `<nav class="flow card" data-section="flow" aria-label="Your laundry">${steps.join(arrow)}</nav>`;
+}
+
 export function render(ctx) {
   const { lib, data } = ctx;
   const garments = data.garments.filter(active);
@@ -177,6 +202,7 @@ export function render(ctx) {
   }
 
   const purchases = purchasesCard(ctx);
+  const flow = flowStrip(ctx);
   const missing = garments.filter((g) => g.missing);
   const attention = missing.length
     ? `<button type="button" class="card attention" data-act="drill" data-filters='{"location":["missing"]}'>
@@ -215,7 +241,7 @@ export function render(ctx) {
   const fit = asking.length ? ctx.mods.detail.fitCard(ctx, asking[0]) : "";
   const retire = garments.filter((g) => g.retire_suggested).slice(0, 1).map((g) => ctx.mods.detail.retireCard(ctx, g)).join("");
 
-  return `${head}
+  return `${flow}${head}
     <div class="stack">${purchases}${attention}${washCard(ctx, inWash)}${todayCard(ctx)}${fit}${retire}${stillWantCards(ctx, garments)}</div>
     <div class="two-col">
       <section><h2 class="section-label">Closets</h2><div class="tiles">${cleanTile}${closets}${outTile}</div>
@@ -275,9 +301,15 @@ export const actions = {
     ctx.state.filters = { ...ctx.state.filters, purchases: true, archivedPurchases: false };
     ctx.go("closet");
   },
+  // v0.3.15: a flow step opens the Closet filtered to the caller's garments in it.
+  flowOpen(ctx, el) {
+    const base = { owner: [], location: [], bin: [], tag: null, needsPhoto: false, needsReview: false, careConfirm: false, purchases: false, tryons: false, archived: false, tax: {}, q: "" };
+    ctx.state.filters = { ...ctx.state.filters, ...base, flow: el.dataset.step };
+    ctx.go("closet");
+  },
   drill(ctx, el) {
     const filters = JSON.parse(el.dataset.filters || "{}");
-    const base = { owner: [], location: [], bin: [], needsPhoto: false, needsReview: false, tax: {}, q: "" };
+    const base = { owner: [], location: [], bin: [], needsPhoto: false, needsReview: false, tax: {}, q: "", flow: null };
     ctx.state.filters = { ...ctx.state.filters, ...base, ...filters };
     ctx.go("closet");
   },

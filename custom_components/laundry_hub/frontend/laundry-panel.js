@@ -27,7 +27,7 @@ class LaundryHubPanel extends HTMLElement {
       sheet: null,
       menu: false,
       editing: null,
-      filters: { q: "", owner: [], location: [], bin: [], needsPhoto: false, needsReview: false, archived: false, purchases: false, tax: {} },
+      filters: { q: "", owner: [], location: [], bin: [], needsPhoto: false, needsReview: false, archived: false, purchases: false, tax: {}, flow: null },
       select: { on: false, ids: new Set() },
       add: { step: 1, uid: "", manual: false, form: {}, garmentId: null, preview: null, busy: false, seenAt: null },
       toast: null,
@@ -368,7 +368,8 @@ class LaundryHubPanel extends HTMLElement {
   _handlers() {
     const merged = {};
     for (const name of ["home", "closet", "add", "settings", "detail"]) Object.assign(merged, this.mods[name].actions || {});
-    merged.tab = (ctx, el) => ctx.go(el.dataset.tab);
+    // v0.3.15: the tab bar leaves a flow view (it opens only from Home).
+    merged.tab = (ctx, el) => { ctx.state.filters.flow = null; ctx.go(el.dataset.tab); };
     merged.startScan = () => this.startScan();
     merged.cancelScan = () => this.cancelScan();
     merged.toastAction = async () => {

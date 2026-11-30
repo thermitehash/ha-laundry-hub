@@ -34,9 +34,14 @@ function haystack(ctx, g) {
   return parts.filter(Boolean).join(" ").toLowerCase();
 }
 
+// v0.3.15: flow steps (the server sets each garment's `flow`).
+const FLOW_LABEL = { standby: "Standby pile", bin: "Laundry bin", drying: "Drying", closet: "Closet" };
+
 export function matches(ctx, g, filters, skip = null) {
   const f = filters;
   if (!f.archived && (g.lifecycle || "active") !== "active") return false;
+  // A flow step shows only the signed-in person's own garments in it.
+  if (f.flow && (g.owner !== ctx.data.me || g.flow !== f.flow)) return false;
   if (skip !== "owner" && f.owner.length && !f.owner.includes(g.owner || "__none")) return false;
   if (skip !== "location" && f.location.length) {
     const keys = [locKey(g), ...(g.missing ? ["missing"] : [])];
@@ -351,9 +356,19 @@ export function render(ctx) {
   const list = filtered(ctx);
   const sel = state.select;
   const review = ctx.wardrobe ? list.filter((g) => g.needs_review).length : 0;
-  const grid = list.length
-    ? `<div class="grid">${list.map((g) => card(ctx, g, sel.on, sel.ids.has(g.id))).join("")}</div>`
+  const flow = state.filters.flow;
+  const cards = (items) => `<div class="grid">${items.map((g) => card(ctx, g, sel.on, sel.ids.has(g.id))).join("")}</div>`;
+  let grid = list.length
+    ? cards(list)
     : `<div class="card empty" style="margin-top:12px"><strong>No garments match</strong><button type="button" class="btn" data-act="clearFilters">Clear filters</button></div>`;
+  // v0.3.15: Drying groups "Drying" and "To put away".
+  if (flow === "drying" && list.length) {
+    const groups = [["Drying", list.filter((g) => !g.to_put_away), "drying"], ["To put away", list.filter((g) => g.to_put_away), "put-away"]];
+    grid = groups.filter(([, items]) => items.length).map(([label, items, key]) => `<section class="flow-group" data-section="flow-group-${key}"><h2 class="section-label">${label} · ${items.length}</h2>${cards(items)}</section>`).join("");
+  }
+  if (flow && !list.length) grid = `<div class="card empty" style="margin-top:12px"><strong>Nothing here right now</strong></div>`;
+  const untracked = flow && ctx.data.flow && ctx.data.flow.untracked
+    ? `<p class="hint" data-section="flow-untracked">${ctx.data.flow.untracked} garment${ctx.data.flow.untracked === 1 ? "" : "s"} without a tracked state ${ctx.data.flow.untracked === 1 ? "isn't" : "aren't"} shown.</p>` : "";
   const bar = sel.on ? `<div class="actionbar" role="region" aria-label="Selection actions">
       <div class="row"><strong>${sel.ids.size} selected</strong><span class="spacer"></span>
         <button type="button" class="link" data-act="selectAll">Select all in this filter</button></div>
@@ -364,15 +379,20 @@ export function render(ctx) {
         ${ctx.wardrobe ? `<button type="button" class="chip tall" data-act="openSheet" data-kind="setfield" ${sel.ids.size ? "" : "disabled"}>Set field…</button>` : ""}
         <button type="button" class="chip tall" data-act="openSheet" data-kind="confirmDelete" style="color:var(--hub-problem)" ${sel.ids.size ? "" : "disabled"}>Delete</button>
       </div></div>` : "";
-  return `<div class="page-head"><h1>Closet</h1>
-      <button type="button" class="btn" data-act="toggleSelectMode" aria-pressed="${sel.on}">${sel.on ? "Done" : "Select"}</button></div>
+  const head = flow
+    ? `<div class="page-head"><h1>${lib.esc(FLOW_LABEL[flow] || "Closet")}</h1>
+      <button type="button" class="btn" data-act="flowBack">${lib.ICON.back}Home</button></div>`
+    : `<div class="page-head"><h1>Closet</h1>
+      <button type="button" class="btn" data-act="toggleSelectMode" aria-pressed="${sel.on}">${sel.on ? "Done" : "Select"}</button></div>`;
+  const flowChip = flow ? chip(ctx, { label: `Yours · ${FLOW_LABEL[flow]}`, act: "clearFlow", on: true }) : "";
+  return `${head}
     <div class="stack">
       <label class="search">${lib.ICON.search}<span class="sr-only">Search garments</span>
         <input type="search" data-input="search" data-keep="search" placeholder="${ctx.wardrobe ? "Search “navy long sleeve”" : "Search name, tag or notes"}" value="${lib.esc(state.filters.q)}"></label>
-      ${chipRow(ctx)}${activeTaxChips(ctx)}
+      ${flowChip ? `<div class="chips" data-section="flow-chip">${flowChip}</div>` : ""}${chipRow(ctx)}${activeTaxChips(ctx)}
       <span class="sub">${list.length} garment${list.length === 1 ? "" : "s"}${ctx.wardrobe && review ? ` · ${review} need review` : ""}</span>
     </div>
-    ${grid}
+    ${grid}${untracked}
     ${sel.on ? bar : `<button type="button" class="fab" data-act="tab" data-tab="add" aria-label="Add garment">${lib.ICON.plus}</button>`}`;
 }
 
@@ -608,10 +628,13 @@ export const actions = {
     ctx.render();
   },
   clearFilters(ctx) {
-    ctx.state.filters = { q: "", owner: [], location: [], bin: [], tag: null, needsPhoto: false, needsReview: false, careConfirm: false, archived: false, purchases: false, tax: {} };
+    ctx.state.filters = { q: "", owner: [], location: [], bin: [], tag: null, needsPhoto: false, needsReview: false, careConfirm: false, archived: false, purchases: false, tax: {}, flow: null };
     ctx.render();
   },
   search(ctx, el) { ctx.state.filters.q = el.value; ctx.render(); },
+  // v0.3.15: drop the flow filter (all garments), or go back to Home.
+  clearFlow(ctx) { ctx.state.filters.flow = null; ctx.render(); },
+  flowBack(ctx) { ctx.state.filters.flow = null; ctx.go("home"); },
   tagFilter(ctx, el) { ctx.state.filters.tag = ctx.state.filters.tag === el.dataset.value ? null : el.dataset.value; ctx.render(); },
   toggleCareConfirm(ctx) {
     ctx.state.filters.careConfirm = !ctx.state.filters.careConfirm;

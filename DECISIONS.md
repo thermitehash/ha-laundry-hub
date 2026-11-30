@@ -1,3 +1,26 @@
+# Decisions (v0.3.15)
+
+A progress flow at the top of the Laundry Hub panel's Home (the iOS app will match). Choices made without asking. Each line: decision, then reason.
+
+1. **One mapping, on the server** (`flow.py`), from the stored state alone:
+   - `wearing` → Standby pile;
+   - `in_wash` → Laundry bin (a bin and a washer load are the same state, so both count);
+   - `drying` → Drying;
+   - `put_away` at the laundry station → Drying, also counted as "to put away";
+   - any other `put_away` → Closet. That includes untagged garments put away by hand, whose location is unknown.
+   - `new` → untracked. Archived garments, drafts included, aren't counted at all.
+   - Missing garments stay in the step of their stored state. "Missing" is a separate warning on Home.
+2. **Whose garments:** always the signed-in person's own (`data.me`), for admins too. An admin who isn't linked to a person gets `flow: null`, and the strip is hidden instead of showing zeros.
+3. **Placement:** the strip is the first thing on Home, above the title, as asked. It shows only when there are garments; the empty-state card stays as it was.
+4. **Filtered view:** the Closet list with a `flow` filter, not a new screen.
+   - The title becomes the step's name, with a Home back button.
+   - A removable "Yours · <step>" chip drops the filter and stays in the Closet. The tab bar leaves the flow view too.
+   - The other filter chips still work inside it.
+   - The "without a tracked state" footer appears only in flow views, because the plain Closet list shows every garment.
+5. **Icons:** drawn line icons in the panel. For the app, the shared icon map gains `flow-standby` (tshirt), `flow-bin` (basket), `flow-drying` (dryer) and `flow-closet` (hanger), with MDI equivalents. Each is tinted with its state colour on the accent tint.
+6. **`garment/list`:** read policy, the caller's own active garments, sorted by name, with signed photo URLs. It also returns `flow`, so the app can refresh the counts and the list in one call. Without `state` it lists all of them.
+7. **Live updates:** the counts are part of `data`, so the existing change push refreshes them. No new event.
+
 # Decisions (v0.3.14)
 
 Heather's answers to the v0.3.13 review, plus fixes from the iOS app review. Choices made without asking. Each line: decision, then reason.

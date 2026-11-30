@@ -52,6 +52,11 @@ export const ICON = {
   lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 12, 'class="lock" stroke-width="2.4"'),
   sparkle: svg('<path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>', 18),
   filter: svg('<path d="M4 6h16M7 12h10M10 18h4"/>', 18),
+  // v0.3.15: the progress flow (pile of clothes, hamper, dryer, hanger).
+  pile: svg('<path d="M3 19c1.5-2.6 4.6-3.8 9-3.8s7.5 1.2 9 3.8z"/><path d="M6.5 15.6c.4-2.6 2.8-4.4 5.6-4.1 1.9.2 3.4 1.4 3.9 3.2"/><path d="M9 11.8l1.6-3.3 3.6 1.4 1.6-2.4"/>', 28),
+  hamper: svg('<path d="M4 7.5h16v2.5H4z"/><path d="M5.5 10l1.3 10h10.4l1.3-10"/><path d="M9.5 12.5l.4 5M14.5 12.5l-.4 5M12 12.5v5"/><path d="M10 7.5c0-1.2.9-2 2-2s2 .8 2 2"/>', 28),
+  dryer: svg('<rect x="4.5" y="3" width="15" height="18" rx="2"/><circle cx="12" cy="13.5" r="4.2"/><path d="M7.5 6.3h.01M10 6.3h4"/><path d="M10.2 13.8c.6-.8 1.2-.8 1.8 0s1.2.8 1.8 0"/>', 28),
+  hanger: svg('<path d="M10 6.2a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v1"/><path d="M12 10l8.6 5.8c.8.5.4 1.7-.5 1.7H3.9c-.9 0-1.3-1.2-.5-1.7z"/>', 28),
   scan: svg('<path d="M7 8a6 6 0 0 1 0 8M10.5 9.5a3 3 0 0 1 0 5M14 6a9 9 0 0 1 0 12"/>', 24, 'stroke-width="2.2"'),
 };
 
