@@ -383,6 +383,7 @@ deletes the stored address and password and asks whether to keep or delete exist
   The garment joins the closet and the card leaves To review; you land back where you were.
   A ×2 card or an order with several items offers **Next item in this order**; stop any
   time with **Done**. The **Review** button at the top walks every card the same way.
+  Which fields each store's emails provide: [docs/purchase-email-fields.md](docs/purchase-email-fields.md).
 - **Assigning cards:** you can still select several cards and use *Assign to…* at the
   bottom, but no card needs an owner before review. Filter the inbox by All, Unassigned
   (not reviewed yet) or person. After you assign two similar items (the same size line such as "Kids", or the same

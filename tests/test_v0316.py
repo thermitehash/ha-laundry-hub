@@ -168,8 +168,9 @@ def test_sizes_are_normalized_with_the_raw_text_kept(
     assert prefill.normalize_size("") is None
 
 
-# One fixture per email shape the shared extraction sees (every store's email
-# goes through the same AI read; these are the shapes in the store catalog).
+# One hand-written fixture per email shape the shared extraction sees (every
+# store's email goes through the same AI read). Field table:
+# docs/purchase-email-fields.md.
 EMAILS: dict[str, dict[str, Any]] = {
     "old_navy_suffix": {  # colour / size / cut folded into the name
         "items": [
@@ -211,7 +212,7 @@ EMAILS: dict[str, dict[str, Any]] = {
         "items": [{"name": "Short Sleeve T-Shirt", "is_apparel": True}],
         "expect": {"name": "Short Sleeve T-Shirt", "quantity": 1},
     },
-    "lands_end_care": {  # material and care printed in the email
+    "lands_end_care": {  # hypothetical: no real sample prints material/care
         "items": [
             {
                 "name": "Supima Tee",

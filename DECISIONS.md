@@ -50,6 +50,8 @@ Review one purchase card at a time, with whose it is as the first step (the iOS 
     - Fabric words map to its materials.
     - Each is marked as set by the user.
 
+18. **Per-store field table:** `docs/purchase-email-fields.md` lists which of name, brand, colour, size, material, care and quantity each store's emails provide, built from the test fixtures and labelled as hand-written samples. No per-store parsers or new fixtures: extraction is one AI read for every store. The `lands_end_care` fixture is relabelled hypothetical, since no real sample prints material or care; it stays because it proves those fields pass through when an email does print them.
+
 # Decisions (v0.3.15)
 
 A progress flow at the top of the Laundry Hub panel's Home (the iOS app will match). Choices made without asking. Each line: decision, then reason.
