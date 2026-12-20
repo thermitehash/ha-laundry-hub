@@ -679,6 +679,16 @@ The existing calls cover the review; two optional fields and one card field are 
   - `size` is normalized the same way ("L Tall" → L, letter, tall).
 - Nothing finishes on its own: the user still picks Tag it now or Wardrobe only.
 
+## `if_rev` on every write (0.3.17, capability `if_rev_all`)
+
+- Every write now declares `if_rev` and `if_revs` (see "Optimistic writes" below). Before 0.3.17,
+  28 writes added after 0.2.3 refused the key as unknown ("not a valid option at 'if_rev'"),
+  among them `tryon/from_card` and `purchases/new_garment`. The full list is in
+  `docs/releases/v0.3.17.md`.
+- `if_rev_all` is always listed. Without it, send `if_rev` only to the writes that took it before.
+- A `card_id` write checks the card's rev (`conflict` with `kind: "purchase"`); writes that name
+  no record accept `if_rev` and ignore it.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:
