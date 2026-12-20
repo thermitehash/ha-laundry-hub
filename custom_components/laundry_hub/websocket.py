@@ -489,7 +489,11 @@ async def ws_purchases_uniform(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/purchases/retry_unreadable"}
+    {
+        vol.Required("type"): f"{DOMAIN}/purchases/retry_unreadable",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+    }
 )
 @websocket_api.async_response
 @_with_hub(Policy.ADMIN)
@@ -608,7 +612,11 @@ async def ws_purchases_assign(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/purchases/cleanup_seen"}
+    {
+        vol.Required("type"): f"{DOMAIN}/purchases/cleanup_seen",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+    }
 )
 @websocket_api.async_response
 @_with_hub(Policy.ADMIN)
@@ -624,7 +632,11 @@ async def ws_purchases_cleanup_seen(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/purchases/reclassify"}
+    {
+        vol.Required("type"): f"{DOMAIN}/purchases/reclassify",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+    }
 )
 @websocket_api.async_response
 @_with_hub(Policy.ADMIN)
@@ -1469,6 +1481,8 @@ async def ws_fit_answer(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/fit/skip",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("garment_id"): _str,
     }
 )
@@ -1490,6 +1504,8 @@ async def ws_fit_skip(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/fit/retire_dismiss",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("garment_id"): _str,
     }
 )
@@ -1522,6 +1538,8 @@ def _own_owner(hub: LaundryHub, msg: _Msg) -> str:
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/fit/pause",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Optional("owner"): _str,
     }
 )
@@ -1581,6 +1599,8 @@ _MEASUREMENTS = vol.Schema(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/owner/settings",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Optional("owner"): _str,
         vol.Optional("fit_enabled"): bool,
         vol.Optional("child"): bool,
@@ -1703,6 +1723,8 @@ async def ws_suggest_get(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/suggest/respond",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Optional("owner"): _str,
         vol.Required("outfit_id"): _str,
         vol.Required("response"): vol.In(["wear", "skip"]),
@@ -1774,6 +1796,8 @@ async def ws_lifecycle(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/garment/listing",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("garment_id"): _str,
     }
 )
@@ -1839,6 +1863,8 @@ async def ws_tryon_list(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/tryon/from_card",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("card_id"): _str,
         # v0.3.9: whose it was, for an unassigned card (admins; members: self).
         vol.Optional("owner"): _opt_str,
@@ -1900,6 +1926,8 @@ async def ws_garment_returned(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/tryon/update",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("tryon_id"): _str,
         vol.Optional("outcome"): vol.In(list(TRYON_OUTCOMES)),
         vol.Optional("reasons"): _REASONS,
@@ -1928,7 +1956,12 @@ async def ws_tryon_update(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/tryon/delete", vol.Required("tryon_id"): _str}
+    {
+        vol.Required("type"): f"{DOMAIN}/tryon/delete",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("tryon_id"): _str,
+    }
 )
 @websocket_api.async_response
 @_with_hub(Policy.READ)
@@ -1947,6 +1980,8 @@ async def ws_tryon_delete(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/tryon/add",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Optional("owner"): _str,
         vol.Optional("store"): vol.All(str, vol.Length(max=60)),
         vol.Optional("name"): vol.All(str, vol.Length(max=120)),
@@ -2221,6 +2256,8 @@ _DRAFT_EDITS = vol.Schema(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/garment/drafts",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("action"): vol.In(["list", "create", "edit", "keep", "discard"]),
         vol.Optional("photos"): vol.All([_PHOTO], vol.Length(min=1, max=20)),
         vol.Optional("garment_ids"): vol.All([_str], vol.Length(min=1, max=20)),
@@ -2291,6 +2328,8 @@ async def ws_drafts(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/purchases/new_garment",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("card_id"): _str,
         # v0.3.16: the review's owner step (admins: anyone or None; members:
         # themselves) and size step. Both optional, as before.
@@ -2402,6 +2441,8 @@ async def ws_care_confirm(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/care/bulk_confirm",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Optional("items"): vol.All(
             [
                 vol.Schema(
@@ -2460,6 +2501,8 @@ async def ws_care_bulk_confirm(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/care/undo_learned",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("garment_id"): _str,
         vol.Optional("event_id"): _str,
     }
@@ -2483,6 +2526,8 @@ async def ws_care_undo_learned(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/care/suggest",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("garment_id"): _str,
     }
 )
@@ -2518,7 +2563,12 @@ async def ws_care_rules(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/care/rule_delete", vol.Required("rule_id"): _str}
+    {
+        vol.Required("type"): f"{DOMAIN}/care/rule_delete",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("rule_id"): _str,
+    }
 )
 @websocket_api.async_response
 @_with_hub(Policy.ADMIN)
@@ -2542,6 +2592,8 @@ async def ws_care_rule_delete(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/zone/settings",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("zone_id"): _str,
         vol.Required("settings"): dict,
     }
@@ -2563,6 +2615,8 @@ async def ws_zone_settings(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/garment/assign_unowned",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("owner"): _str,
     }
 )
@@ -2581,6 +2635,8 @@ async def ws_assign_unowned(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/washer/calibrate",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("action"): vol.In(
             ["start", "cancel", "from_load", "apply", "discard"]
         ),
@@ -2650,6 +2706,8 @@ async def ws_washer_detect(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/washer/config",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Optional("mode"): _str,
         vol.Optional("device_id"): _opt_str,
         vol.Optional("roles"): {str: vol.Any(None, str)},
@@ -2715,6 +2773,8 @@ def _load_answer(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/load/start",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Required("wash_bin"): _str,
         # v0.3.11: admins confirm a remote start; ignored for members.
         vol.Optional("confirm_remote_start", default=False): bool,
@@ -2741,6 +2801,8 @@ async def ws_load_start(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/load/done",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Optional("step", default="all"): vol.In(["wash", "all"]),
     }
 )
@@ -2760,6 +2822,8 @@ async def ws_load_done(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/load/pause",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
         vol.Optional("resume", default=False): bool,
     }
 )
@@ -2776,7 +2840,13 @@ async def ws_load_pause(
     return _load_answer(hass, connection, msg, hub)
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/load/dry_set"})
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/load/dry_set",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+    }
+)
 @websocket_api.async_response
 @_with_hub(Policy.TAP)
 async def ws_load_dry_set(
@@ -2790,7 +2860,13 @@ async def ws_load_dry_set(
     return _load_answer(hass, connection, msg, hub)
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/load/cancel"})
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/load/cancel",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+    }
+)
 @websocket_api.async_response
 @_with_hub(Policy.TAP)
 async def ws_load_cancel(
@@ -2952,6 +3028,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps.extend(["dry_set_by_hand", "clean_counts"])  # v0.3.14
     caps.append("flow")  # v0.3.15
     caps.append("purchase_prefill")  # v0.3.16
+    caps.append("if_rev_all")  # v0.3.17: every write accepts if_rev / if_revs
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:

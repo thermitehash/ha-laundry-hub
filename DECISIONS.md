@@ -1,3 +1,13 @@
+# Decisions (v0.3.17)
+
+Fix for "not a valid option at 'if_rev'" on "Tried — returning" in the iPhone app. Choices made without asking. Each line: decision, then reason.
+
+1. **The server was wrong, not the app.** `docs/app-api.md` says every mutating command accepts an optional `if_rev`; `tryon/from_card` (v0.3.2) and 27 other writes added later didn't declare it, so HA's schema refused the key. The app followed the contract.
+2. **Every write now declares `if_rev` and `if_revs`**, not only the one that failed. Five other writes the app can send with a record id (`purchases/new_garment`, `care/undo_learned`, `care/suggest`, `garment/listing`, `zone/settings`) had the same gap. Writes without a record id accept it and ignore it.
+3. **A test enforces it** (`tests/test_v0317.py`): every registered command not on a short read-only list must accept `if_rev`, so a new write can't miss it again.
+4. **New capability `if_rev_all`** (additive, api_version stays 1). The app uses it to decide whether to send `if_rev` on these writes, so it keeps working against v0.3.16.
+5. **`tryon/from_card` checks the card's rev** (`card_id` → purchase), like the other purchase commands. A card changed elsewhere gives a `conflict`, and the app offers to re-apply.
+
 # Decisions (v0.3.16)
 
 Review one purchase card at a time, with whose it is as the first step (the iOS app will match). Choices made without asking. Each line: decision, then reason.
