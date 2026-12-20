@@ -784,6 +784,11 @@ If any record moved on, nothing is written and the answer is:
 
 Without `if_rev`, writes behave exactly as before. The panel never sends it.
 
+Before v0.3.17 some writes added after v0.2.3 (among them `tryon/from_card` and
+`purchases/new_garment`) refused `if_rev` as an unknown key. From v0.3.17 every write
+accepts it, and `api_info` lists the capability `if_rev_all`. Without that capability,
+send `if_rev` only to the writes that took it before (see `docs/releases/v0.3.17.md`).
+
 ### `tap {uid, source: "phone", device_name?, action?}` (tap)
 
 A phone acting as a tap station. `uid` is the tag's hex UID; separators are ignored.
