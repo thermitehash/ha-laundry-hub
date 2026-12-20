@@ -159,6 +159,33 @@ CATALOG: tuple[StoreInfo, ...] = (
 )
 BY_KEY: dict[str, StoreInfo] = {store.key: store for store in CATALOG}
 
+# v0.3.18: stores that sell (almost) only their own brand. A purchase from one
+# of them gets the brand prefilled in the review, marked "from store".
+# Department stores, marketplaces and resellers are left out on purpose.
+HOUSE_BRANDS: dict[str, str] = {
+    "old_navy": "Old Navy", "gap": "Gap", "banana_republic": "Banana Republic",
+    "athleta": "Athleta", "hm": "H&M", "zara": "Zara", "uniqlo": "Uniqlo",
+    "lululemon": "Lululemon", "nike": "Nike", "adidas": "Adidas",
+    "jcrew": "J.Crew", "madewell": "Madewell", "torrid": "Torrid",
+    "lane_bryant": "Lane Bryant", "shein": "Shein", "quince": "Quince",
+    "universal_standard": "Universal Standard", "lands_end": "Lands' End",
+    "american_tall": "American Tall", "llbean": "L.L.Bean",
+    "duluth": "Duluth Trading", "eddie_bauer": "Eddie Bauer",
+    "outdoor_research": "Outdoor Research", "columbia": "Columbia",
+    "carhartt": "Carhartt", "coldwater_creek": "Coldwater Creek",
+    "brooks_brothers": "Brooks Brothers", "orvis": "Orvis",
+    "darn_tough": "Darn Tough", "woolx": "Woolx", "outway": "Outway",
+    "meundies": "MeUndies", "underoutfit": "Underoutfit", "truekind": "Truekind",
+    "amalli_talli": "Amalli Talli", "blauer": "Blauer",
+    "first_tactical": "First Tactical",
+}  # fmt: skip
+
+
+def house_brand(store_key: str | None) -> str | None:
+    """The brand a single-brand store sells (None for other stores)."""
+    return HOUSE_BRANDS.get(store_key or "")
+
+
 _DOMAIN = re.compile(
     r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
 )

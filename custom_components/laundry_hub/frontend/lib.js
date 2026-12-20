@@ -22,7 +22,7 @@ export const WEAR_FOR_LABEL = {
   any: "Anything", work: "Work", off_duty: "Never to work", occasion: "Occasions", athletic: "Athletic",
 };
 export const FIELD_LABEL = {
-  type: "Type", subtype: "Kind", colors: "Colour", pattern: "Pattern", sleeve_length: "Sleeve",
+  type: "Type", subtype: "Kind", colors: "Color", pattern: "Pattern", sleeve_length: "Sleeve",
   neckline: "Neckline", length: "Length", fit: "Fit", rise: "Rise", material: "Material",
   formality: "Formality", warmth: "Warmth", seasons: "Seasons", occasions: "Occasions",
   style_tags: "Style", summary: "Summary", wear_for: "Wear for", uniform: "Uniform",
@@ -97,7 +97,10 @@ export const money = (amount, currency) => {
   }
 };
 
-export const capitalize = (text) => String(text || "").replace(/^./, (c) => c.toUpperCase());
+// v0.3.18: stored words stay as they are; what's shown is US English.
+const US_WORDS = { grey: "gray", multicolour: "multicolor", colour: "color", "charcoal grey": "charcoal gray", "heather grey": "heather gray" };
+export const usWord = (text) => US_WORDS[String(text || "").toLowerCase()] || String(text || "");
+export const capitalize = (text) => usWord(text).replace(/^./, (c) => c.toUpperCase());
 
 // Where a garment is, as a short label and whether it needs attention.
 export const whereLabel = (g, zoneName) => {
@@ -198,7 +201,7 @@ export function purchaseCard(card, { act = "", attrs = "", pressed = null, owner
 export const OUTCOME_LABEL = { returning: "Returning", returned: "Returned", refunded: "Refunded", kept: "Kept", not_bought: "Left in store" };
 export const REASON_LABEL = {
   too_small: "Too small", too_big: "Too big", too_short: "Too short", too_long: "Too long", fit: "Didn't fit right",
-  quality: "Quality", colour: "Colour", not_as_pictured: "Not as pictured", changed_mind: "Changed my mind", other: "Other",
+  quality: "Quality", colour: "Color", not_as_pictured: "Not as pictured", changed_mind: "Changed my mind", other: "Other",
 };
 export function triedText(t) {
   const reasons = (t.reasons || []).map((r) => REASON_LABEL[r] || r).join(", ");

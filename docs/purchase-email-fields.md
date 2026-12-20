@@ -13,13 +13,13 @@ Key: **yes** = its own field or label · **in name** = folded into the product n
 out (for example "Wow Jeans - Black / 8 / Tall") · **—** = not in the email, left blank in
 the review
 
-| Store (sample) | Name | Brand | Colour | Size | Material | Care | Qty |
+| Store (sample) | Name | Brand | Color | Size | Material | Care | Qty |
 |---|---|---|---|---|---|---|---|
-| Old Navy | yes | — | in name | in name (incl. Tall) | — | — | — (1) |
+| Old Navy | yes | from store (v0.3.18) | in name | in name (incl. Tall) | — | — | — (1) |
 | Amazon | yes | yes (when the listing has one) | yes / in name | yes (incl. Tall) | — | — | yes |
 | Target | yes | in name (e.g. Universal Thread) | in name | in name | — | — | — (1) |
-| Lands' End | yes | — | in name | in name | — | — | — (1) |
-| Shopify store (variant line) | yes | — | in name (after size) | in name (before colour) | — | — | — (1) |
+| Lands' End | yes | from store (v0.3.18) | yes ("Color: Estate Green") | yes ("Size: XL"; Tall from the name) | — | — | — (1) |
+| Shopify store (variant line) | yes | — | in name (after size) | in name (before color) | — | — | — (1) |
 | Shoe store | yes | — | yes | yes (incl. width, e.g. 8.5 W) | — | — | — (1) |
 | Outdoor Research, Blauer, First Tactical | yes | — | in name | in name | — | — | — (1) |
 
@@ -33,3 +33,8 @@ fabric word or the owner's past choices for that brand, never marked "from email
 
 Fixtures: `tests/test_v0316.py` (`EMAILS`, one per email shape) and `tests/fixtures/email/*.eml`
 (full sample emails used by the purchase tests).
+
+v0.3.18: single-brand stores fill the brand from the store ("from store"). The Lands'
+End emails print `Color:` and `Size:` per item; cards imported while the AI read that
+carries them failed came in without them. That read is now retried and logged, and
+**Read the email again** on the review fills cards already imported.

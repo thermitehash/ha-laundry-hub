@@ -19,6 +19,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from html.parser import HTMLParser
+import logging
 import re
 from typing import Any
 
@@ -26,6 +27,8 @@ from homeassistant.helpers import selector
 import probatio
 
 from . import ai_schema
+
+_LOGGER = logging.getLogger(__name__)
 
 TASK_NAME = "Laundry Hub purchase email"
 MAX_TEXT = 12_000
@@ -599,7 +602,17 @@ async def _details(
             )
         except Exception:
             fabric = [{} for _ in names]
-        return [{**a, **b} for a, b in zip(combined, fabric, strict=True)]
+        merged = [{**a, **b} for a, b in zip(combined, fabric, strict=True)]
+        if not any(_has_look(row) for row in merged):
+            # v0.3.18: no colour or size for any item. Some answers drop them
+            # even when the email prints them ("Color: Estate Green Size: XL"):
+            # ask the smaller look call once and fill the gaps from it.
+            look = await _look(hass, entity_id, prompt, names, hook)
+            merged = [
+                {**a, **{k: v for k, v in b.items() if v and not a.get(k)}}
+                for a, b in zip(merged, look, strict=True)
+            ]
+        return merged
     try:
         apparel = _by_name(
             names,
@@ -610,15 +623,45 @@ async def _details(
         if clothing_only:
             raise err from first
         apparel = [{} for _ in names]
-    try:
-        look = _by_name(
-            names,
-            (await _ask(hass, entity_id, prompt, "item_look", hook)).get("items"),
-            _LOOK_FIELDS,
-        )
-    except Exception:
-        look = [{} for _ in names]
+    look = await _look(hass, entity_id, prompt, names, hook)
     return [{**a, **b} for a, b in zip(apparel, look, strict=True)]
+
+
+def _has_look(row: dict[str, Any]) -> bool:
+    return bool(row.get("colour") or row.get("color") or row.get("size"))
+
+
+async def _look(
+    hass: Any,
+    entity_id: str,
+    prompt: str,
+    names: list[str],
+    hook: SchemaErrorHook | None,
+) -> list[dict[str, Any]]:
+    """The look call (colour, size, brand...), tried twice (v0.3.18).
+
+    It used to fail silently: the items came in without colour or size and
+    nothing said why. Now a failure is retried once (not a schema refusal,
+    which would only be refused again) and then logged.
+    """
+    last: Exception | None = None
+    for _attempt in range(2):
+        try:
+            return _by_name(
+                names,
+                (await _ask(hass, entity_id, prompt, "item_look", hook)).get("items"),
+                _LOOK_FIELDS,
+            )
+        except Exception as err:
+            last = err
+            if ai_schema.is_schema_error(err):
+                break  # the same structure is refused again: don't retry
+    _LOGGER.warning(
+        "Couldn't read colour and size from an order email (%s); the review "
+        "will ask for them",
+        type(last).__name__,
+    )
+    return [{} for _ in names]
 
 
 async def extract(

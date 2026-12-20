@@ -212,6 +212,12 @@ class FakeImap:
             while args:
                 key = args.pop(0)
                 value = args.pop(0).strip('"')
+                if key == "HEADER":  # v0.3.18: HEADER Message-ID "<id>"
+                    name, wanted = value, args.pop(0).strip('"')
+                    uids = [
+                        u for u in uids if str(self._parsed(u)[name]).strip() == wanted
+                    ]
+                    continue
                 if key == "FROM":
                     uids = [u for u in uids if value.lower() in self._from(u)]
                 elif key == "SINCE":

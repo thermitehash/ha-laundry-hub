@@ -49,7 +49,7 @@ Manual install: copy `custom_components/laundry_hub` into `/config/custom_compon
 First run, in order:
 
 1. **Wash bins and dry types:** five bins (Darks, Lights & whites, Colors, Reds, Delicates)
-   and three dry types (Dryer, Hang rod, Lay flat) are created for you. Rename, recolour, give
+   and three dry types (Dryer, Hang rod, Lay flat) are created for you. Rename, recolor, give
    each a light, or add your own (details below).
 2. **Stations:** flash the tap stations ([`esphome/README.md`](esphome/README.md)), then pick
    each one's ESPHome device under **Configure** so its LED confirms taps.
@@ -76,7 +76,7 @@ Everything is configured in the UI.
 | Notify target          | –       | `notify.xyz` entity or a notify action such as `mobile_app_phone` (enrollment prompts) |
 | Wardrobe catalog       | off     | Photos, purchase details and AI descriptions per garment (see below) |
 | AI Task entity         | –       | Used to describe garments from their photos (optional) |
-| Follow HA theme colour | off     | Use your HA theme's primary colour instead of Laundry teal |
+| Follow HA theme color  | off     | Use your HA theme's primary color instead of Laundry teal  |
 | App access             | Admins only | *Household* lets other HA users use the iPhone app for their own garments (see below) |
 
 With Wardrobe on, **Configure** opens a menu: **Main settings** (the table above) and
@@ -185,7 +185,7 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   page's text read by AI. A screenshot is the fallback when a store blocks reading. You get
   an editable preview saying how it was read, and nothing is saved until you add it.
 - **From photos:** the garment and its label/care tag. The AI reads brand, size, material,
-  care and colour; only the garment photo is kept.
+  care and color; only the garment photo is kept.
 - **Up to 20 photos** become drafts you keep, edit or discard one by one (hidden until
   kept).
 - **Reviewing a purchase card** also reads the email's product link.
@@ -195,7 +195,7 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 
 ## Care suggestions (v0.3.7)
 
-- **No hunting for the garment:** reviewing a purchase card (in the panel or the app) suggests the wash bin and dry type from the colour, material, care text,
+- **No hunting for the garment:** reviewing a purchase card (in the panel or the app) suggests the wash bin and dry type from the color, material, care text,
   brand and type, for example "Darks · Hang rod". Accept, change, or **Decide care later**.
 - **Care to confirm:** unsure or postponed garments get a "Confirm care" badge and a Closet
   filter. One screen lists them with photo, suggestion and bin/dry chips, plus **Accept all
@@ -287,7 +287,7 @@ without a refresh. Design spec: [`design/tokens.json`](design/tokens.json) and
 
 - **Home**: a tile per closet and wash bin with a count and cover photos, drying items, and a
   card for missing garments. Tap a tile to open those garments in Closet.
-- **Closet**: photo cards (or initials on the bin colour). Search, plus filter chips for owner,
+- **Closet**: photo cards (or initials on the bin color). Search, plus filter chips for owner,
   location and wash bin. **Select** lets you move several garments to a bin, change their dry
   type or owner, set a field, or delete them.
 - **Add**: tap the new tag on any station and the form fills in by itself. Then name, owner, wash
@@ -318,7 +318,7 @@ everything works exactly as in v0.1.2.
   fetched; local and private network addresses are refused.
 - **AI descriptions** (needs an **AI Task entity** in the options): the cover and up to two more
   photos are sent to your AI Task provider, which classifies the garment from a fixed list (type,
-  kind, colours, pattern, sleeve, neckline, length, fit, rise, material, formality, warmth, seasons,
+  kind, colors, pattern, sleeve, neckline, length, fit, rise, material, formality, warmth, seasons,
   occasions) plus a one-line summary. Uncertain answers are left as "Not set". Anything you change
   by hand is locked, and re-describing never overwrites it (**Reset to AI** unlocks it).
 - **Wear context**: what each garment is for (anything, work, never to work, occasions, athletic)
@@ -377,13 +377,22 @@ deletes the stored address and password and asks whether to keep or delete exist
   and remembers that product for that store).
 - **Review one card (v0.3.16):** each card has **Review** (or tap its photo or name). Pick
   whose it is first (preselected to you; members skip this), then the details from the
-  email (name, brand, size, colour, material, care, each marked "from email"; blanks where
+  email (name, brand, size, color, material, care, each marked "from email"; blanks where
   the email didn't say), then wash bin and dry type (suggested from the care text or your
   past choices), then **Tag it now** (tap a station or your phone) or **Wardrobe only**.
   The garment joins the closet and the card leaves To review; you land back where you were.
   A ×2 card or an order with several items offers **Next item in this order**; stop any
   time with **Done**. The **Review** button at the top walks every card the same way.
   Which fields each store's emails provide: [docs/purchase-email-fields.md](docs/purchase-email-fields.md).
+- **Pickers and suggestions (v0.3.18):** the details step uses pickers, not text boxes:
+  kind of item, size by how it's sized (letter, number with country, waist × inseam,
+  shoes with width; Length separate), up to three colors with shades (or **Match with
+  camera** / **From a photo**), materials with optional blend %, and optional **Fit &
+  shape** (rise, sleeve, neckline...). The care step adds the **care symbols** grouped by
+  Wash, Bleach, Dry, Iron and Professional, with contradicting choices turned off. Chips
+  under the fields suggest what you've used for the same brand and kind, and single-brand
+  stores (Lands' End, Old Navy...) fill in the brand. If an email's color and size didn't
+  come through, **Read the email again** fills them.
 - **Assigning cards:** you can still select several cards and use *Assign to…* at the
   bottom, but no card needs an owner before review. Filter the inbox by All, Unassigned
   (not reviewed yet) or person. After you assign two similar items (the same size line such as "Kids", or the same

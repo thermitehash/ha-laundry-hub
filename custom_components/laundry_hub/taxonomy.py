@@ -49,7 +49,7 @@ COLORS: Final[dict[str, str]] = {
     "olive": "#6B6B2F", "red": "#D32F2F", "burgundy": "#7B1E2E", "pink": "#F48FB1",
     "purple": "#7E57C2", "yellow": "#F7D046", "orange": "#F28C28", "brown": "#6D4C41",
     "tan": "#C9A27E", "beige": "#E3D3B8", "gold": "#C9A227", "silver": "#BFC5CC",
-    "multicolour": "#9E9E9E",
+    "multicolour": "#9E9E9E", "metallic": "#B8B8B8",  # v0.3.18
 }  # fmt: skip
 
 PATTERNS: Final = (
@@ -71,16 +71,18 @@ NECKLINES: Final = (
 )  # fmt: skip
 LENGTHS: Final = (
     "cropped", "waist", "hip", "tunic", "mini", "knee", "midi", "maxi", "ankle", "full", "n/a",
+    "thigh", "capri", "long",  # v0.3.18
 )  # fmt: skip
 FITS: Final = (
     "slim", "regular", "relaxed", "oversized", "fitted", "straight", "skinny",
-    "wide-leg", "bootcut", "tapered", "n/a",
+    "wide-leg", "bootcut", "tapered", "n/a", "curvy", "flare",  # v0.3.18
 )  # fmt: skip
-RISES: Final = ("low", "mid", "high", "n/a")
+RISES: Final = ("low", "mid", "high", "ultra high", "n/a")  # v0.3.18: ultra high
 MATERIALS: Final = (
     "cotton", "denim", "linen", "wool", "cashmere", "silk", "satin", "polyester",
     "nylon", "rayon", "viscose", "spandex blend", "fleece", "knit", "leather",
     "faux leather", "suede", "corduroy", "velvet", "chiffon", "unknown",
+    "merino", "down", "acrylic", "modal", "lyocell",  # v0.3.18
 )  # fmt: skip
 SEASONS: Final = ("spring", "summer", "fall", "winter")
 OCCASIONS: Final = ("work", "casual", "lounge", "workout", "outdoor", "formal", "sleep")
@@ -92,6 +94,7 @@ SIZE_SYSTEMS: Final = (
     "waist-inseam",
     "shoe-us",
     "shoe-eu",
+    "shoe-uk",  # v0.3.18
     "one-size",
     "other",
 )
@@ -102,7 +105,7 @@ LIFECYCLES: Final = (
 PURCHASE_SOURCES: Final = ("manual", "url", "email")
 
 MAX_COLORS: Final = 3
-MAX_MATERIALS: Final = 2
+MAX_MATERIALS: Final = 4  # v0.3.18: was 2 (blends of up to 4 fabrics)
 MAX_STYLE_TAGS: Final = 6
 MAX_SUMMARY_WORDS: Final = 25
 CONFIDENCE_MIN: Final = 0.5  # below this an AI value is stored as null
@@ -149,7 +152,7 @@ _SYNONYMS: Final[dict[str, str]] = {
     "autumn": "fall", "three quarter": "three-quarter", "3/4": "three-quarter",
     "wide leg": "wide-leg", "boot cut": "bootcut", "elastane": "spandex blend",
     "spandex": "spandex blend", "lycra": "spandex blend", "faux-leather": "faux leather",
-    "vegan leather": "faux leather", "acrylic": "knit", "merino": "wool", "jersey": "knit",
+    "vegan leather": "faux leather", "jersey": "knit",
     "athletic": "workout", "gym": "workout", "office": "work", "business": "work",
     "na": "n/a", "none": "n/a", "not applicable": "n/a",
 }  # fmt: skip

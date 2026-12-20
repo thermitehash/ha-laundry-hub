@@ -239,6 +239,7 @@ EMAILS: dict[str, dict[str, Any]] = {
             "name": "Merino Crew",
             "color": "Heather Grey",
             "size": "M",
+            "material": "merino",  # v0.3.18: merino is a material of its own
             "quantity": 1,
         },
     },
@@ -336,7 +337,9 @@ async def test_backfill_and_suggestions_per_owner(
     assert f["wash_bin"] == {"value": bin_id(hub, "Delicates"), "source": "suggested",
                              "basis": "care"}  # fmt: skip
     assert f["dry_type"]["value"] == dry_id(hub, "Lay flat")
-    assert f["material"]["value"] == "silk" and "brand" not in f  # fabric from the name
+    assert f["material"]["value"] == "silk"  # fabric from the name
+    # v0.3.18: a single-brand store names the brand.
+    assert f["brand"] == {"value": "Lands' End", "source": "store"}
     # No care text: the owner's past choices for the same brand and kind.
     for n in range(2):
         g = make(hub, f"Old jeans {n}", "bottom", owner=SAM)

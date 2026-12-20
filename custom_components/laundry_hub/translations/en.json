@@ -14,7 +14,7 @@
           "notify_target": "Notify target for enrollment prompts",
           "wardrobe_enabled": "Wardrobe catalog",
           "ai_task_entity": "AI Task entity for descriptions",
-          "follow_ha_theme": "Follow HA theme colour",
+          "follow_ha_theme": "Follow HA theme color",
           "app_access": "App access",
           "pile_stations": "Pile stations",
           "weather_entity": "Weather"
@@ -29,7 +29,7 @@
           "notify_target": "A notify entity (notify.xyz) or a notify action such as mobile_app_my_phone.",
           "wardrobe_enabled": "Adds purchase details, photos and AI descriptions per garment. When describing, photos and descriptions are sent to the chosen AI provider.",
           "ai_task_entity": "Optional. Used to describe garments from their photos.",
-          "follow_ha_theme": "Use your Home Assistant theme's primary colour instead of Laundry Hub's teal.",
+          "follow_ha_theme": "Use your Home Assistant theme's primary color instead of Laundry Hub's teal.",
           "app_access": "Admins only (default) or the whole household. Members only see their own garments.",
           "pile_stations": "A closet station used as a bedside pile: tapping there means \"out, could wear again\" (at most one wear a day).",
           "weather_entity": "Used for outfit suggestions (warmth and rain). Optional."
@@ -75,7 +75,7 @@
           "notify_target": "Notify target for enrollment prompts",
           "wardrobe_enabled": "Wardrobe catalog",
           "ai_task_entity": "AI Task entity for descriptions",
-          "follow_ha_theme": "Follow HA theme colour",
+          "follow_ha_theme": "Follow HA theme color",
           "app_access": "App access",
           "pile_stations": "Pile stations",
           "weather_entity": "Weather"
@@ -90,8 +90,8 @@
           "notify_target": "A notify entity (notify.xyz) or a notify action such as mobile_app_my_phone.",
           "wardrobe_enabled": "Adds purchase details, photos and AI descriptions per garment. When describing, photos and descriptions are sent to the chosen AI provider.",
           "ai_task_entity": "Optional. Used to describe garments from their photos.",
-          "follow_ha_theme": "Use your Home Assistant theme's primary colour instead of Laundry Hub's teal.",
-          "app_access": "Who may use Laundry Hub from the iPhone app (and the API). Admins only keeps today's behaviour. Household also lets other HA users see and tap their own garments; you choose who is who next.",
+          "follow_ha_theme": "Use your Home Assistant theme's primary color instead of Laundry Hub's teal.",
+          "app_access": "Who may use Laundry Hub from the iPhone app (and the API). Admins only keeps today's behavior. Household also lets other HA users see and tap their own garments; you choose who is who next.",
           "pile_stations": "A closet station used as a bedside pile: tapping there means \"out, could wear again\" (at most one wear a day).",
           "weather_entity": "Used for outfit suggestions (warmth and rain). Optional."
         }
@@ -521,6 +521,9 @@
     },
     "ai_not_configured": {
       "message": "Choose an AI Task entity to read labels."
+    },
+    "invalid_review_value": {
+      "message": "{detail}"
     }
   },
   "issues": {

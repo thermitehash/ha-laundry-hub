@@ -15,14 +15,16 @@ from collections import Counter
 import re
 from typing import TYPE_CHECKING, Any
 
-from . import taxonomy as tx
+from . import review, taxonomy as tx
 from .const import SUBENTRY_DRY_TYPE, SUBENTRY_WASH_BIN
+from .stores import house_brand
 
 if TYPE_CHECKING:
     from .hub import LaundryHub
 
 PREFILL_VERSION = 1
 FROM_EMAIL = "email"
+FROM_STORE = "store"  # v0.3.18: a single-brand store's own brand
 SUGGESTED = "suggested"
 TEXT_FIELDS = ("name", "brand", "color", "material", "care")
 
@@ -140,6 +142,8 @@ def extracted(card: dict[str, Any]) -> dict[str, dict[str, Any]]:
         value = " ".join(str(card.get(field) or "").split())
         if value:
             out[field] = {"value": value, "source": FROM_EMAIL}
+    if "brand" not in out and (store_brand := house_brand(card.get("store_key"))):
+        out["brand"] = {"value": store_brand, "source": FROM_STORE}  # v0.3.18
     if "material" not in out:
         # Most stores only name the fabric in the product name ("Cotton Rib
         # Turtleneck", "Wool Hiking Socks"): still from the email.
@@ -308,7 +312,8 @@ def suggestion(
                 "dry_type": guess["dry_type"],
                 "basis": "care" if care else "material",
             }
-    return _from_history(hub, owner, card.get("brand"), kind_of(card.get("name")))
+    brand = card.get("brand") or house_brand(card.get("store_key"))  # v0.3.18
+    return _from_history(hub, owner, brand, kind_of(card.get("name")))
 
 
 def view(
@@ -329,3 +334,13 @@ def view(
                     "basis": s["basis"],
                 }
     return out
+
+
+def structured(
+    hub: LaundryHub, card: dict[str, Any], owner: str | None
+) -> dict[str, Any]:
+    """v0.3.18: the structured review's starting values and suggestions."""
+    return {
+        "values": review.prefill(card, extracted(card)),
+        "options": review.options(hub, card, owner),
+    }

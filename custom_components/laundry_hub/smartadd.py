@@ -32,6 +32,7 @@ only, re-checked redirects, size caps).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import logging
 import re
 from typing import TYPE_CHECKING, Any
@@ -682,11 +683,14 @@ class SmartAdd:
         care_choice: str | dict[str, Any] = "accept",
         *,
         owner_chosen: bool = False,
+        prepare: Callable[[Garment], None] | None = None,
     ) -> Garment:
         """New garment from a card: its details, plus the link's photos etc.
 
         ``owner_chosen`` (v0.3.16, the review's owner step): ``owner`` wins over
-        the card's own owner, None included.
+        the card's own owner, None included. ``prepare`` (v0.3.18) puts the
+        review's values on the garment before the care suggestion runs, so
+        care symbols and fabrics picked in the review steer it.
         """
         bins = self.hub.zones_of(SUBENTRY_WASH_BIN)
         dries = self.hub.zones_of(SUBENTRY_DRY_TYPE)
@@ -708,6 +712,8 @@ class SmartAdd:
                 await self.async_fill_empty(garment, preview["token"])
             except Exception as err:
                 _LOGGER.debug("Auto-import for card skipped: %s", err)
+        if prepare is not None:
+            prepare(garment)
         # v0.3.7: never block on a wash bin / dry type: suggest them.
         care = self.hub.care
         if isinstance(care_choice, dict):

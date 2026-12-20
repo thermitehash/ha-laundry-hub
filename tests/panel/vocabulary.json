@@ -1,0 +1,2444 @@
+{
+ "version": 1,
+ "kinds": [
+  {
+   "key": "top",
+   "label": "Top",
+   "size_systems": [
+    "letter",
+    "numeric"
+   ],
+   "length": true,
+   "shape": [
+    {
+     "key": "sleeve_length",
+     "label": "Sleeve length",
+     "choices": [
+      {
+       "value": "sleeveless",
+       "label": "Sleeveless"
+      },
+      {
+       "value": "cap",
+       "label": "Cap"
+      },
+      {
+       "value": "short",
+       "label": "Short"
+      },
+      {
+       "value": "elbow",
+       "label": "Elbow"
+      },
+      {
+       "value": "three-quarter",
+       "label": "3/4"
+      },
+      {
+       "value": "long",
+       "label": "Long"
+      }
+     ]
+    },
+    {
+     "key": "neckline",
+     "label": "Neckline",
+     "choices": [
+      {
+       "value": "crew",
+       "label": "Crew"
+      },
+      {
+       "value": "v-neck",
+       "label": "V-neck"
+      },
+      {
+       "value": "scoop",
+       "label": "Scoop"
+      },
+      {
+       "value": "collared",
+       "label": "Collared"
+      },
+      {
+       "value": "mock",
+       "label": "Mock"
+      },
+      {
+       "value": "turtleneck",
+       "label": "Turtleneck"
+      },
+      {
+       "value": "boat",
+       "label": "Boat"
+      },
+      {
+       "value": "square",
+       "label": "Square"
+      },
+      {
+       "value": "cowl",
+       "label": "Cowl"
+      },
+      {
+       "value": "hooded",
+       "label": "Hooded"
+      },
+      {
+       "value": "off-shoulder",
+       "label": "Off-shoulder"
+      }
+     ]
+    },
+    {
+     "key": "fit",
+     "label": "Fit",
+     "choices": [
+      {
+       "value": "slim",
+       "label": "Slim"
+      },
+      {
+       "value": "fitted",
+       "label": "Fitted"
+      },
+      {
+       "value": "regular",
+       "label": "Regular"
+      },
+      {
+       "value": "relaxed",
+       "label": "Relaxed"
+      },
+      {
+       "value": "oversized",
+       "label": "Oversized"
+      }
+     ]
+    },
+    {
+     "key": "length",
+     "label": "Length",
+     "choices": [
+      {
+       "value": "cropped",
+       "label": "Cropped"
+      },
+      {
+       "value": "waist",
+       "label": "Waist"
+      },
+      {
+       "value": "hip",
+       "label": "Hip"
+      },
+      {
+       "value": "tunic",
+       "label": "Tunic"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "bottom",
+   "label": "Bottom",
+   "size_systems": [
+    "waist-inseam",
+    "numeric",
+    "letter"
+   ],
+   "length": true,
+   "shape": [
+    {
+     "key": "rise",
+     "label": "Rise, how high it sits",
+     "choices": [
+      {
+       "value": "low",
+       "label": "Low"
+      },
+      {
+       "value": "mid",
+       "label": "Mid"
+      },
+      {
+       "value": "high",
+       "label": "High"
+      },
+      {
+       "value": "ultra high",
+       "label": "Ultra high"
+      }
+     ]
+    },
+    {
+     "key": "leg_shape",
+     "label": "Leg shape",
+     "choices": [
+      {
+       "value": "skinny",
+       "label": "Skinny"
+      },
+      {
+       "value": "slim",
+       "label": "Slim"
+      },
+      {
+       "value": "straight",
+       "label": "Straight"
+      },
+      {
+       "value": "bootcut",
+       "label": "Bootcut"
+      },
+      {
+       "value": "flare",
+       "label": "Flare"
+      },
+      {
+       "value": "wide-leg",
+       "label": "Wide-leg"
+      },
+      {
+       "value": "tapered",
+       "label": "Tapered"
+      }
+     ]
+    },
+    {
+     "key": "fit",
+     "label": "Fit",
+     "choices": [
+      {
+       "value": "slim",
+       "label": "Slim"
+      },
+      {
+       "value": "regular",
+       "label": "Regular"
+      },
+      {
+       "value": "relaxed",
+       "label": "Relaxed"
+      },
+      {
+       "value": "curvy",
+       "label": "Curvy"
+      }
+     ]
+    },
+    {
+     "key": "length",
+     "label": "Length",
+     "choices": [
+      {
+       "value": "mini",
+       "label": "Mini"
+      },
+      {
+       "value": "knee",
+       "label": "Knee"
+      },
+      {
+       "value": "midi",
+       "label": "Midi"
+      },
+      {
+       "value": "maxi",
+       "label": "Maxi"
+      },
+      {
+       "value": "capri",
+       "label": "Capri"
+      },
+      {
+       "value": "ankle",
+       "label": "Ankle"
+      },
+      {
+       "value": "full",
+       "label": "Full"
+      }
+     ]
+    },
+    {
+     "key": "waistband",
+     "label": "Waistband",
+     "choices": [
+      {
+       "value": "button-zip",
+       "label": "Button & zip"
+      },
+      {
+       "value": "elastic",
+       "label": "Elastic"
+      },
+      {
+       "value": "drawstring",
+       "label": "Drawstring"
+      },
+      {
+       "value": "pull-on",
+       "label": "Pull-on"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "dress",
+   "label": "Dress",
+   "size_systems": [
+    "letter",
+    "numeric"
+   ],
+   "length": true,
+   "shape": [
+    {
+     "key": "sleeve_length",
+     "label": "Sleeve length",
+     "choices": [
+      {
+       "value": "sleeveless",
+       "label": "Sleeveless"
+      },
+      {
+       "value": "cap",
+       "label": "Cap"
+      },
+      {
+       "value": "short",
+       "label": "Short"
+      },
+      {
+       "value": "elbow",
+       "label": "Elbow"
+      },
+      {
+       "value": "three-quarter",
+       "label": "3/4"
+      },
+      {
+       "value": "long",
+       "label": "Long"
+      }
+     ]
+    },
+    {
+     "key": "neckline",
+     "label": "Neckline",
+     "choices": [
+      {
+       "value": "crew",
+       "label": "Crew"
+      },
+      {
+       "value": "v-neck",
+       "label": "V-neck"
+      },
+      {
+       "value": "scoop",
+       "label": "Scoop"
+      },
+      {
+       "value": "collared",
+       "label": "Collared"
+      },
+      {
+       "value": "mock",
+       "label": "Mock"
+      },
+      {
+       "value": "turtleneck",
+       "label": "Turtleneck"
+      },
+      {
+       "value": "boat",
+       "label": "Boat"
+      },
+      {
+       "value": "square",
+       "label": "Square"
+      },
+      {
+       "value": "cowl",
+       "label": "Cowl"
+      },
+      {
+       "value": "hooded",
+       "label": "Hooded"
+      },
+      {
+       "value": "off-shoulder",
+       "label": "Off-shoulder"
+      }
+     ]
+    },
+    {
+     "key": "fit",
+     "label": "Fit",
+     "choices": [
+      {
+       "value": "fitted",
+       "label": "Fitted"
+      },
+      {
+       "value": "regular",
+       "label": "Regular"
+      },
+      {
+       "value": "relaxed",
+       "label": "Relaxed"
+      }
+     ]
+    },
+    {
+     "key": "length",
+     "label": "Length",
+     "choices": [
+      {
+       "value": "mini",
+       "label": "Mini"
+      },
+      {
+       "value": "knee",
+       "label": "Knee"
+      },
+      {
+       "value": "midi",
+       "label": "Midi"
+      },
+      {
+       "value": "maxi",
+       "label": "Maxi"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "outerwear",
+   "label": "Outerwear",
+   "size_systems": [
+    "letter",
+    "numeric"
+   ],
+   "length": true,
+   "shape": [
+    {
+     "key": "sleeve_length",
+     "label": "Sleeve length",
+     "choices": [
+      {
+       "value": "sleeveless",
+       "label": "Sleeveless"
+      },
+      {
+       "value": "short",
+       "label": "Short"
+      },
+      {
+       "value": "long",
+       "label": "Long"
+      }
+     ]
+    },
+    {
+     "key": "length",
+     "label": "Length",
+     "choices": [
+      {
+       "value": "cropped",
+       "label": "Cropped"
+      },
+      {
+       "value": "waist",
+       "label": "Waist"
+      },
+      {
+       "value": "hip",
+       "label": "Hip"
+      },
+      {
+       "value": "thigh",
+       "label": "Thigh"
+      },
+      {
+       "value": "knee",
+       "label": "Knee"
+      },
+      {
+       "value": "long",
+       "label": "Long"
+      }
+     ]
+    },
+    {
+     "key": "warmth",
+     "label": "Warmth",
+     "choices": [
+      {
+       "value": "light",
+       "label": "Light"
+      },
+      {
+       "value": "mid",
+       "label": "Mid"
+      },
+      {
+       "value": "heavy",
+       "label": "Heavy"
+      }
+     ]
+    },
+    {
+     "key": "hood",
+     "label": "Hood",
+     "choices": [
+      {
+       "value": "none",
+       "label": "None"
+      },
+      {
+       "value": "attached",
+       "label": "Attached"
+      },
+      {
+       "value": "removable",
+       "label": "Removable"
+      }
+     ]
+    },
+    {
+     "key": "water",
+     "label": "Water",
+     "choices": [
+      {
+       "value": "none",
+       "label": "None"
+      },
+      {
+       "value": "water-resistant",
+       "label": "Water-resistant"
+      },
+      {
+       "value": "waterproof",
+       "label": "Waterproof"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "shoes",
+   "label": "Shoes",
+   "size_systems": [
+    "shoe"
+   ],
+   "length": false,
+   "shape": [
+    {
+     "key": "heel",
+     "label": "Heel height",
+     "choices": [
+      {
+       "value": "flat",
+       "label": "Flat"
+      },
+      {
+       "value": "low",
+       "label": "Low (under 1\")"
+      },
+      {
+       "value": "mid",
+       "label": "Mid (1–3\")"
+      },
+      {
+       "value": "high",
+       "label": "High (3\"+)"
+      }
+     ]
+    },
+    {
+     "key": "shoe_style",
+     "label": "Style",
+     "choices": [
+      {
+       "value": "sneaker",
+       "label": "Sneaker"
+      },
+      {
+       "value": "loafer",
+       "label": "Loafer"
+      },
+      {
+       "value": "boot",
+       "label": "Boot"
+      },
+      {
+       "value": "sandal",
+       "label": "Sandal"
+      },
+      {
+       "value": "heel",
+       "label": "Heel"
+      },
+      {
+       "value": "flat",
+       "label": "Flat"
+      },
+      {
+       "value": "slipper",
+       "label": "Slipper"
+      },
+      {
+       "value": "clog",
+       "label": "Clog"
+      }
+     ]
+    },
+    {
+     "key": "closure",
+     "label": "Closure",
+     "choices": [
+      {
+       "value": "slip-on",
+       "label": "Slip-on"
+      },
+      {
+       "value": "laces",
+       "label": "Laces"
+      },
+      {
+       "value": "buckle",
+       "label": "Buckle"
+      },
+      {
+       "value": "zip",
+       "label": "Zip"
+      },
+      {
+       "value": "velcro",
+       "label": "Hook & loop"
+      }
+     ]
+    },
+    {
+     "key": "shaft",
+     "label": "Boot shaft",
+     "choices": [
+      {
+       "value": "ankle",
+       "label": "Ankle"
+      },
+      {
+       "value": "mid-calf",
+       "label": "Mid-calf"
+      },
+      {
+       "value": "knee",
+       "label": "Knee"
+      },
+      {
+       "value": "over-knee",
+       "label": "Over the knee"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "socks",
+   "label": "Socks",
+   "size_systems": [
+    "letter",
+    "shoe",
+    "one-size"
+   ],
+   "length": false,
+   "shape": []
+  },
+  {
+   "key": "activewear",
+   "label": "Activewear",
+   "size_systems": [
+    "letter",
+    "numeric"
+   ],
+   "length": true,
+   "shape": [
+    {
+     "key": "sleeve_length",
+     "label": "Sleeve length",
+     "choices": [
+      {
+       "value": "sleeveless",
+       "label": "Sleeveless"
+      },
+      {
+       "value": "cap",
+       "label": "Cap"
+      },
+      {
+       "value": "short",
+       "label": "Short"
+      },
+      {
+       "value": "elbow",
+       "label": "Elbow"
+      },
+      {
+       "value": "three-quarter",
+       "label": "3/4"
+      },
+      {
+       "value": "long",
+       "label": "Long"
+      }
+     ]
+    },
+    {
+     "key": "neckline",
+     "label": "Neckline",
+     "choices": [
+      {
+       "value": "crew",
+       "label": "Crew"
+      },
+      {
+       "value": "v-neck",
+       "label": "V-neck"
+      },
+      {
+       "value": "scoop",
+       "label": "Scoop"
+      },
+      {
+       "value": "collared",
+       "label": "Collared"
+      },
+      {
+       "value": "mock",
+       "label": "Mock"
+      },
+      {
+       "value": "turtleneck",
+       "label": "Turtleneck"
+      },
+      {
+       "value": "boat",
+       "label": "Boat"
+      },
+      {
+       "value": "square",
+       "label": "Square"
+      },
+      {
+       "value": "cowl",
+       "label": "Cowl"
+      },
+      {
+       "value": "hooded",
+       "label": "Hooded"
+      },
+      {
+       "value": "off-shoulder",
+       "label": "Off-shoulder"
+      }
+     ]
+    },
+    {
+     "key": "fit",
+     "label": "Fit",
+     "choices": [
+      {
+       "value": "slim",
+       "label": "Slim"
+      },
+      {
+       "value": "fitted",
+       "label": "Fitted"
+      },
+      {
+       "value": "regular",
+       "label": "Regular"
+      },
+      {
+       "value": "relaxed",
+       "label": "Relaxed"
+      },
+      {
+       "value": "oversized",
+       "label": "Oversized"
+      }
+     ]
+    },
+    {
+     "key": "length",
+     "label": "Length",
+     "choices": [
+      {
+       "value": "cropped",
+       "label": "Cropped"
+      },
+      {
+       "value": "waist",
+       "label": "Waist"
+      },
+      {
+       "value": "hip",
+       "label": "Hip"
+      },
+      {
+       "value": "tunic",
+       "label": "Tunic"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "sleepwear",
+   "label": "Sleepwear",
+   "size_systems": [
+    "letter",
+    "numeric"
+   ],
+   "length": true,
+   "shape": [
+    {
+     "key": "sleeve_length",
+     "label": "Sleeve length",
+     "choices": [
+      {
+       "value": "sleeveless",
+       "label": "Sleeveless"
+      },
+      {
+       "value": "cap",
+       "label": "Cap"
+      },
+      {
+       "value": "short",
+       "label": "Short"
+      },
+      {
+       "value": "elbow",
+       "label": "Elbow"
+      },
+      {
+       "value": "three-quarter",
+       "label": "3/4"
+      },
+      {
+       "value": "long",
+       "label": "Long"
+      }
+     ]
+    },
+    {
+     "key": "neckline",
+     "label": "Neckline",
+     "choices": [
+      {
+       "value": "crew",
+       "label": "Crew"
+      },
+      {
+       "value": "v-neck",
+       "label": "V-neck"
+      },
+      {
+       "value": "scoop",
+       "label": "Scoop"
+      },
+      {
+       "value": "collared",
+       "label": "Collared"
+      },
+      {
+       "value": "mock",
+       "label": "Mock"
+      },
+      {
+       "value": "turtleneck",
+       "label": "Turtleneck"
+      },
+      {
+       "value": "boat",
+       "label": "Boat"
+      },
+      {
+       "value": "square",
+       "label": "Square"
+      },
+      {
+       "value": "cowl",
+       "label": "Cowl"
+      },
+      {
+       "value": "hooded",
+       "label": "Hooded"
+      },
+      {
+       "value": "off-shoulder",
+       "label": "Off-shoulder"
+      }
+     ]
+    },
+    {
+     "key": "fit",
+     "label": "Fit",
+     "choices": [
+      {
+       "value": "slim",
+       "label": "Slim"
+      },
+      {
+       "value": "fitted",
+       "label": "Fitted"
+      },
+      {
+       "value": "regular",
+       "label": "Regular"
+      },
+      {
+       "value": "relaxed",
+       "label": "Relaxed"
+      },
+      {
+       "value": "oversized",
+       "label": "Oversized"
+      }
+     ]
+    },
+    {
+     "key": "length",
+     "label": "Length",
+     "choices": [
+      {
+       "value": "cropped",
+       "label": "Cropped"
+      },
+      {
+       "value": "waist",
+       "label": "Waist"
+      },
+      {
+       "value": "hip",
+       "label": "Hip"
+      },
+      {
+       "value": "tunic",
+       "label": "Tunic"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "loungewear",
+   "label": "Loungewear",
+   "size_systems": [
+    "letter",
+    "numeric"
+   ],
+   "length": true,
+   "shape": [
+    {
+     "key": "sleeve_length",
+     "label": "Sleeve length",
+     "choices": [
+      {
+       "value": "sleeveless",
+       "label": "Sleeveless"
+      },
+      {
+       "value": "cap",
+       "label": "Cap"
+      },
+      {
+       "value": "short",
+       "label": "Short"
+      },
+      {
+       "value": "elbow",
+       "label": "Elbow"
+      },
+      {
+       "value": "three-quarter",
+       "label": "3/4"
+      },
+      {
+       "value": "long",
+       "label": "Long"
+      }
+     ]
+    },
+    {
+     "key": "neckline",
+     "label": "Neckline",
+     "choices": [
+      {
+       "value": "crew",
+       "label": "Crew"
+      },
+      {
+       "value": "v-neck",
+       "label": "V-neck"
+      },
+      {
+       "value": "scoop",
+       "label": "Scoop"
+      },
+      {
+       "value": "collared",
+       "label": "Collared"
+      },
+      {
+       "value": "mock",
+       "label": "Mock"
+      },
+      {
+       "value": "turtleneck",
+       "label": "Turtleneck"
+      },
+      {
+       "value": "boat",
+       "label": "Boat"
+      },
+      {
+       "value": "square",
+       "label": "Square"
+      },
+      {
+       "value": "cowl",
+       "label": "Cowl"
+      },
+      {
+       "value": "hooded",
+       "label": "Hooded"
+      },
+      {
+       "value": "off-shoulder",
+       "label": "Off-shoulder"
+      }
+     ]
+    },
+    {
+     "key": "fit",
+     "label": "Fit",
+     "choices": [
+      {
+       "value": "slim",
+       "label": "Slim"
+      },
+      {
+       "value": "fitted",
+       "label": "Fitted"
+      },
+      {
+       "value": "regular",
+       "label": "Regular"
+      },
+      {
+       "value": "relaxed",
+       "label": "Relaxed"
+      },
+      {
+       "value": "oversized",
+       "label": "Oversized"
+      }
+     ]
+    },
+    {
+     "key": "length",
+     "label": "Length",
+     "choices": [
+      {
+       "value": "cropped",
+       "label": "Cropped"
+      },
+      {
+       "value": "waist",
+       "label": "Waist"
+      },
+      {
+       "value": "hip",
+       "label": "Hip"
+      },
+      {
+       "value": "tunic",
+       "label": "Tunic"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "swimwear",
+   "label": "Swimwear",
+   "size_systems": [
+    "letter",
+    "numeric"
+   ],
+   "length": false,
+   "shape": []
+  },
+  {
+   "key": "underwear",
+   "label": "Underwear",
+   "size_systems": [
+    "letter",
+    "numeric"
+   ],
+   "length": false,
+   "shape": []
+  },
+  {
+   "key": "jumpsuit",
+   "label": "Jumpsuit",
+   "size_systems": [
+    "letter",
+    "numeric"
+   ],
+   "length": true,
+   "shape": [
+    {
+     "key": "sleeve_length",
+     "label": "Sleeve length",
+     "choices": [
+      {
+       "value": "sleeveless",
+       "label": "Sleeveless"
+      },
+      {
+       "value": "cap",
+       "label": "Cap"
+      },
+      {
+       "value": "short",
+       "label": "Short"
+      },
+      {
+       "value": "elbow",
+       "label": "Elbow"
+      },
+      {
+       "value": "three-quarter",
+       "label": "3/4"
+      },
+      {
+       "value": "long",
+       "label": "Long"
+      }
+     ]
+    },
+    {
+     "key": "neckline",
+     "label": "Neckline",
+     "choices": [
+      {
+       "value": "crew",
+       "label": "Crew"
+      },
+      {
+       "value": "v-neck",
+       "label": "V-neck"
+      },
+      {
+       "value": "scoop",
+       "label": "Scoop"
+      },
+      {
+       "value": "collared",
+       "label": "Collared"
+      },
+      {
+       "value": "mock",
+       "label": "Mock"
+      },
+      {
+       "value": "turtleneck",
+       "label": "Turtleneck"
+      },
+      {
+       "value": "boat",
+       "label": "Boat"
+      },
+      {
+       "value": "square",
+       "label": "Square"
+      },
+      {
+       "value": "cowl",
+       "label": "Cowl"
+      },
+      {
+       "value": "hooded",
+       "label": "Hooded"
+      },
+      {
+       "value": "off-shoulder",
+       "label": "Off-shoulder"
+      }
+     ]
+    },
+    {
+     "key": "fit",
+     "label": "Fit",
+     "choices": [
+      {
+       "value": "fitted",
+       "label": "Fitted"
+      },
+      {
+       "value": "regular",
+       "label": "Regular"
+      },
+      {
+       "value": "relaxed",
+       "label": "Relaxed"
+      }
+     ]
+    },
+    {
+     "key": "leg_shape",
+     "label": "Leg shape",
+     "choices": [
+      {
+       "value": "skinny",
+       "label": "Skinny"
+      },
+      {
+       "value": "slim",
+       "label": "Slim"
+      },
+      {
+       "value": "straight",
+       "label": "Straight"
+      },
+      {
+       "value": "bootcut",
+       "label": "Bootcut"
+      },
+      {
+       "value": "flare",
+       "label": "Flare"
+      },
+      {
+       "value": "wide-leg",
+       "label": "Wide-leg"
+      },
+      {
+       "value": "tapered",
+       "label": "Tapered"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "accessory",
+   "label": "Accessory",
+   "size_systems": [
+    "one-size",
+    "letter",
+    "other"
+   ],
+   "length": false,
+   "shape": []
+  },
+  {
+   "key": "other",
+   "label": "Other",
+   "size_systems": [
+    "letter",
+    "numeric",
+    "one-size",
+    "other"
+   ],
+   "length": false,
+   "shape": []
+  }
+ ],
+ "size": {
+  "letters": [
+   {
+    "value": "XXS",
+    "label": "2X-Small"
+   },
+   {
+    "value": "XS",
+    "label": "X-Small"
+   },
+   {
+    "value": "S",
+    "label": "Small"
+   },
+   {
+    "value": "M",
+    "label": "Medium"
+   },
+   {
+    "value": "L",
+    "label": "Large"
+   },
+   {
+    "value": "XL",
+    "label": "X-Large"
+   },
+   {
+    "value": "2XL",
+    "label": "2X-Large"
+   },
+   {
+    "value": "3XL",
+    "label": "3X-Large"
+   },
+   {
+    "value": "4XL",
+    "label": "4X-Large"
+   },
+   {
+    "value": "5XL",
+    "label": "5X-Large"
+   }
+  ],
+  "numeric_us": [
+   "00",
+   "0",
+   "2",
+   "4",
+   "6",
+   "8",
+   "10",
+   "12",
+   "14",
+   "16",
+   "18",
+   "20",
+   "22",
+   "24",
+   "26",
+   "28",
+   "30",
+   "32"
+  ],
+  "regions": [
+   "US",
+   "UK",
+   "EU"
+  ],
+  "lengths": [
+   {
+    "value": "petite",
+    "label": "Petite"
+   },
+   {
+    "value": "regular",
+    "label": "Regular"
+   },
+   {
+    "value": "tall",
+    "label": "Tall"
+   }
+  ],
+  "waist": [
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60
+  ],
+  "inseam": [
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40
+  ],
+  "genders": [
+   {
+    "value": "womens",
+    "label": "Women's"
+   },
+   {
+    "value": "mens",
+    "label": "Men's"
+   },
+   {
+    "value": "kids",
+    "label": "Kids"
+   }
+  ],
+  "shoe_sizes": {
+   "womens": [
+    "4",
+    "4.5",
+    "5",
+    "5.5",
+    "6",
+    "6.5",
+    "7",
+    "7.5",
+    "8",
+    "8.5",
+    "9",
+    "9.5",
+    "10",
+    "10.5",
+    "11",
+    "11.5",
+    "12",
+    "12.5",
+    "13",
+    "13.5",
+    "14",
+    "14.5",
+    "15"
+   ],
+   "mens": [
+    "5",
+    "5.5",
+    "6",
+    "6.5",
+    "7",
+    "7.5",
+    "8",
+    "8.5",
+    "9",
+    "9.5",
+    "10",
+    "10.5",
+    "11",
+    "11.5",
+    "12",
+    "12.5",
+    "13",
+    "13.5",
+    "14",
+    "14.5",
+    "15",
+    "15.5",
+    "16"
+   ],
+   "kids": [
+    "4C",
+    "5C",
+    "6C",
+    "7C",
+    "8C",
+    "9C",
+    "10C",
+    "11C",
+    "12C",
+    "13C",
+    "1Y",
+    "2Y",
+    "3Y",
+    "4Y",
+    "5Y",
+    "6Y",
+    "7Y"
+   ]
+  },
+  "widths": [
+   {
+    "value": "narrow",
+    "label": "Narrow",
+    "short": "N"
+   },
+   {
+    "value": "medium",
+    "label": "Medium",
+    "short": "M"
+   },
+   {
+    "value": "wide",
+    "label": "Wide",
+    "short": "W"
+   },
+   {
+    "value": "x-wide",
+    "label": "X-Wide",
+    "short": "XW"
+   }
+  ],
+  "conversions": {
+   "numeric": {
+    "UK": 4,
+    "EU": 32
+   },
+   "womens": {
+    "UK": -2,
+    "EU": 30.5
+   },
+   "mens": {
+    "UK": -1,
+    "EU": 33.5
+   }
+  }
+ },
+ "colors": {
+  "max": 3,
+  "families": [
+   {
+    "key": "black",
+    "label": "Black",
+    "hex": "#1C1B19",
+    "shades": [
+     {
+      "key": "jet",
+      "label": "Jet",
+      "hex": "#0A0A0A"
+     },
+     {
+      "key": "charcoal black",
+      "label": "Soft black",
+      "hex": "#2B2B2B"
+     }
+    ]
+   },
+   {
+    "key": "white",
+    "label": "White",
+    "hex": "#FFFFFF",
+    "shades": [
+     {
+      "key": "bright white",
+      "label": "Bright white",
+      "hex": "#FFFFFF"
+     },
+     {
+      "key": "ivory",
+      "label": "Ivory",
+      "hex": "#FFFFF0"
+     },
+     {
+      "key": "cream",
+      "label": "Cream",
+      "hex": "#F3EBD7"
+     }
+    ]
+   },
+   {
+    "key": "grey",
+    "label": "Gray",
+    "hex": "#8C8C8C",
+    "shades": [
+     {
+      "key": "light gray",
+      "label": "Light gray",
+      "hex": "#C8C8C8"
+     },
+     {
+      "key": "heather gray",
+      "label": "Heather gray",
+      "hex": "#A3A3A3"
+     },
+     {
+      "key": "charcoal",
+      "label": "Charcoal",
+      "hex": "#4A4A4A"
+     },
+     {
+      "key": "slate",
+      "label": "Slate",
+      "hex": "#6A7B8C"
+     }
+    ]
+   },
+   {
+    "key": "brown",
+    "label": "Brown",
+    "hex": "#6D4C41",
+    "shades": [
+     {
+      "key": "chocolate",
+      "label": "Chocolate",
+      "hex": "#4B2E1F"
+     },
+     {
+      "key": "camel",
+      "label": "Camel",
+      "hex": "#B5835A"
+     },
+     {
+      "key": "tan",
+      "label": "Tan",
+      "hex": "#C9A27E"
+     },
+     {
+      "key": "rust",
+      "label": "Rust",
+      "hex": "#A0472A"
+     }
+    ]
+   },
+   {
+    "key": "beige",
+    "label": "Beige",
+    "hex": "#E3D3B8",
+    "shades": [
+     {
+      "key": "khaki",
+      "label": "Khaki",
+      "hex": "#C3B091"
+     },
+     {
+      "key": "sand",
+      "label": "Sand",
+      "hex": "#D8C7A6"
+     },
+     {
+      "key": "taupe",
+      "label": "Taupe",
+      "hex": "#8B7D6B"
+     },
+     {
+      "key": "oatmeal",
+      "label": "Oatmeal",
+      "hex": "#E0D6C3"
+     }
+    ]
+   },
+   {
+    "key": "red",
+    "label": "Red",
+    "hex": "#D32F2F",
+    "shades": [
+     {
+      "key": "burgundy",
+      "label": "Burgundy",
+      "hex": "#7B1E2E"
+     },
+     {
+      "key": "maroon",
+      "label": "Maroon",
+      "hex": "#5E1A1A"
+     },
+     {
+      "key": "crimson",
+      "label": "Crimson",
+      "hex": "#B0172C"
+     },
+     {
+      "key": "brick",
+      "label": "Brick",
+      "hex": "#9C3A2E"
+     }
+    ]
+   },
+   {
+    "key": "pink",
+    "label": "Pink",
+    "hex": "#F48FB1",
+    "shades": [
+     {
+      "key": "blush",
+      "label": "Blush",
+      "hex": "#F4C2C2"
+     },
+     {
+      "key": "rose",
+      "label": "Rose",
+      "hex": "#D9738A"
+     },
+     {
+      "key": "hot pink",
+      "label": "Hot pink",
+      "hex": "#E8338A"
+     },
+     {
+      "key": "coral",
+      "label": "Coral",
+      "hex": "#F27F6B"
+     }
+    ]
+   },
+   {
+    "key": "orange",
+    "label": "Orange",
+    "hex": "#F28C28",
+    "shades": [
+     {
+      "key": "peach",
+      "label": "Peach",
+      "hex": "#F6B98A"
+     },
+     {
+      "key": "burnt orange",
+      "label": "Burnt orange",
+      "hex": "#C2571A"
+     },
+     {
+      "key": "tangerine",
+      "label": "Tangerine",
+      "hex": "#F28C28"
+     }
+    ]
+   },
+   {
+    "key": "yellow",
+    "label": "Yellow",
+    "hex": "#F7D046",
+    "shades": [
+     {
+      "key": "mustard",
+      "label": "Mustard",
+      "hex": "#D4A017"
+     },
+     {
+      "key": "lemon",
+      "label": "Lemon",
+      "hex": "#F7E36B"
+     },
+     {
+      "key": "gold",
+      "label": "Gold",
+      "hex": "#C9A227"
+     }
+    ]
+   },
+   {
+    "key": "green",
+    "label": "Green",
+    "hex": "#2E8B57",
+    "shades": [
+     {
+      "key": "forest",
+      "label": "Forest",
+      "hex": "#22573A"
+     },
+     {
+      "key": "olive",
+      "label": "Olive",
+      "hex": "#6B6B2F"
+     },
+     {
+      "key": "sage",
+      "label": "Sage",
+      "hex": "#9CAF88"
+     },
+     {
+      "key": "mint",
+      "label": "Mint",
+      "hex": "#A8E6CF"
+     },
+     {
+      "key": "teal",
+      "label": "Teal",
+      "hex": "#1F7F7A"
+     },
+     {
+      "key": "kelly",
+      "label": "Kelly",
+      "hex": "#2EA84F"
+     },
+     {
+      "key": "lime",
+      "label": "Lime",
+      "hex": "#A4D23A"
+     }
+    ]
+   },
+   {
+    "key": "blue",
+    "label": "Blue",
+    "hex": "#2F6BD8",
+    "shades": [
+     {
+      "key": "navy",
+      "label": "Navy",
+      "hex": "#1E2A5A"
+     },
+     {
+      "key": "royal",
+      "label": "Royal",
+      "hex": "#2747C4"
+     },
+     {
+      "key": "light blue",
+      "label": "Light blue",
+      "hex": "#9CC7EA"
+     },
+     {
+      "key": "denim",
+      "label": "Denim",
+      "hex": "#3B5B7E"
+     },
+     {
+      "key": "sky",
+      "label": "Sky",
+      "hex": "#7FB8E6"
+     },
+     {
+      "key": "turquoise",
+      "label": "Turquoise",
+      "hex": "#2EC4C4"
+     }
+    ]
+   },
+   {
+    "key": "purple",
+    "label": "Purple",
+    "hex": "#7E57C2",
+    "shades": [
+     {
+      "key": "lavender",
+      "label": "Lavender",
+      "hex": "#B9A7E0"
+     },
+     {
+      "key": "plum",
+      "label": "Plum",
+      "hex": "#5E2D59"
+     },
+     {
+      "key": "violet",
+      "label": "Violet",
+      "hex": "#7F3FBF"
+     }
+    ]
+   },
+   {
+    "key": "metallic",
+    "label": "Metallic",
+    "hex": "#B8B8B8",
+    "shades": [
+     {
+      "key": "gold",
+      "label": "Gold",
+      "hex": "#C9A227"
+     },
+     {
+      "key": "silver",
+      "label": "Silver",
+      "hex": "#BFC5CC"
+     },
+     {
+      "key": "bronze",
+      "label": "Bronze",
+      "hex": "#8C6239"
+     },
+     {
+      "key": "rose gold",
+      "label": "Rose gold",
+      "hex": "#C9967F"
+     }
+    ]
+   },
+   {
+    "key": "multicolour",
+    "label": "Multicolor",
+    "hex": "#9E9E9E",
+    "shades": []
+   }
+  ],
+  "patterns": [
+   {
+    "value": "solid",
+    "label": "Solid"
+   },
+   {
+    "value": "striped",
+    "label": "Striped"
+   },
+   {
+    "value": "plaid",
+    "label": "Plaid"
+   },
+   {
+    "value": "checked",
+    "label": "Checked"
+   },
+   {
+    "value": "floral",
+    "label": "Floral"
+   },
+   {
+    "value": "polka dot",
+    "label": "Polka Dot"
+   },
+   {
+    "value": "graphic",
+    "label": "Graphic"
+   },
+   {
+    "value": "animal",
+    "label": "Animal"
+   },
+   {
+    "value": "camo",
+    "label": "Camo"
+   },
+   {
+    "value": "geometric",
+    "label": "Geometric"
+   }
+  ]
+ },
+ "materials": {
+  "max": 4,
+  "groups": [
+   {
+    "key": "natural",
+    "label": "Natural",
+    "choices": [
+     {
+      "value": "cotton",
+      "label": "Cotton"
+     },
+     {
+      "value": "linen",
+      "label": "Linen"
+     },
+     {
+      "value": "wool",
+      "label": "Wool"
+     },
+     {
+      "value": "merino",
+      "label": "Merino"
+     },
+     {
+      "value": "cashmere",
+      "label": "Cashmere"
+     },
+     {
+      "value": "silk",
+      "label": "Silk"
+     },
+     {
+      "value": "down",
+      "label": "Down"
+     },
+     {
+      "value": "leather",
+      "label": "Leather"
+     },
+     {
+      "value": "suede",
+      "label": "Suede"
+     }
+    ]
+   },
+   {
+    "key": "synthetic",
+    "label": "Synthetic",
+    "choices": [
+     {
+      "value": "polyester",
+      "label": "Polyester"
+     },
+     {
+      "value": "nylon",
+      "label": "Nylon"
+     },
+     {
+      "value": "spandex blend",
+      "label": "Spandex"
+     },
+     {
+      "value": "acrylic",
+      "label": "Acrylic"
+     },
+     {
+      "value": "fleece",
+      "label": "Fleece"
+     },
+     {
+      "value": "faux leather",
+      "label": "Faux leather"
+     }
+    ]
+   },
+   {
+    "key": "semi",
+    "label": "Semi-synthetic",
+    "choices": [
+     {
+      "value": "rayon",
+      "label": "Rayon"
+     },
+     {
+      "value": "viscose",
+      "label": "Viscose"
+     },
+     {
+      "value": "modal",
+      "label": "Modal"
+     },
+     {
+      "value": "lyocell",
+      "label": "Lyocell"
+     }
+    ]
+   },
+   {
+    "key": "fabric",
+    "label": "Fabric type",
+    "choices": [
+     {
+      "value": "denim",
+      "label": "Denim"
+     },
+     {
+      "value": "knit",
+      "label": "Knit"
+     },
+     {
+      "value": "corduroy",
+      "label": "Corduroy"
+     },
+     {
+      "value": "velvet",
+      "label": "Velvet"
+     },
+     {
+      "value": "satin",
+      "label": "Satin"
+     },
+     {
+      "value": "chiffon",
+      "label": "Chiffon"
+     }
+    ]
+   }
+  ]
+ },
+ "care": {
+  "groups": [
+   {
+    "key": "wash",
+    "label": "Wash",
+    "hint": "One temperature, one cycle"
+   },
+   {
+    "key": "bleach",
+    "label": "Bleach",
+    "hint": "Pick one"
+   },
+   {
+    "key": "dry",
+    "label": "Dry",
+    "hint": "Tumble heat, natural drying, or both"
+   },
+   {
+    "key": "iron",
+    "label": "Iron",
+    "hint": "Do not iron turns the rest off"
+   },
+   {
+    "key": "professional",
+    "label": "Professional",
+    "hint": "Dry clean and wet clean"
+   }
+  ],
+  "symbols": [
+   {
+    "code": "hand",
+    "group": "wash",
+    "row": "temperature",
+    "label": "Hand ≤40°",
+    "word": "Hand",
+    "detail": "≤40°",
+    "kind": "pick"
+   },
+   {
+    "code": "w30",
+    "group": "wash",
+    "row": "temperature",
+    "label": "Cold 30°",
+    "word": "Cold",
+    "detail": "30°",
+    "kind": "pick"
+   },
+   {
+    "code": "w40",
+    "group": "wash",
+    "row": "temperature",
+    "label": "Warm 40°",
+    "word": "Warm",
+    "detail": "40°",
+    "kind": "pick"
+   },
+   {
+    "code": "w50",
+    "group": "wash",
+    "row": "temperature",
+    "label": "Hot 50°",
+    "word": "Hot",
+    "detail": "50°",
+    "kind": "pick"
+   },
+   {
+    "code": "w60",
+    "group": "wash",
+    "row": "temperature",
+    "label": "Hot 60°",
+    "word": "Hot",
+    "detail": "60°",
+    "kind": "pick"
+   },
+   {
+    "code": "w70",
+    "group": "wash",
+    "row": "temperature",
+    "label": "Very hot 70°",
+    "word": "Very hot",
+    "detail": "70°",
+    "kind": "pick"
+   },
+   {
+    "code": "w95",
+    "group": "wash",
+    "row": "temperature",
+    "label": "Boil 95°",
+    "word": "Boil",
+    "detail": "95°",
+    "kind": "pick"
+   },
+   {
+    "code": "nowash",
+    "group": "wash",
+    "row": "temperature",
+    "label": "Do not",
+    "word": "Do not",
+    "detail": "",
+    "kind": "never"
+   },
+   {
+    "code": "normal",
+    "group": "wash",
+    "row": "cycle",
+    "label": "Normal",
+    "word": "Normal",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "perm",
+    "group": "wash",
+    "row": "cycle",
+    "label": "Perm press",
+    "word": "Perm press",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "gentle",
+    "group": "wash",
+    "row": "cycle",
+    "label": "Gentle",
+    "word": "Gentle",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "bleach",
+    "group": "bleach",
+    "row": "bleach",
+    "label": "Any",
+    "word": "Any",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "nonchlor",
+    "group": "bleach",
+    "row": "bleach",
+    "label": "Non-chlorine",
+    "word": "Non-chlorine",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "nobleach",
+    "group": "bleach",
+    "row": "bleach",
+    "label": "Do not",
+    "word": "Do not",
+    "detail": "",
+    "kind": "never"
+   },
+   {
+    "code": "tnoheat",
+    "group": "dry",
+    "row": "tumble",
+    "label": "No heat",
+    "word": "No heat",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "tlow",
+    "group": "dry",
+    "row": "tumble",
+    "label": "Low",
+    "word": "Low",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "tmed",
+    "group": "dry",
+    "row": "tumble",
+    "label": "Medium",
+    "word": "Medium",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "thigh",
+    "group": "dry",
+    "row": "tumble",
+    "label": "High",
+    "word": "High",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "notumble",
+    "group": "dry",
+    "row": "tumble",
+    "label": "Do not",
+    "word": "Do not",
+    "detail": "",
+    "kind": "never"
+   },
+   {
+    "code": "line",
+    "group": "dry",
+    "row": "natural",
+    "label": "Line",
+    "word": "Line",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "drip",
+    "group": "dry",
+    "row": "natural",
+    "label": "Drip",
+    "word": "Drip",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "flat",
+    "group": "dry",
+    "row": "natural",
+    "label": "Flat",
+    "word": "Flat",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "shade",
+    "group": "dry",
+    "row": "natural",
+    "label": "In shade",
+    "word": "In shade",
+    "detail": "",
+    "kind": "add"
+   },
+   {
+    "code": "ilow",
+    "group": "iron",
+    "row": "iron",
+    "label": "Low 110°",
+    "word": "Low",
+    "detail": "110°",
+    "kind": "pick"
+   },
+   {
+    "code": "imed",
+    "group": "iron",
+    "row": "iron",
+    "label": "Medium 150°",
+    "word": "Medium",
+    "detail": "150°",
+    "kind": "pick"
+   },
+   {
+    "code": "ihigh",
+    "group": "iron",
+    "row": "iron",
+    "label": "High 200°",
+    "word": "High",
+    "detail": "200°",
+    "kind": "pick"
+   },
+   {
+    "code": "nosteam",
+    "group": "iron",
+    "row": "iron",
+    "label": "No steam",
+    "word": "No steam",
+    "detail": "",
+    "kind": "add"
+   },
+   {
+    "code": "noiron",
+    "group": "iron",
+    "row": "iron",
+    "label": "Do not",
+    "word": "Do not",
+    "detail": "",
+    "kind": "never"
+   },
+   {
+    "code": "dryclean",
+    "group": "professional",
+    "row": "dry clean",
+    "label": "Any",
+    "word": "Any",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "dcP",
+    "group": "professional",
+    "row": "dry clean",
+    "label": "P",
+    "word": "P",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "dcF",
+    "group": "professional",
+    "row": "dry clean",
+    "label": "F",
+    "word": "F",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "nodryclean",
+    "group": "professional",
+    "row": "dry clean",
+    "label": "Do not",
+    "word": "Do not",
+    "detail": "",
+    "kind": "never"
+   },
+   {
+    "code": "wet",
+    "group": "professional",
+    "row": "wet clean",
+    "label": "Wet",
+    "word": "Wet",
+    "detail": "",
+    "kind": "pick"
+   },
+   {
+    "code": "nowet",
+    "group": "professional",
+    "row": "wet clean",
+    "label": "Do not",
+    "word": "Do not",
+    "detail": "",
+    "kind": "never"
+   }
+  ],
+  "turns_off": {
+   "nowash": [
+    "hand",
+    "w30",
+    "w40",
+    "w50",
+    "w60",
+    "w70",
+    "w95",
+    "normal",
+    "perm",
+    "gentle"
+   ],
+   "nobleach": [
+    "bleach",
+    "nonchlor"
+   ],
+   "notumble": [
+    "tnoheat",
+    "tlow",
+    "tmed",
+    "thigh"
+   ],
+   "noiron": [
+    "ilow",
+    "imed",
+    "ihigh",
+    "nosteam"
+   ],
+   "nodryclean": [
+    "dryclean",
+    "dcP",
+    "dcF"
+   ],
+   "nowet": [
+    "wet"
+   ],
+   "hand": [
+    "normal",
+    "perm",
+    "gentle"
+   ]
+  }
+ }
+}

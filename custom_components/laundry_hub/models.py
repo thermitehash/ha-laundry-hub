@@ -74,7 +74,7 @@ _KNOWN_KEYS = frozenset(
         "fit_score", "skip_count", "last_suggested", "state_source", "state_updated",
         "outing", "wash_count", "fit_state", "suggest_state", "listing",
         "care", "styling_notes", "styled_with", "related_items",
-        "care_status", "care_suggestion",
+        "care_status", "care_suggestion", "details",
     }
 )  # fmt: skip
 MAX_RECENT_TAPS = 10
@@ -144,6 +144,10 @@ class Garment:
     # confidence, source, reasons, label}
     care_status: str = "confirmed"
     care_suggestion: dict[str, Any] | None = None
+    # v0.3.18: structured review values that the description can't hold
+    # ({colors: [{family, shade, name}], materials: [{name, percent}],
+    # shape: {leg_shape, waistband, ...}, care_symbols: [...], v}).
+    details: dict[str, Any] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -204,6 +208,7 @@ class Garment:
             "related_items": [dict(r) for r in self.related_items],
             "care_status": self.care_status,
             "care_suggestion": self.care_suggestion,
+            "details": self.details,
             "fit_state": dict(self.fit_state),
             "wear_log": list(self.wear_log),
             "out_since": _iso(self.out_since),
@@ -273,6 +278,7 @@ class Garment:
             fit_score=data.get("fit_score"),
             skip_count=int(data.get("skip_count") or 0),
             last_suggested=_dt(data.get("last_suggested")),
+            details=_dict_or_none(data.get("details")),
             extra={k: v for k, v in data.items() if k not in _KNOWN_KEYS},
         )
 

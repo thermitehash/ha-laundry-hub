@@ -279,7 +279,8 @@ async def test_check_builds_cards_read_only_and_opt_in_only(
     calls = ai.await_count
     # amazon, old navy, target, shipping update; v0.2.5: two passes each
     # (order and names, then item details).
-    assert calls == 12  # v0.3.16: order, items, then material and care per email
+    # v0.3.18: one email whose answer had no colour or size asks the look call.
+    assert calls == 13  # v0.3.16: order, items, then material and care per email
     again = await hub.purchases.async_check(manual=True)
     assert again["new_cards"] == 0 and ai.await_count == calls
 
