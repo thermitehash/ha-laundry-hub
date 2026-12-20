@@ -185,7 +185,7 @@ async def test_import_preview_and_apply(
         preview["purchase"]["price"] == 39.99 and preview["purchase"]["source"] == "url"
     )
     assert [c["name"] for c in preview["colors"]] == ["grey"]
-    assert preview["material"] == ["wool"]
+    assert preview["material"] == ["merino", "wool"]  # v0.3.18: merino is its own
     assert len(preview["images"]) == 1  # the non-image was refused
     assert garment.photos == [] and garment.brand is None  # nothing saved yet
     client = await hass_client()
@@ -223,7 +223,7 @@ async def test_import_preview_and_apply(
     assert [c["name"] for c in result["description"]["colors"]] == [
         "navy"
     ]  # user lock kept
-    assert result["description"]["material"] == ["wool"]
+    assert result["description"]["material"] == ["merino", "wool"]
     assert result["description_provenance"]["material"] == "import"
     assert len(result["photos"]) == 1
     await ws.send_json_auto_id(
@@ -347,7 +347,7 @@ def test_normalize_validates_against_taxonomy() -> None:
     ]
     assert fields["neckline"] is None  # confidence 0.3 < 0.5
     assert fields["rise"] == "n/a"  # not a bottom
-    assert fields["material"] == ["wool", "knit"]
+    assert fields["material"] == ["wool", "acrylic", "silk"]  # v0.3.18: acrylic kept
     assert (fields["formality"], fields["warmth"]) == (2, None)
     assert fields["seasons"] == ["fall", "winter"] and fields["occasions"] == [
         "casual",
@@ -782,7 +782,9 @@ def test_taxonomy_coerce() -> None:
     assert tx.coerce_field("summary", "   ") is None
     assert tx.remap_description(None) is None
     vocab = tx.vocabulary()
-    assert vocab["types"][0] == "top" and len(vocab["colors"]) == 21
+    assert (
+        vocab["types"][0] == "top" and len(vocab["colors"]) == 22
+    )  # v0.3.18: metallic
     with pytest.raises(KeyError):
         tx.coerce_field("bogus", 1)
     assert tx.extract("95% Cotton, 5% Elastane", "material") == [
@@ -790,7 +792,7 @@ def test_taxonomy_coerce() -> None:
         "spandex blend",
     ]
     assert tx.extract("Heather Gray / Navy", "colors") == ["grey", "navy"]
-    assert tx.extract("Merino wool", "material") == ["wool"]
+    assert tx.extract("Merino wool", "material") == ["merino", "wool"]
     assert tx.extract("Plastic", "material") is None
     assert tx.extract(None, "material") is None and tx.extract("x", "type") is None
 

@@ -497,7 +497,7 @@ one-line `summary`.
 
 ```json
 {"wash_bin": "…", "name": "Darks", "count": 12, "wash": {…}, "wash_summary": "Normal · Cold · Medium spin · Detergent standard",
- "notes": "Inside out; wash with like colours", "cycle_minutes": 60, "suggested": 1, "combo": true,
+ "notes": "Inside out; wash with like colors", "cycle_minutes": 60, "suggested": 1, "combo": true,
  "machine": {"count": 9, "garments": [ref], "heat": "low", "dryness": "normal", "minutes": 60,
              "label": "Low, Normal dry", "reason": "Low because of the Black leggings",
              "text": "Dry in machine: 9 (Low, Normal dry)"},
@@ -688,6 +688,54 @@ The existing calls cover the review; two optional fields and one card field are 
 - `if_rev_all` is always listed. Without it, send `if_rev` only to the writes that took it before.
 - A `card_id` write checks the card's rev (`conflict` with `kind: "purchase"`); writes that name
   no record accept `if_rev` and ignore it.
+
+## Structured review, suggestions and care symbols (0.3.18)
+
+Capabilities `review_suggestions`, `structured_review` and `care_symbols` (wardrobe on), and
+`purchase_reread` (purchase emails connected). Show the pickers only when `structured_review`
+is listed; without it keep the plain text boxes of 0.3.16.
+
+- `data` adds `review_vocabulary` (`null` with the wardrobe off), the choices every picker offers:
+  - `kinds[]`: `{key, label, size_systems[], length, shape[]}`. `size_systems` is the order to offer
+    (first = default) out of `letter`, `numeric`, `waist-inseam`, `shoe`, `one-size`, plus `other`
+    ("as printed") always. `length: true` means offer Petite / Regular / Tall (letter and number
+    sizes only). `shape[]` are the optional Fit & shape rows: `{key, label, choices[{value, label}]}`.
+  - `size`: `letters[{value, label}]`, `numeric_us[]`, `regions` (US, UK, EU), `lengths[]`,
+    `waist[]` and `inseam[]` (inches), `genders[]` (womens, mens, kids), `shoe_sizes{gender: []}`
+    (women's to 15), `widths[{value, label, short}]` and `conversions` (US → UK/EU offsets for
+    `numeric`, `womens`, `mens`; kids' shoes are US only).
+  - `colors`: `max` (3), `families[{key, label, hex, shades[{key, label, hex}]}]`, `patterns[]`.
+  - `materials`: `max` (4), `groups[{key, label, choices[{value, label}]}]`.
+  - `care`: `groups[{key, label, hint}]`, `symbols[{code, group, row, label, word, detail, kind}]`
+    (`kind`: `pick` = one per row, `add` = an add-on beside a pick, `never` = "Do not", which turns
+    the rest of its row off) and `turns_off{code: [codes]}` (more codes a pick disables, such as
+    hand wash turning the machine cycles off).
+  - Labels are US English (Gray, Color). Stored keys are unchanged (`grey`, `multicolour`).
+- Each purchase card adds `review_structured`:
+  - `values{kind?, size?, colors?, materials?, shape?, care_symbols?}`, each `{value, source}`
+    with `source` `email` or `name`, in the same shapes `review` takes below. Missing = blank.
+  - `options{brand[], size[{label, value}], colors[{family, shade}], materials[], basis}`:
+    tap-to-use suggestions from the owner's closet, same kind and brand first. A single-brand
+    store's own brand (Lands' End, Old Navy...) comes first in `brand`.
+- `review_fields.brand` may now have `source: "store"` (the store's house brand when the email
+  prints none).
+- `purchases/new_garment` adds `review`: `{kind?, size?, colors?, pattern?, materials?, shape?,
+  care_symbols?}`.
+  - `size`: `{system, label?, region?, length?, waist?, inseam?, gender?, width?}`.
+    `letter` takes a letter label (XL, 2XL; XXL becomes 2XL); `numeric` a number and a region;
+    `waist-inseam` whole inches; `shoe` a size from `shoe_sizes` (US) or a number (UK/EU), a
+    gender and an optional width; `other` the size as printed (up to 20 characters).
+  - `colors`: up to 3 `{family, shade?, name?}`, first = main; `name` keeps the store's name.
+  - `materials`: up to 4 `{name, percent?}`; percentages for all or none, adding up to 100.
+  - `care_symbols`: codes, one per row, none that contradict (`invalid_review_value` otherwise).
+  - With `review.size`, the plain `size` is ignored. The garment's care text is written from
+    the symbols, so "Suggest for me" bin and drying use them.
+  - Errors: `invalid_review_value` with the field and a message to show.
+- Garments add `details`: `{colors, materials, shape, care_symbols, v}` as picked; their `size`
+  keeps `region`, `gender`, `width`, `waist`, `inseam`, `length` and `kind` when given.
+- `purchases/reread {card_ids?}` (admin) → `{cards, found, messages, new_cards, updated_cards,
+  error}`: reads those cards' emails again (by Message-ID) and fills fields still empty. Without
+  `card_ids`, every card waiting for review. For cards whose color and size didn't come through.
 
 ## Commands
 

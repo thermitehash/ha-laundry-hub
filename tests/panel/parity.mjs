@@ -70,6 +70,14 @@ for (const theme of ["light", "dark"]) {
   await view(`39-review-owner-${theme}`, "review-owner");
   await click(page, '[data-act="reviewStep"][data-step="details"]'); await settle(page);
   await view(`42-review-details-${theme}`, "review-details");
+  // v0.3.18: the color, material and Fit & shape pickers.
+  await sr(page, "root.querySelector('[data-section=rv-color]').scrollIntoView()");
+  await view(`43-review-color-${theme}`, "review-color");
+  await sr(page, "root.querySelector('[data-section=rv-material]').scrollIntoView()");
+  await view(`44-review-material-${theme}`, "review-material");
+  await sr(page, "const d = root.querySelector('[data-section=rv-shape]'); d.open = true; d.scrollIntoView()");
+  await view(`45-review-fit-${theme}`, "review-fit");
+  await sr(page, "window.scrollTo(0, 0)");
   await sr(page, "root.querySelector('[data-section=review-details] button.primary').click();"); await settle(page);
   await view(`40-review-care-${theme}`, "review-care");
   await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);

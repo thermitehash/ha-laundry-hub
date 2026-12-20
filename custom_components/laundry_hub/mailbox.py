@@ -412,6 +412,10 @@ class MailboxSession:
                     uids.append(int(token))
         return sorted(set(uids))
 
+    async def search_message_id(self, message_id: str) -> list[int]:
+        """v0.3.18: the message with this Message-ID header (for re-reading)."""
+        return await self.search("HEADER", "Message-ID", imap_quote(message_id))
+
     async def search_senders(
         self, domains: list[str], days: int, keywords: list[str]
     ) -> list[int]:

@@ -14,7 +14,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 import probatio as vol
 
-from . import prefill
+from . import prefill, review
 from .access import (
     ACCESS_HOUSEHOLD,
     Caller,
@@ -652,6 +652,26 @@ async def ws_purchases_reclassify(
         "classified": bool(state.get("classified")),
         "cleanup": hub.purchases.status()["cleanup"],
     }
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/purchases/reread",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Optional("card_ids"): vol.All([_str], vol.Length(min=1, max=100)),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_purchases_reread(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.18: read waiting cards' emails again (fills missing details)."""
+    return await hub.purchases.async_reread(msg.get("card_ids"))
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/purchases/check"})
@@ -2348,6 +2368,9 @@ async def ws_drafts(
                 vol.Optional("care"): vol.Any(None, vol.All(str, vol.Length(max=200))),
             }
         ),
+        # v0.3.18 (structured_review): the pickers' values. Checked by
+        # review.clean; ``size`` here wins over the plain-text ``size``.
+        vol.Optional("review"): dict,
         # v0.3.7: "accept" (the suggestion; confirmed only if sure), "later",
         # or an explicit {wash_bin, dry_type}. Never required.
         vol.Optional("care", default="accept"): vol.Any(
@@ -2370,17 +2393,27 @@ async def ws_purchases_new_garment(
     hub.wardrobe.require()
     card = hub.purchases.get(msg["card_id"])
     caller = caller_of(msg)
+    structured = _clean_review(msg.get("review"))
+
+    def prepare(garment: Any) -> None:
+        if msg.get("fields"):
+            prefill.apply(garment, msg["fields"], hub)
+        if structured is not None:
+            review.apply(garment, structured)
+
     if "owner" in msg:
         owner = hub.validate_owner(msg["owner"])
         if not caller.is_admin and owner != caller.owner:
             raise Forbidden("You can only add a garment for yourself")
         garment = await hub.smart.async_from_card(
-            card, owner, care_choice=msg["care"], owner_chosen=True
+            card, owner, care_choice=msg["care"], owner_chosen=True, prepare=prepare
         )
     else:
         owner = card.get("owner") or (None if caller.is_admin else caller.owner)
-        garment = await hub.smart.async_from_card(card, owner, care_choice=msg["care"])
-    if msg.get("size"):
+        garment = await hub.smart.async_from_card(
+            card, owner, care_choice=msg["care"], prepare=prepare
+        )
+    if msg.get("size") and not (structured and structured.get("size")):
         norm = prefill.normalize_size(msg["size"], name=garment.name) or {}
         garment.size = {
             "label": norm.get("label") or msg["size"].strip(),
@@ -2390,11 +2423,27 @@ async def ws_purchases_new_garment(
         }
         garment.description_provenance["size"] = "user"
     if msg.get("fields"):
-        prefill.apply(garment, msg["fields"], hub)
+        prefill.apply(garment, msg["fields"], hub)  # again: the link import may
+    if structured is not None:  # have filled fields the review had set
+        review.apply(garment, structured)
     hub.catalog.schedule_save()
     view = hub.garment_view(garment)
     _sign_garment(view, _signer(hass, connection))
     return view
+
+
+def _clean_review(value: Any) -> dict[str, Any] | None:
+    """v0.3.18: the structured review values, or a validation error."""
+    from .hub import validation_error  # noqa: PLC0415
+
+    if value is None:
+        return None
+    try:
+        return review.clean(value)
+    except review.ReviewValueError as err:
+        raise validation_error(
+            "invalid_review_value", str(err), detail=str(err), field=err.field
+        ) from None
 
 
 # --- care suggestions (v0.3.7) ---
@@ -2937,7 +2986,8 @@ async def ws_purchases_review_values(
     if not caller.is_admin:
         owner = caller.owner
     return {"card_id": card["id"], "owner": owner,
-            "fields": prefill.view(hub, card, owner)}  # fmt: skip
+            "fields": prefill.view(hub, card, owner),
+            "structured": prefill.structured(hub, card, owner)}  # fmt: skip
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/api_info"})
@@ -3029,6 +3079,9 @@ def capabilities(hub: LaundryHub) -> list[str]:
     caps.append("flow")  # v0.3.15
     caps.append("purchase_prefill")  # v0.3.16
     caps.append("if_rev_all")  # v0.3.17: every write accepts if_rev / if_revs
+    # v0.3.18: closet suggestions + brand from store in the review; the
+    # structured pickers (size, color, material, fit & shape, care symbols).
+    caps.extend(["review_suggestions", "structured_review", "care_symbols"])
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -3041,6 +3094,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
             caps.append("ai_describe")
         if hub.purchases.connected:
             caps.extend(["purchases", "purchase_groups", "purchase_assign"])
+            caps.append("purchase_reread")  # v0.3.18
     return caps
 
 
@@ -3293,5 +3347,6 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_load_dry_set,
         ws_garment_list,
         ws_purchases_review_values,
+        ws_purchases_reread,
     ):
         websocket_api.async_register_command(hass, handler)

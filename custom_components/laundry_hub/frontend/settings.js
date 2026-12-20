@@ -128,7 +128,7 @@ function zoneForm(ctx, z) {
       <div class="row wrap">${sel("detergent", "Detergent", AMOUNTS)}${sel("softener", "Softener / bleach compartment", AMOUNTS)}
         <label class="field">Cycle length (min)<input class="input" type="number" min="1" max="600" name="cycle_minutes" value="${lib.esc(s.cycle_minutes ?? 60)}"></label></div>
       <div class="row wrap">${check("bubble_soak", "Bubble soak")}${check("extra_rinse", "Extra rinse")}${check("wrinkle_prevent", "Wrinkle prevent")}</div>
-      <label class="field">Handling notes<input class="input" name="notes" value="${lib.esc(s.notes || "")}" placeholder="Inside out, mesh bag, wash with like colours"></label>
+      <label class="field">Handling notes<input class="input" name="notes" value="${lib.esc(s.notes || "")}" placeholder="Inside out, mesh bag, wash with like colors"></label>
       <button class="btn small" style="align-self:flex-start">Save</button></form>`;
   }
   return `<form class="stack" data-submit="saveZone" data-zone="${z.id}" data-kind="dry_type" data-section="zone-settings">
@@ -409,7 +409,7 @@ export const actions = {
   async calibrate(ctx, el) {
     const res = await ctx.ws("washer/calibrate", { action: el.dataset.step });
     if (!res) return;
-    ctx.toast({ start: "The next load's drying will be measured", apply: "Drying level saved", discard: "Discarded", cancel: "Calibration cancelled", from_load: "Measured from this load" }[el.dataset.step] || "Done");
+    ctx.toast({ start: "The next load's drying will be measured", apply: "Drying level saved", discard: "Discarded", cancel: "Calibration canceled", from_load: "Measured from this load" }[el.dataset.step] || "Done");
     ctx.reload();
   },
   async usePower(ctx, el) {

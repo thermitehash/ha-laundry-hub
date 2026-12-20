@@ -92,6 +92,7 @@ MAX_ATTEMPTS = 3  # failed reads of one email before it's marked unreadable
 _ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 MAX_SEEN_IDS = 3000
 MAX_MESSAGES_PER_RUN = 200
+MAX_REREAD = 100  # v0.3.18: emails one "Read emails again" may re-read
 MAX_BACKOFF = timedelta(hours=6)
 FIRST_CHECK_DELAY = 60  # seconds after setup
 CARD_FIELDS = (
@@ -797,6 +798,72 @@ class PurchaseInbox:
         self.hub.catalog.schedule_save()
         summary = await self.async_check(manual=True)
         return {**summary, "retried": len(marked)}
+
+    async def async_reread(self, card_ids: list[str] | None = None) -> dict[str, Any]:
+        """v0.3.18: read the emails of cards waiting for review again.
+
+        For cards imported while a read dropped details (colour, size...):
+        their emails are found by Message-ID, read again, and fill the gaps.
+        Values already on a card are never replaced. Without ``card_ids``,
+        every card waiting for review is re-read.
+        """
+        self.hub.wardrobe.require()
+        account = self.account
+        if account is None:
+            raise _err(
+                "purchases_not_connected",
+                "Connect purchase emails in Laundry Hub's settings first",
+            )
+        if not self.hub.wardrobe.ai_entity:
+            raise _err(
+                "no_ai_entity", "Choose an AI Task entity in Laundry Hub's settings"
+            )
+        cards = (
+            [self.get(cid) for cid in card_ids]
+            if card_ids is not None
+            else [c for c in self.cards.values() if c.get("status") == "new"]
+        )
+        ids: list[str] = []
+        for card in cards:
+            for line in ensure_history(card):
+                ids += [m for m in line.get("message_ids") or [] if m not in ids]
+            source = card.get("source_message_id")
+            if source and source not in ids:
+                ids.append(source)
+        ids = ids[:MAX_REREAD]
+        summary: dict[str, Any] = {
+            "messages": 0, "skipped_senders": 0, "new_cards": 0, "updated_cards": 0,
+            "error": None,
+        }  # fmt: skip
+        if not ids:
+            return {**summary, "cards": len(cards), "found": 0}
+        if self._lock.locked():
+            return {**summary, "cards": len(cards), "found": 0, "skipped": "running"}
+        async with self._lock:
+            seen: list[str] = self.meta.setdefault("seen_ids", [])
+            try:
+                async with open_mailbox(account, self.client_factory) as box:
+                    uids: list[int] = []
+                    for mid in ids:
+                        uids += await box.search_message_id(mid)
+                    uids = sorted(set(uids))
+                    for mid in ids:  # read again, even though seen before
+                        while mid in seen:
+                            seen.remove(mid)
+                    opted = self.opted
+                    await self._async_process(
+                        box, uids, opted, opted.keywords(), summary
+                    )
+            except AuthFailed:
+                self._raise_auth_issue()
+                raise _err(
+                    "invalid_auth", "Google rejected the password — use an app password"
+                ) from None
+            except MailboxError as err:
+                raise _err(err.key, "Couldn't check purchase emails") from None
+        self.hub.catalog.schedule_save()
+        self.hub.notify_changed()
+        return {**summary, "cards": len(cards), "found": len(uids)}
 
     async def _async_extract(
         self, box: MailboxSession, header: Header, store_name: str
@@ -1918,6 +1985,10 @@ class PurchaseInbox:
         # and the review fields to prefill (for the card's owner, if any).
         view["order_key"] = order_key(card)
         view["review_fields"] = prefill.view(self.hub, card, card.get("owner"))
+        # v0.3.18 (structured_review): picker values and closet suggestions.
+        view["review_structured"] = prefill.structured(
+            self.hub, card, card.get("owner")
+        )
         view["fit"] = cut_fit(card.get("cut"))
         view["size_cut"] = cut_size_line(card.get("cut"))
         # v0.3.2: try-ons.

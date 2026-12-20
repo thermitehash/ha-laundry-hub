@@ -786,25 +786,63 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!t.includes("Whose is it?") || !t.includes("RUMIA Dress") || !t.includes("2 left on this card")) fail(`${tag}: single review owner step`);
   await click(page, '[data-act="reviewOwner"][data-owner=""]'); await settle(page);
   await click(page, '[data-act="reviewStep"][data-step="details"]'); await settle(page);
-  // Prefilled from the email, each marked; edits drop the mark.
-  const pre = await sr(page, `const f = root.querySelector('[data-section=review-details]'); const v = (n) => f.querySelector('input[name=' + n + ']').value;
-    return { name: v('name'), brand: v('brand'), size: v('size'), color: v('color'), material: v('material'), care: v('care'), marks: f.querySelectorAll('.src-badge[data-src=email]').length };`);
-  if (!pre || pre.size !== "L Tall" || pre.color !== "Green" || pre.material !== "95% cotton, 5% spandex" || pre.care !== "Machine wash cold, hang dry" || pre.marks !== 6) fail(`${tag}: review prefilled from email ${JSON.stringify(pre)}`);
-  if (!(await text(page)).includes("from email")) fail(`${tag}: "from email" label`);
+  // v0.3.18: structured pickers, prefilled from the email and the name, each marked.
+  const pressed = (sel) => sr(page, `return [...root.querySelectorAll('${sel}[aria-pressed=true]')].map((e) => e.dataset.value || e.dataset.family || e.dataset.code);`);
+  const pre = await sr(page, `const f = root.querySelector('[data-section=review-details]');
+    return { name: f.querySelector('input[name=name]').value, brand: f.querySelector('input[name=brand]').value, text: Boolean(f.querySelector('input[name=color], input[name=size]')),
+      marks: f.querySelectorAll('.src-badge[data-src=email]').length, saved: f.querySelector('[data-saved-size]')?.textContent };`);
+  if (!pre || pre.name !== "RUMIA Dress" || pre.brand !== "RUMIA" || pre.text || pre.marks < 4 || pre.saved !== "Saved as L Tall") fail(`${tag}: structured review prefilled ${JSON.stringify(pre)}`);
+  if (JSON.stringify(await pressed("[data-act=rvKind]")) !== '["dress"]') fail(`${tag}: kind from the name`);
+  if (JSON.stringify(await pressed("[data-act=rvSize][data-field=label]")) !== '["L"]') fail(`${tag}: letter size prefilled`);
+  if (JSON.stringify(await pressed("[data-act=rvColor]")) !== '["green"]') fail(`${tag}: color prefilled`);
+  if (JSON.stringify(await pressed("[data-act=rvMaterial]")) !== '["cotton","spandex blend"]') fail(`${tag}: materials prefilled`);
+  if (await sr(page, "return root.querySelector('[data-blend-total]')?.textContent") !== "Adds up to 100%") fail(`${tag}: blend percentages from the email`);
+  t = await text(page);
+  if (!t.includes("Color") || t.includes("Colour") || !t.includes("from email") || !t.includes("Fit & shape")) fail(`${tag}: US English labels`);
+  if (await sr(page, "return root.querySelectorAll('[data-section=rv-brands] img').length")) fail(`${tag}: brand suggestion escaped`);
   await noHScroll(page, `${tag} review details`);
   await shot(page, `${tag}-review-details`);
-  await sr(page, "const i = root.querySelector('[data-section=review-details] input[name=size]'); i.value = 'L Petite';");
+  // Length Petite; a second color with a shade; Fit & shape; size systems follow the kind.
+  await click(page, '[data-act="rvSize"][data-field="length"][data-value="petite"]'); await settle(page);
+  await click(page, '.rv-swatch[data-act="rvColor"][data-family="blue"]'); await settle(page);
+  await click(page, '[data-act="rvShade"][data-shade="navy"]'); await settle(page);
+  if (await sr(page, "return root.querySelector('[data-act=rvColor][data-family=green] .main-badge')?.textContent") !== "MAIN") fail(`${tag}: first color is main`);
+  await click(page, '[data-act="rvShape"][data-row="sleeve_length"][data-value="short"]'); await settle(page);
+  await click(page, '[data-act="rvKind"][data-value="shoes"]'); await settle(page);
+  const shoes = await sr(page, "return { systems: [...root.querySelectorAll('[data-act=rvSize][data-field=system]')].map((e) => e.dataset.value), size: root.querySelector('[data-saved-size]')?.textContent || null, shape: root.querySelector('[data-act=rvShape][data-row=sleeve_length]') ? 1 : 0 };");
+  if (JSON.stringify(shoes.systems) !== '["shoe","other"]' || shoes.size || shoes.shape) fail(`${tag}: shoes size systems ${JSON.stringify(shoes)}`);
+  await click(page, '[data-act="rvSize"][data-field="system"][data-value="shoe"]'); await settle(page);
+  if (!(await sr(page, "return [...root.querySelectorAll('[data-act=rvSize][data-field=label]')].some((e) => e.dataset.value === '15')"))) fail(`${tag}: women's shoes to 15`);
+  await shot(page, `${tag}-review-shoes`);
+  await click(page, '[data-act="rvKind"][data-value="dress"]'); await settle(page);
+  await click(page, '[data-act="rvUseSize"]'); await settle(page);
+  await click(page, '[data-act="rvSize"][data-field="length"][data-value="petite"]'); await settle(page);
+  await click(page, '[data-act="rvShape"][data-row="sleeve_length"][data-value="short"]'); await settle(page);
+  if (await sr(page, "return root.querySelector('[data-saved-size]')?.textContent") !== "Saved as M Petite") fail(`${tag}: suggested size, then Petite`);
   await sr(page, "root.querySelector('[data-section=review-details] button.primary').click();"); await settle(page);
+  // Care symbols: prefilled from the care words; "Do not" turns the rest of its row off.
+  if (JSON.stringify(await pressed("[data-act=rvCare]")) !== '["w30","line"]') fail(`${tag}: care symbols from the care words`);
+  await click(page, '[data-act="rvCare"][data-code="gentle"]'); await settle(page);
+  await click(page, '[data-act="rvCare"][data-code="noiron"]'); await settle(page);
+  if (!(await sr(page, "return root.querySelector('[data-act=rvCare][data-code=ilow]').disabled"))) fail(`${tag}: do not iron turns the rest off`);
+  await click(page, '[data-act="rvCare"][data-code="hand"]'); await settle(page);
+  if (JSON.stringify(await pressed("[data-act=rvCare]")) !== '["hand","line","noiron"]') fail(`${tag}: hand wash replaces cold and turns cycles off ${JSON.stringify(await pressed("[data-act=rvCare]"))}`);
+  await click(page, '[data-act="rvCare"][data-code="w30"]'); await settle(page);
+  await click(page, '[data-act="rvCare"][data-code="gentle"]'); await settle(page);
   // Care: the suggestion from the care text is preselected and marked.
   const sug = await sr(page, "return { bin: root.querySelector('[data-act=reviewPick][data-field=wash_bin][aria-pressed=true]')?.dataset.value, dry: root.querySelector('[data-act=reviewPick][data-field=dry_type][aria-pressed=true]')?.dataset.value, marks: root.querySelectorAll('[data-section=review-care] .src-badge[data-src=suggested]').length };");
   if (!sug || sug.bin !== "b1" || sug.dry !== "d1" || sug.marks !== 2) fail(`${tag}: care suggestion preselected ${JSON.stringify(sug)}`);
   await noHScroll(page, `${tag} review care`);
   await shot(page, `${tag}-review-care`);
   await sr(page, "root.querySelector('[data-section=review-care] button.primary').click();"); await settle(page);
+  if (!(await text(page)).includes("size M Petite")) fail(`${tag}: finish shows the size`);
   await click(page, '[data-act="reviewAdd"][data-tag="1"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/purchases/new_garment").pop());
-  if (!uc || uc.card_id !== "p4" || uc.owner !== null || uc.size !== "L Petite" || uc.care.wash_bin !== "b1" || uc.care.dry_type !== "d1"
-    || uc.fields.material !== "95% cotton, 5% spandex" || uc.fields.care !== "Machine wash cold, hang dry" || uc.fields.color !== "Green") fail(`${tag}: single review add ${JSON.stringify(uc)}`);
+  const want = { kind: "dress", colors: [{ family: "green", shade: null, name: "Green" }, { family: "blue", shade: "navy", name: null }], pattern: null,
+    care_symbols: ["w30", "gentle", "line", "noiron"], shape: { sleeve_length: "short" }, materials: [{ name: "cotton", percent: 95 }, { name: "spandex blend", percent: 5 }],
+    size: { system: "letter", label: "M", length: "petite" } };
+  if (!uc || uc.card_id !== "p4" || uc.owner !== null || uc.size !== null || uc.care.wash_bin !== "b1" || uc.care.dry_type !== "d1"
+    || uc.fields.brand !== "RUMIA" || "color" in uc.fields || "care" in uc.fields || JSON.stringify(uc.review) !== JSON.stringify(want)) fail(`${tag}: single review add ${JSON.stringify(uc)}`);
   if (!(await page.evaluate(() => window.__calls.some((c) => c.type === "laundry_hub/purchases/review_values" && c.card_id === "p4" && c.owner === null)))) fail(`${tag}: owner-specific suggestion asked`);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/attach_tag").pop());
   if (!uc || uc.garment_id !== "g01" || uc.uid) fail(`${tag}: tag it now starts a link ${JSON.stringify(uc)}`);

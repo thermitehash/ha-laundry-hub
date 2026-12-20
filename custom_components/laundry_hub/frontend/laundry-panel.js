@@ -4,7 +4,7 @@
 
 const BASE = new URL(".", import.meta.url).href;
 const VERSION = new URL(import.meta.url).search; // "?v=0.2.0"
-const MODULES = ["lib", "home", "closet", "add", "settings", "detail"];
+const MODULES = ["lib", "home", "closet", "add", "settings", "detail", "review"];
 const TABS = [
   { id: "home", label: "Home", icon: "home" },
   { id: "closet", label: "Closet", icon: "closet" },
@@ -369,7 +369,7 @@ class LaundryHubPanel extends HTMLElement {
   // --- events (delegated) --------------------------------------------------------
   _handlers() {
     const merged = {};
-    for (const name of ["home", "closet", "add", "settings", "detail"]) Object.assign(merged, this.mods[name].actions || {});
+    for (const name of ["home", "closet", "add", "settings", "detail", "review"]) Object.assign(merged, this.mods[name].actions || {});
     // v0.3.15: the tab bar leaves a flow view (it opens only from Home).
     merged.tab = (ctx, el) => { ctx.state.filters.flow = null; ctx.go(el.dataset.tab); };
     merged.startScan = () => this.startScan();

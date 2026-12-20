@@ -228,7 +228,9 @@ class CareAdvisor:
             reasons.append("delicate fabric or care")
         if families:
             wanted.append(families[0])
-            reasons.append(f"{facts['colors'][0]} colour")
+            first = str(facts["colors"][0]).replace("grey", "gray")
+            first = first.replace("multicolour", "multicolor")
+            reasons.append(f"{first} color")
 
         def find(zones: list[Zone], words: tuple[str, ...]) -> Zone | None:
             return next(

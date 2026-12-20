@@ -167,7 +167,7 @@ def wash_defaults(name: str) -> dict[str, Any]:
         return _base_wash(
             spin="medium",
             cycle_minutes=60,
-            notes="Wash with like colours; new reds alone the first few times",
+            notes="Wash with like colors; new reds alone the first few times",
         )
     if any(w in n for w in ("white", "light")):
         return _base_wash(
@@ -178,11 +178,11 @@ def wash_defaults(name: str) -> dict[str, Any]:
         )
     if any(w in n for w in ("dark", "black")):
         return _base_wash(
-            spin="medium", cycle_minutes=60, notes="Inside out; wash with like colours"
+            spin="medium", cycle_minutes=60, notes="Inside out; wash with like colors"
         )
     if any(w in n for w in ("color", "colour", "bright")):
         return _base_wash(
-            spin="medium", cycle_minutes=60, notes="Wash with like colours"
+            spin="medium", cycle_minutes=60, notes="Wash with like colors"
         )
     if any(w in n for w in ("sport", "athletic", "gym")):
         return _base_wash(

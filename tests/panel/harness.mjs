@@ -12,6 +12,10 @@ export const FRONTEND = path.join(here, "../../custom_components/laundry_hub/fro
 export const SHOTS = path.join(here, "screenshots");
 mkdirSync(SHOTS, { recursive: true });
 
+// v0.3.18: the review pickers' vocabulary, as the server sends it
+// (tests/test_v0318.py keeps this file equal to review.vocabulary()).
+export const VOCAB = JSON.parse(readFileSync(path.join(here, "vocabulary.json"), "utf8"));
+
 export const XSS = '<img src=x onerror="window.__xss=1">';
 export const now = Date.now();
 export const iso = (minutesAgo) => new Date(now - minutesAgo * 60000).toISOString();
@@ -63,6 +67,7 @@ export function data(wardrobe) {
     entry_id: "e1",
     version: "0.2.0",
     owners: { "person.heather": { work_label: "Work", body_profile: null, schedule: null } },
+    review_vocabulary: wardrobe ? VOCAB : null,
     wardrobe: { enabled: wardrobe, ai_entity: wardrobe ? "ai_task.openai" : null, currency: "USD", photo_limit: wardrobe ? 8 : 1 },
     follow_ha_theme: false,
     taxonomy: wardrobe ? {
@@ -86,6 +91,15 @@ export function data(wardrobe) {
           review_fields: { name: { value: "RUMIA Dress", source: "email" }, brand: { value: "RUMIA", source: "email" }, size: { value: "L Tall", label: "L", system: "letter", cut: "tall", raw: "L Tall", source: "email" },
             color: { value: "Green", source: "email" }, material: { value: "95% cotton, 5% spandex", source: "email" }, care: { value: "Machine wash cold, hang dry", source: "email" },
             quantity: { value: 2, source: "email" }, wash_bin: { value: "b1", source: "suggested", basis: "care" }, dry_type: { value: "d1", source: "suggested", basis: "care" } },
+          // v0.3.18: the structured starting values and closet suggestions.
+          review_structured: {
+            values: { kind: { value: "dress", source: "name" }, size: { value: { system: "letter", label: "L", length: "tall" }, source: "email" },
+              colors: { value: [{ family: "green", shade: null, name: "Green" }], source: "email" },
+              materials: { value: [{ name: "cotton", percent: 95 }, { name: "spandex blend", percent: 5 }], source: "email" },
+              care_symbols: { value: ["w30", "line"], source: "email" } },
+            options: { brand: ["RUMIA", `Old Navy ${XSS}`], size: [{ label: "M Tall", value: { system: "letter", label: "M", length: "tall" } }],
+              colors: [{ family: "blue", shade: "navy" }], materials: ["cotton"], basis: "brand and kind" },
+          },
           store: "Amazon", store_key: "amazon", order_ref: "113-2", order_date: "2026-11-19", currency: "USD", name: "RUMIA Dress", brand: "RUMIA", color: "Green", size: "L", cut: "Tall", quantity: 2, remaining: 2, quantity_locked: true, owner: null, suggested_owner: "person.sam", matches: [], unit_price: 39.99, product_url: null, photos: [], photo_urls: [], garment_id: null, created: iso(95), updated: iso(95), status_changed: iso(95),
           history: [{ id: "h1", order_ref: "113-1", order_date: "2026-11-18", store: "Amazon", unit_price: 39.99, currency: "USD", quantity: 1 }, { id: "h2", order_ref: "113-2", order_date: "2026-11-19", store: "Amazon", unit_price: 39.99, currency: "USD", quantity: 1 }] },
         { id: "p2", status: "new", order_key: "o1", store: "Target", store_key: "target", order_ref: "T-9", order_date: "2026-11-20", currency: "USD", name: "Short Sleeve T-Shirt with a rather long product name that wraps", brand: null, color: "White", size: "XS", quantity: 1, unit_price: 8, product_url: null, photos: [], photo_urls: [], garment_id: null, created: iso(90), updated: iso(90), status_changed: iso(90) },
@@ -178,7 +192,7 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
         // v0.3.7 care suggestions.
         if (msg.type === "laundry_hub/care/confirm") return { garment: payload.garments[0], rule: msg.wash_bin ? { id: "r1", text: "red cotton tops → Darks · Hang rod" } : null };
         // v0.3.8 washer settings, the washer and loads.
-        if (msg.type === "laundry_hub/load/plan") return { ...(window.__planExtra || {}), wash_bin: msg.wash_bin, name: "Darks", count: 3, wash_summary: "Normal · Cold · Medium spin · Detergent standard", notes: "Inside out; wash with like colours", cycle_minutes: 60, suggested: 1,
+        if (msg.type === "laundry_hub/load/plan") return { ...(window.__planExtra || {}), wash_bin: msg.wash_bin, name: "Darks", count: 3, wash_summary: "Normal · Cold · Medium spin · Detergent standard", notes: "Inside out; wash with like colors", cycle_minutes: 60, suggested: 1,
           machine: { count: 1, garments: [{ id: "g02", name: "Red sweater", photo_url: null, suggested: false }], heat: "low", dryness: "less", label: "Low, Less dry", reason: "Low because of the Black leggings", text: "Dry in machine: 1 (Low, Less dry)" },
           take_out: { count: 2, label: "hang 1, lay flat 1", text: "Take out before drying: 2 — hang 1, lay flat 1", groups: [{ dry_type: "d1", name: "Hang rod", method: "hang", instructions: "Hang on a hanger", count: 1, garments: [{ id: "g01", name: "Navy cardigan", suggested: true }] }, { dry_type: "d2", name: "Lay flat", method: "flat", instructions: "Lay flat on a towel", count: 1, garments: [{ id: "g04", name: "Black leggings" }] }] } };
         if (msg.type === "laundry_hub/load/start") return { load: { name: "Darks", phase: "washing" } };

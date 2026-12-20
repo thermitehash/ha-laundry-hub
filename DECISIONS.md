@@ -1,3 +1,22 @@
+# Decisions (v0.3.18)
+
+Review suggestions, structured pickers and care symbols (mockups approved by Heather on 2026-12-20). Choices made without asking. Each line: decision, then reason.
+
+1. **One structured value per field, validated on the server** (`review.py`). The app and panel only offer choices from `review_vocabulary`, so both stay in step and nothing free-text reaches sorting. "As printed" stays as the escape hatch for sizes no system covers (baby sizes, brand codes), as the only free text.
+2. **Stored keys unchanged, labels US English.** `grey` and `multicolour` stay as keys (existing garments, filters and the AI describe vocabulary use them); every label says Gray, Multicolor, Color.
+3. **Size systems follow the kind of item**, first one preselected: bottoms default to waist × inseam, shoes to shoe sizes, socks and accessories add One size. Length is offered only for letter and number sizes; for waist × inseam the inseam is the length.
+4. **Country sizes:** the picker shows UK/EU numbers by fixed offsets from US (women's clothing +4 / +32, women's shoes −2 / +30.5, men's shoes −1 / +33.5). Approximate by nature, and saved with the country so nothing is converted after the fact. Kids' shoes are US only.
+5. **Length from the product name:** when the email's size has no length but the name says Tall or Petite (Heather's "Tall FeatherFree Vest"), the length is prefilled.
+6. **Colors:** up to 3, the first is the main color (the bin suggestion uses it). A shade is optional and is saved as the closet color when the shade is itself a stored color (navy, olive, burgundy...). The store's color name is kept on the garment's details.
+7. **Camera match runs on the device**: the middle 40% of the picture is averaged and matched to the nearest family or shade (CIE Lab distance). No photo is uploaded or stored. The panel uses the phone's camera through the file picker (`capture`), since a live viewfinder isn't available inside the HA panel; the iPhone app has the live camera.
+8. **Materials:** up to 4 (was 2), percentages all or none and adding up to 100. Merino, down, acrylic, modal and lyocell are materials of their own now (merino was folded into wool and acrylic into knit). Blend percentages are prefilled when the email prints them for every material.
+9. **Fit & shape** rows are optional and differ by kind (tops: sleeve, neckline, fit, length; pants: rise incl. ultra high, leg shape, fit, length, waistband; outerwear: sleeve, length, warmth, hood, water; shoes: heel, style, closure, boot shaft). Rows that match the closet's description fields are saved there too, so existing filters pick them up.
+10. **Care symbols:** one per row; "Do not" turns the rest of its row off; hand wash turns off the machine cycles; add-ons (In shade, No steam) sit beside a pick. The server refuses contradictions (`invalid_review_value`). The symbols are written out as care text, which the existing bin and drying suggestion reads, and they're prefilled from care words in the email.
+11. **Suggestions come from the owner's own closet**, ranked by same kind and brand; a single-brand store's house brand (Lands' End, Old Navy, J.Crew...) is suggested first and fills an empty brand, marked "from store".
+12. **The lost color and size:** the look call is retried once (not after a schema refusal, which would only be refused again) and then logged as a warning. It also runs when the combined call answered without any color or size. `purchases/reread` reads waiting cards' emails again by Message-ID and only fills empty fields.
+13. **API:** all additive behind `review_suggestions`, `structured_review`, `care_symbols` and `purchase_reread`; api_version stays 1. The plain `size` and text `fields` still work for older apps.
+14. **Panel layout:** the pickers sit on the existing Details and Care steps (Fit & shape collapses when empty), so the step dots and flow from v0.3.16 are unchanged.
+
 # Decisions (v0.3.17)
 
 Fix for "not a valid option at 'if_rev'" on "Tried — returning" in the iPhone app. Choices made without asking. Each line: decision, then reason.

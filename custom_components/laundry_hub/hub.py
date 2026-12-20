@@ -24,7 +24,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
-from . import flow, taxonomy
+from . import flow, review, taxonomy
 from .access import Caller, Forbidden, can_see_garment
 from .care import TO_CONFIRM, CareAdvisor
 from .const import (
@@ -2045,6 +2045,7 @@ class LaundryHub:
             )
             # v0.3.4: care, styling from the store's photos, related products.
             data["care"] = garment.care
+            data["details"] = garment.details  # v0.3.18
             data["styling_notes"] = garment.styling_notes
             data["styled_with"] = list(garment.styled_with)
             data["related_items"] = [
@@ -2178,6 +2179,8 @@ class LaundryHub:
             },
             "follow_ha_theme": bool(self.options.get(CONF_FOLLOW_HA_THEME, False)),
             "taxonomy": taxonomy.vocabulary() if self.wardrobe.enabled else None,
+            # v0.3.18: the structured review's choices and rules.
+            "review_vocabulary": review.vocabulary() if self.wardrobe.enabled else None,
             "purchases": (
                 {
                     **self.purchases.status(),

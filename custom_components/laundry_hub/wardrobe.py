@@ -127,7 +127,9 @@ class Wardrobe:
         system = tx.coerce(value.get("system"), tx.SIZE_SYSTEMS) or "other"
         cut = tx.coerce(value.get("cut"), tx.SIZE_CUTS) or "n/a"
         note = _text(value.get("brand_size_note"), 100, "size note")
-        return {"label": label, "system": system, "cut": cut, "brand_size_note": note}
+        out = {"label": label, "system": system, "cut": cut, "brand_size_note": note}
+        out.update(_size_extras(value))
+        return out
 
     def clean_purchase(
         self, value: Any, *, source: str = "manual"
@@ -595,3 +597,32 @@ class Wardrobe:
             "uniform": garment.uniform,
             "needs_review": self.needs_review(garment),
         }
+
+
+# v0.3.18: the structured review adds these to a size. A later edit keeps
+# them when they are still valid and drops anything else.
+_SIZE_EXTRA_CHOICES: dict[str, tuple[str, ...]] = {
+    "region": ("US", "UK", "EU"),
+    "gender": ("womens", "mens", "kids"),
+    "width": ("narrow", "medium", "wide", "x-wide"),
+    "length": ("petite", "regular", "tall"),
+}
+_SIZE_EXTRA_INCHES = {"waist": (20, 60), "inseam": (20, 40)}
+
+
+def _size_extras(value: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, choices in _SIZE_EXTRA_CHOICES.items():
+        if value.get(key) in choices:
+            out[key] = value[key]
+    for key, (low, high) in _SIZE_EXTRA_INCHES.items():
+        number = value.get(key)
+        if (
+            isinstance(number, int)
+            and not isinstance(number, bool)
+            and (low <= number <= high)
+        ):
+            out[key] = number
+    if value.get("kind") in tx.TYPES:
+        out["kind"] = value["kind"]
+    return out

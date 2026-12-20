@@ -90,7 +90,7 @@ function smartPreview(ctx) {
     <div class="row wrap"><label class="field" style="flex:1 1 140px">Brand<input class="input" name="brand" value="${v(p.brand)}"></label>
       <label class="field" style="flex:1 1 90px">Size<input class="input" name="size_text" value="${v(p.size?.label)}" placeholder="${p.size_needed ? "Pick a size" : ""}"></label></div>
     ${sizes}
-    <div class="row wrap"><label class="field" style="flex:1 1 140px">Colour<input class="input" name="color" value="${v(colors)}"></label>
+    <div class="row wrap"><label class="field" style="flex:1 1 140px">Color<input class="input" name="color" value="${v(colors)}"></label>
       <label class="field" style="flex:1 1 140px">Material<input class="input" name="material" value="${v((p.material || []).join(", "))}"></label></div>
     <label class="field">Care<input class="input" name="care" value="${v(p.care)}"></label>
     <div class="row wrap"><label class="field" style="flex:1 1 140px">Store<input class="input" name="store" value="${v(p.purchase?.store)}"></label>
@@ -245,7 +245,7 @@ export function importBlock(ctx, garmentId) {
       <button class="btn primary" ${add.busy ? "disabled" : ""}>${add.busy ? "Reading page…" : "Import"}</button></form>`;
   }
   const rows = [["name", "Name", p.name], ["brand", "Brand", p.brand], ["purchase", "Store and price", [p.purchase?.store, lib.money(p.purchase?.price, p.purchase?.currency)].filter(Boolean).join(" · ")],
-    ["colors", "Colour", (p.colors || []).map((c) => c.name).join(", ")], ["material", "Material", (p.material || []).join(", ")]].filter((r) => r[2]);
+    ["colors", "Color", (p.colors || []).map((c) => c.name).join(", ")], ["material", "Material", (p.material || []).join(", ")]].filter((r) => r[2]);
   return `<form data-submit="applyImport" data-garment="${garmentId}" class="card stack"><strong>From ${lib.esc(p.purchase?.store || "that page")}</strong>
     ${rows.map(([k, l, v]) => `<label class="row"><input type="checkbox" name="field" value="${k}" checked> <span class="hint" style="width:110px">${l}</span><span>${lib.esc(v)}</span></label>`).join("")}
     ${(p.images || []).length ? `<div class="preview-imgs">${p.images.map((url, i) => `<label><img src="${lib.esc(url)}" alt="Imported photo ${i + 1}"><input type="checkbox" name="image" value="${i}" checked aria-label="Use photo ${i + 1}"></label>`).join("")}</div>` : `<span class="hint">No photos found on the page.</span>`}

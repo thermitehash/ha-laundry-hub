@@ -266,6 +266,8 @@ function freshReview(ctx, card, extra = {}) {
   return {
     cardId: card.id, orderKey: card.order_key || null, step: reviewStepFor(ctx),
     ...prefillFrom(card.review_fields), later: false, busy: false, added: 0, touched: [], ...extra, owner,
+    // v0.3.18: structured pickers when the server offers them.
+    ...(ctx.mods.review.enabled(ctx, card) ? ctx.mods.review.initial(card) : { sv: null }),
   };
 }
 
@@ -305,15 +307,18 @@ function purchaseReview(ctx) {
     body = `<div class="card stack" data-section="review-owner"><strong>Whose is it?</strong>
         <div class="chips wrap" role="group">${people.map(([id, name]) => `<button type="button" class="chip tall" data-act="reviewOwner" data-owner="${lib.esc(id)}" aria-pressed="${(r.owner || "") === id}">${lib.esc(name)}</button>`).join("")}</div></div>
       <button type="button" class="btn block primary" data-act="reviewStep" data-step="details">Next</button>`;
+  } else if (r.step === "details" && r.sv) {
+    body = ctx.mods.review.detailsStep(ctx, r, c, steps);
   } else if (r.step === "details") {
     const input = (k, label, max, ph = "") => `<label class="field"><span class="row" style="gap:6px">${label}${badge(k)}</span><input class="input" name="${k}" maxlength="${max}" value="${lib.esc(r[k] || "")}" placeholder="${lib.esc(ph)}"></label>`;
     body = `<form class="card stack" data-section="review-details" data-submit="reviewDetails">
         ${input("name", "Name", 100)}${input("brand", "Brand", 60)}${input("size", "Size", 20, "e.g. M Tall, 32x30, 8.5 W")}
-        ${input("color", "Colour", 40)}${input("material", "Material", 80, "e.g. 100% cotton")}${input("care", "Care", 200, "e.g. machine wash cold")}
+        ${input("color", "Color", 40)}${input("material", "Material", 80, "e.g. 100% cotton")}${input("care", "Care", 200, "e.g. machine wash cold")}
         <button class="btn block primary">Next</button></form>
       ${steps[0] === "details" ? "" : `<button type="button" class="btn block" data-act="reviewStep" data-step="owner">Back</button>`}`;
   } else if (r.step === "care") {
     body = `<form class="card stack" data-section="review-care" data-submit="reviewCare">
+        ${r.sv ? ctx.mods.review.careSymbols(ctx, r) : ""}
         <span class="row" style="gap:6px"><span class="sub">Wash bin</span>${badge("wash_bin")}</span>${chipRowOf("wash_bin", data.wash_bins)}
         <span class="row" style="gap:6px"><span class="sub">Dry type</span>${badge("dry_type")}</span>${chipRowOf("dry_type", data.dry_types)}
         <label class="check"><input type="checkbox" name="later" ${r.later ? "checked" : ""}> Decide care later</label>
@@ -321,7 +326,7 @@ function purchaseReview(ctx) {
       <button type="button" class="btn block" data-act="reviewStep" data-step="details">Back</button>`;
   } else {
     body = `<div class="card stack" data-section="review-finish"><strong>Add it to the closet</strong>
-        <span class="hint">${lib.esc(r.name || "")} · ${lib.esc(ctx.personName(r.owner) || "No owner")} · size ${lib.esc(r.size || "not set")} · ${r.later ? "care later" : lib.esc([r.wash_bin ? ctx.zoneName(r.wash_bin) : "suggested bin", r.dry_type ? ctx.zoneName(r.dry_type) : "suggested drying"].join(" · "))}</span></div>
+        <span class="hint">${lib.esc(r.name || "")} · ${lib.esc(ctx.personName(r.owner) || "No owner")} · size ${lib.esc((r.sv ? ctx.mods.review.sizeLabel(data.review_vocabulary, r.sv.size) : r.size) || "not set")} · ${r.later ? "care later" : lib.esc([r.wash_bin ? ctx.zoneName(r.wash_bin) : "suggested bin", r.dry_type ? ctx.zoneName(r.dry_type) : "suggested drying"].join(" · "))}</span></div>
       <button type="button" class="btn block primary" data-act="reviewAdd" data-tag="1" ${r.busy ? "disabled" : ""}>Tag it now</button>
       <button type="button" class="btn block" data-act="reviewAdd" ${r.busy ? "disabled" : ""}>Wardrobe only</button>
       <button type="button" class="btn block" data-act="reviewStep" data-step="care">Back</button>`;
@@ -799,7 +804,7 @@ export const actions = {
     const r = ctx.state.review;
     const next = { ...r, step: "care" };
     const src = { ...(r.src || {}) };
-    for (const k of REVIEW_TEXT) {
+    for (const k of form.dataset.structured ? ["name", "brand"] : REVIEW_TEXT) {
       const v = String(fd.get(k) || "").trim();
       if (v !== (r[k] || "")) delete src[k]; // edited: no longer "from email"
       next[k] = v;
@@ -815,9 +820,13 @@ export const actions = {
     const care = r.later ? "later" : (r.wash_bin || r.dry_type)
       ? Object.fromEntries([["wash_bin", r.wash_bin], ["dry_type", r.dry_type]].filter(([, v]) => v))
       : "accept";
-    const fields = Object.fromEntries(["brand", "color", "material", "care"].map((k) => [k, r[k] || null]));
+    // v0.3.18: the pickers' values go as `review`; color, material and care
+    // text then come from them (the server writes the care words).
+    const text = r.sv ? ["brand"] : ["brand", "color", "material", "care"];
+    const fields = Object.fromEntries(text.map((k) => [k, r[k] || null]));
     if (r.name) fields.name = r.name;
-    const payload = { card_id: r.cardId, care, size: r.size || null, fields };
+    const payload = { card_id: r.cardId, care, size: r.sv ? null : r.size || null, fields };
+    if (r.sv) payload.review = ctx.mods.review.payload(r);
     if (ctx.data.role !== "member") payload.owner = r.owner || null;
     ctx.update({ review: { ...r, busy: true } });
     const res = await ctx.ws("purchases/new_garment", payload);
