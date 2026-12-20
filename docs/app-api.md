@@ -497,7 +497,7 @@ one-line `summary`.
 
 ```json
 {"wash_bin": "…", "name": "Darks", "count": 12, "wash": {…}, "wash_summary": "Normal · Cold · Medium spin · Detergent standard",
- "notes": "Inside out; wash with like colours", "cycle_minutes": 60, "suggested": 1, "combo": true,
+ "notes": "Inside out; wash with like colors", "cycle_minutes": 60, "suggested": 1, "combo": true,
  "machine": {"count": 9, "garments": [ref], "heat": "low", "dryness": "normal", "minutes": 60,
              "label": "Low, Normal dry", "reason": "Low because of the Black leggings",
              "text": "Dry in machine: 9 (Low, Normal dry)"},

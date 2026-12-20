@@ -414,7 +414,7 @@ async def test_look_call_retried_then_logged(caplog: pytest.LogCaptureFixture) -
     with patch.object(extract, "_ask", AsyncMock(side_effect=RuntimeError("busy"))):
         rows = await extract._look(None, "ai_task.x", "p", ["Vest"], None)
     assert rows == [{}]
-    assert "Couldn't read colour and size" in caplog.text
+    assert "Couldn't read color and size" in caplog.text
 
     answers = [RuntimeError("busy"), {"items": [{"name": "Vest", "colour": "Green"}]}]
 

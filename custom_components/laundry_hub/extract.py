@@ -657,7 +657,7 @@ async def _look(
             if ai_schema.is_schema_error(err):
                 break  # the same structure is refused again: don't retry
     _LOGGER.warning(
-        "Couldn't read colour and size from an order email (%s); the review "
+        "Couldn't read color and size from an order email (%s); the review "
         "will ask for them",
         type(last).__name__,
     )
