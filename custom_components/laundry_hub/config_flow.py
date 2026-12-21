@@ -34,6 +34,7 @@ from .const import (
     CONF_NAME,
     CONF_NOTIFY_TARGET,
     CONF_ORDER,
+    CONF_OUTFIT_DISPLAYS,
     CONF_PILE_STATIONS,
     CONF_PURCHASE_ARCHIVE_DAYS,
     CONF_PURCHASE_BACKFILL,
@@ -449,12 +450,13 @@ class LaundryHubOptionsFlow(OptionsFlow):
                 "email_options",
                 "email_check",
                 "email_disconnect",
+                "outfit_displays",
             ]
             hub = self._hub
             if hub is not None and hub.purchases.unreadable():
                 options.insert(5, "email_retry")
         else:
-            options = ["settings", "email_account"]
+            options = ["settings", "email_account", "outfit_displays"]
         return self.async_show_menu(
             step_id="init",
             menu_options=options,
@@ -504,10 +506,9 @@ class LaundryHubOptionsFlow(OptionsFlow):
             options, errors = validate_settings(self.hass, user_input)
             if not errors:
                 options = {**self._purchase_options(), **options}
-                if CONF_USER_OWNERS in self.config_entry.options:
-                    options[CONF_USER_OWNERS] = self.config_entry.options[
-                        CONF_USER_OWNERS
-                    ]
+                for kept in (CONF_USER_OWNERS, CONF_OUTFIT_DISPLAYS):
+                    if kept in self.config_entry.options:
+                        options[kept] = self.config_entry.options[kept]
                 if options[CONF_APP_ACCESS] == ACCESS_HOUSEHOLD:
                     self._pending_settings = options
                     return await self.async_step_app_people()
@@ -561,6 +562,48 @@ class LaundryHubOptionsFlow(OptionsFlow):
             )
         return self.async_show_form(
             step_id="app_people", data_schema=vol.Schema(fields)
+        )
+
+    async def async_step_outfit_displays(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """v0.3.23: which people each wall display's login may show outfits for."""
+        users = [
+            u
+            for u in await self.hass.auth.async_get_users()
+            if not u.system_generated and u.is_active and not u.is_admin
+        ]
+        keys: list[tuple[str, str]] = []
+        used: set[str] = set()
+        for user in sorted(users, key=lambda u: (u.name or "").lower()):
+            key = (user.name or "User").strip() or "User"
+            if key in used:
+                key = f"{key} ({user.id[:6]})"
+            used.add(key)
+            keys.append((key, user.id))
+        if user_input is not None:
+            grants = {
+                user_id: [str(p) for p in user_input.get(key) or []]
+                for key, user_id in keys
+                if user_input.get(key)
+            }
+            return self.async_create_entry(
+                data={**self.config_entry.options, CONF_OUTFIT_DISPLAYS: grants}
+            )
+        current: dict[str, Any] = self._current.get(CONF_OUTFIT_DISPLAYS) or {}
+        fields: dict[Any, Any] = {}
+        for key, user_id in keys:
+            people = current.get(user_id) or []
+            marker = (
+                vol.Optional(key, description={"suggested_value": people})
+                if people
+                else vol.Optional(key)
+            )
+            fields[marker] = selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="person", multiple=True)
+            )
+        return self.async_show_form(
+            step_id="outfit_displays", data_schema=vol.Schema(fields)
         )
 
     def _purchase_options(self) -> dict[str, Any]:

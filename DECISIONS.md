@@ -1,3 +1,17 @@
+# Decisions (v0.3.23)
+
+Outfit card for the master bath display (Heather 2026-12-21: "add outfit suggestion tab to master bathroom, should run custom card from laundry hub that shows current suggested outfit"; mockup approved the same day: "sounds good"). Choices made without asking. Each line: decision, then reason.
+
+1. **Display access is granted on the server, per login, in Configure → Outfit displays**, not by the card's own `people` list. A card's config is written in the browser, so trusting it would let any login read anyone's outfits. The grant covers only outfit suggestions, their answers and the photos of the garments in them (current suggestions only), and works with App access "admins".
+2. **The card loads on every dashboard via `add_extra_js_url`**, so there is no Lovelace resource to add or keep in step with the version (the URL carries `?v=`).
+3. **The card shows the stored suggestion** and only makes one (local ranking, no AI) when there is none or it is out of date. Loading the card never costs an AI call; the morning push and the panel's Suggest again still use the AI.
+4. **One chosen outfit per person per day.** Wear this on another outfit clears the earlier "chosen" mark, in the panel too, so "Change" means change. Garments keep their "chosen at" time.
+5. **No live push to the card; it reloads every 2 minutes and when the screen wakes.** The live subscription is members-only, and a display login isn't a member.
+6. **People the screen may not show are listed in one line under the card**, not as empty columns, so a missing grant is obvious without wasting space.
+7. **Temperatures follow Home Assistant's unit system** (°F on Woodbine); the server keeps °C.
+8. **No visual card editor yet.** YAML config is three lines; the card picker still lists it with a two-person stub.
+9. **No iOS counterpart:** the card is for dashboards; the phone already has suggestions. API additions are behind `outfit_card`; api_version stays 1.
+
 # Decisions (v0.3.22)
 
 Link import from Blauer (Heather's report 2026-12-21: "Laundry hub couldn't read this site to import", a blauer.com product link). Choices made without asking. Each line: decision, then reason.

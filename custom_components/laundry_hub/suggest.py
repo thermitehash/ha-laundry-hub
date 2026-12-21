@@ -892,6 +892,11 @@ class Suggester:
             else:
                 state["chosen_at"] = now.isoformat()
             garment.suggest_state = state
+        if response == "wear":
+            # v0.3.23: one chosen outfit at a time ("Change" on the card).
+            for other in answer.get("outfits", []):
+                if other is not found and other.get("response") == "wear":
+                    other.pop("response", None)
         found["response"] = response
         self._save(owner)
         self.hub.catalog.schedule_save()

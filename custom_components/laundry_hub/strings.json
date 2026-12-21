@@ -56,10 +56,12 @@
           "email_options": "Purchase emails: check interval and cleanup",
           "email_check": "Purchase emails: check now",
           "email_disconnect": "Purchase emails: disconnect",
-          "email_retry": "Purchase emails: retry emails that couldn't be read"
+          "email_retry": "Purchase emails: retry emails that couldn't be read",
+          "outfit_displays": "Outfit displays"
         },
         "menu_option_descriptions": {
-          "email_account": "Connect an email account, or change its app password."
+          "email_account": "Connect an email account, or change its app password.",
+          "outfit_displays": "Let a wall screen's login show chosen people's outfit suggestions."
         },
         "description": "Purchase emails: {status}"
       },
@@ -158,6 +160,10 @@
       "app_people": {
         "title": "App access: people",
         "description": "Choose which person each Home Assistant user is. Members see, tap and edit only that person's garments. Leave a user empty to give them no garments. A user linked to a person in Settings → People starts with that person."
+      },
+      "outfit_displays": {
+        "title": "Outfit displays",
+        "description": "For a wall screen signed in as its own Home Assistant user (not an administrator), pick whose outfit suggestions its Laundry Hub outfit card may show. That login can then see and answer those people's suggestions and their garment photos, and nothing else in Laundry Hub. Leave a user empty for no access."
       }
     },
     "error": {

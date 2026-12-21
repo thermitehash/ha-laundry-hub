@@ -783,6 +783,25 @@ only be removed when unused.
 - `garment/set_location` and `garment/create` take any closet id (the schema no longer lists them;
   unknown ones give `invalid_location`).
 
+## Outfit card and outfit displays (0.3.23, capability `outfit_card`)
+
+For the dashboard card; the app doesn't need these.
+
+- `outfit_card {people: [person ids, 1–6]}` (outfit) → `{enabled, people: [{owner, allowed,
+  name?, answer?, garments?}]}`. `answer` is the stored suggestion (as `suggest/get` returns it),
+  made on the spot with local ranking when there is none or it is out of date. `garments` maps
+  each garment id in it to `{id, name, thumb}` (a signed thumbnail URL or null). A person the
+  caller may not see comes back as `{owner, allowed: false}`. Wardrobe off: `{enabled: false,
+  people: []}`.
+- `outfit_card/respond {owner, outfit_id, response: "wear"|"skip"}` (outfit) → `{outfit}`;
+  `unauthorized` for a person the caller may not see.
+- Policy **outfit**: any signed-in user; per person, admins see everyone, a member their own
+  owner, and a login listed in the `outfit_displays` option (`{user_id: [person ids]}`, set in
+  Configure → Outfit displays) its people, even with App access "admins". Such a login may also
+  load the photos of the garments in its people's current suggestions, and nothing else.
+- From 0.3.23, `wear` on an outfit clears `response: "wear"` from that person's other outfits
+  (one chosen outfit at a time), for `suggest/respond` too.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

@@ -16,6 +16,12 @@ Roles:
 
 Every websocket command declares a ``Policy``; ``check()`` enforces it. HTTP
 photo views use ``can_see_garment`` / ``can_edit_garment``.
+
+v0.3.23: an **outfit display** is an HA user (usually a wall screen's login,
+not linked to a person) listed in the "Outfit displays" option with the
+people it may show. It may read and answer those people's outfit
+suggestions, and load the photos of the garments in them. Nothing else, and
+it doesn't need App access "household".
 """
 
 from __future__ import annotations
@@ -28,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_APP_ACCESS, CONF_USER_OWNERS
+from .const import CONF_APP_ACCESS, CONF_OUTFIT_DISPLAYS, CONF_USER_OWNERS
 
 if TYPE_CHECKING:
     from homeassistant.auth.models import User
@@ -62,6 +68,7 @@ class Policy(StrEnum):
     TAP = "tap"  # admins, or a member (own garments for actions)
     ENROL = "enrol"  # admins, or a member creating a garment for themselves
     PURCHASE = "purchase"  # admins, or a member acting on a card assigned to them
+    OUTFIT = "outfit"  # signed in; the handler checks each person (v0.3.23)
 
 
 class Forbidden(HomeAssistantError):
@@ -76,6 +83,7 @@ class Caller:
     is_admin: bool
     owner: str | None
     household: bool
+    display_owners: tuple[str, ...] = ()  # v0.3.23: outfit display grants
 
     @property
     def role(self) -> str:
@@ -120,7 +128,24 @@ def caller_for(hub: LaundryHub, user: User | None) -> Caller:
         is_admin=bool(user.is_admin),
         owner=owner_for(hub, user.id),
         household=app_access(hub) == ACCESS_HOUSEHOLD,
+        display_owners=display_owners_for(hub, user.id),
     )
+
+
+def display_owners_for(hub: LaundryHub, user_id: str | None) -> tuple[str, ...]:
+    """The people an outfit display user may show (v0.3.23)."""
+    if not user_id:
+        return ()
+    grants: dict[str, Any] = hub.options.get(CONF_OUTFIT_DISPLAYS) or {}
+    people = grants.get(user_id) or []
+    return tuple(str(p) for p in people if isinstance(p, str) and p)
+
+
+def may_see_outfits(caller: Caller, owner: str) -> bool:
+    """Admins: anyone. A display: its people. A member: themselves."""
+    if caller.is_admin or owner in caller.display_owners:
+        return True
+    return caller.household and caller.owner is not None and caller.owner == owner
 
 
 def can_see_garment(caller: Caller, garment: Garment) -> bool:
@@ -191,6 +216,10 @@ def check(caller: Caller, policy: Policy, hub: LaundryHub, msg: dict[str, Any]) 
     """Raise Forbidden unless the caller may run this command."""
     if caller.is_admin:
         return
+    if policy is Policy.OUTFIT:
+        if caller.user_id is None:
+            raise _deny()
+        return  # per person, in the handler (may_see_outfits)
     if not caller.household:
         raise _deny("Laundry Hub is limited to administrators")
     if policy is Policy.ADMIN:

@@ -167,6 +167,30 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 - With an AI Task entity, the AI only sees garment names and descriptions: never photos,
   fit, weight or measurements.
 
+### Outfit card on a dashboard (v0.3.23)
+
+A dashboard card shows today's suggested outfit for one or more people, one column each,
+with **Wear this**, **Skip**, **Another idea** (the next of the three) and **Change** after
+choosing. It shows the suggestion Laundry Hub already made (the morning one, refreshed when
+the weather changes) and only makes one when there is none for today. Nothing to install:
+the card loads with Laundry Hub.
+
+```yaml
+type: custom:laundry-outfit-card
+people:
+  - person.heather_smith
+  - person.jenna_smith
+full_height: true   # optional: fill a panel view (wall displays)
+```
+
+**Wall screens with their own login:** a screen signed in as a non-admin user that isn't a
+person can't see anyone's outfits until you allow it. In **Configure → Outfit displays**, pick
+the people for that user. It can then see and answer only those people's suggestions and the
+photos of the garments in them, nothing else in Laundry Hub, whatever App access is set to.
+Administrators see everyone; household members see themselves.
+
+![Outfit card, wall display](docs/screenshots/outfit-card/outfit-card-wide-light.png)
+
 ## Try-ons and returns (v0.3.2)
 
 - **Tried — returning** on a purchase card, **Returned it** on a garment (its tag is
