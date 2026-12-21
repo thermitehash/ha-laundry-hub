@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
+from .closets import is_closet
 from .const import (
     CLOSET_STATIONS,
     CONF_STATION_ROLES,
@@ -164,7 +165,7 @@ class WearTracker:
         """
         if self.role(station) == ROLE_PILE:
             return self._pile_tap(garment, station, now)
-        if station in CLOSET_STATIONS:
+        if is_closet(station):
             if (
                 garment.state == STATE_PUT_AWAY
                 and garment.location == station

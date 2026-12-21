@@ -204,7 +204,7 @@ function stepBasics(ctx) {
   if (f.owner === undefined && data.me) f.owner = data.me;
   const bin = f.wash_bin || data.wash_bins[0]?.id;
   const dry = f.dry_type || lastDry(bin) || data.dry_types[0]?.id;
-  const loc = f.location ?? (["closet_1", "closet_2"].includes(add.seenAt) ? add.seenAt : "");
+  const loc = f.location ?? (lib.closetIds().includes(add.seenAt) ? add.seenAt : "");
   if (!data.wash_bins.length || !data.dry_types.length) {
     return `<div class="card">Add at least one wash bin and one dry type under Settings → Devices &amp; services → Laundry Hub.</div>`;
   }
@@ -221,8 +221,8 @@ function stepBasics(ctx) {
     <div class="field">Dry type<div class="chips wrap" role="group" aria-label="Dry type">${data.dry_types.map((d) => `
       <button type="button" class="chip tall" data-act="pick" data-field="dry_type" data-value="${d.id}" aria-pressed="${dry === d.id}">${lib.esc(d.name)}</button>`).join("")}</div></div>
     ${add.noTag ? `<span class="hint">Without a tag, its laundry state is set by hand from the garment ("To laundry", "Clean / put away"). You can attach a tag later.</span>` : `<details class="more" ${loc ? "open" : ""}><summary>Location (optional)</summary>
-      <div class="chips wrap">${[["", "Not placed yet"], ["closet_1", "Closet 1"], ["closet_2", "Closet 2"]].map(([v, l]) => `
-        <button type="button" class="chip tall" data-act="pick" data-field="location" data-value="${v}" aria-pressed="${loc === v}">${l}</button>`).join("")}</div></details>`}
+      <div class="chips wrap">${[["", "Not placed yet"], ...lib.closets().map((c) => [c.id, c.name])].map(([v, l]) => `
+        <button type="button" class="chip tall" data-act="pick" data-field="location" data-value="${lib.esc(v)}" aria-pressed="${loc === v}">${lib.esc(l)}</button>`).join("")}</div></details>`}
     <button class="btn primary block" ${add.busy ? "disabled" : ""}>${ctx.wardrobe ? "Next" : "Save garment"}</button>
   </form>`;
 }
@@ -362,7 +362,7 @@ export const actions = {
     f.name = new FormData(form).get("name").toString().trim();
     const bin = f.wash_bin || data.wash_bins[0].id;
     const dry = f.dry_type || lastDry(bin) || data.dry_types[0].id;
-    const loc = add.noTag ? "" : f.location ?? (["closet_1", "closet_2"].includes(add.seenAt) ? add.seenAt : "");
+    const loc = add.noTag ? "" : f.location ?? (ctx.lib.closetIds().includes(add.seenAt) ? add.seenAt : "");
     add.busy = true;
     ctx.render();
     const payload = { name: f.name, wash_bin: bin, dry_type: dry, owner: f.owner || null, location: loc || null };

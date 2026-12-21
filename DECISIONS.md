@@ -1,3 +1,21 @@
+# Decisions (v0.3.19)
+
+In-app add, rename and delete for closets and wash bins (Heather's request 2026-12-21, mockup approved the same day). Choices made without asking. Each line: decision, then reason.
+
+1. **"Basket types" means wash bins.** Dry types keep their current management (Home Assistant's integration page); the server commands accept both types, so the app can add them later without a server change.
+2. **Closets are stored data, not tap stations.** The two existing closets keep the ids `closet_1` and `closet_2`, so stored garments, phone actions and the stations keep working. New closets get `closet_<ulid>`, and every closet id starts with `closet_`, which is how stored data is checked without loading the list first.
+3. **Stations stay fixed.** A tap at the `closet_1` or `closet_2` station puts away in the closet with that id. When that closet was deleted, it puts away in the first closet rather than refusing the tap. Woodbine has no stations set up, so there was no need for a station picker per closet.
+4. **Deleting asks where the garments go, then confirms.** A closet's choices are the other closets or "Not put away" (tagged: clean at the laundry, the v0.3.9 state; untagged: clean, place unknown). A bin's choices are the other bins. Without a choice the server refuses a closet or bin that holds garments. The last closet and the last bin of each type can't be deleted.
+5. **A bin's garments move whatever their state**, including those in the wash now (they're shown under the new bin). Learned care rules and pending care suggestions that pointed at the deleted bin point at the new one.
+6. **Renaming a bin pins its washer settings first.** Default settings follow a bin's name ("Towels" defaults to hot), so a rename would otherwise change how it washes.
+7. **A new bin copies the washer settings of a bin you pick** (the first bin by default), so it starts from something sensible.
+8. **Closet count sensors follow the closets.** One per closet, named after it ("Hall closet count"), added and removed with the closet. Existing entity ids don't change on rename.
+9. **Closet names:** 1 to 40 characters, unique (ignoring case), spaces tidied. Same rules for new bin names.
+10. **Untagged garments:** `garment/manual_state` takes an optional `closet` with `put_away`, so the app's Move row can put one in a closet. `garment/set_location` already worked for admins.
+11. **API:** additive behind `manage_closets` and `manage_bins`; api_version stays 1. `data` adds `closets`; `changes` adds `closets` and a `closet` tombstone kind (older apps skip unknown kinds). `zone/remove` now answers `{moved}` instead of null. Services take a closet id or name.
+12. **Panel:** Closets and Add closet / Add wash bin live in Settings next to the wash bins, with the same delete flow as the app (choose, then confirm), so both match.
+13. **Found and fixed:** a restart turned "Clean (to put away)" garments into "Not placed" (the load-time repair only knew closets). It now keeps them.
+
 # Decisions (v0.3.18)
 
 Review suggestions, structured pickers and care symbols (mockups approved by Heather on 2026-12-20). Choices made without asking. Each line: decision, then reason.

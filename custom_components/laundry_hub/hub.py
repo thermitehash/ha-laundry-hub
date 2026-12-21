@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 import re
+from types import MappingProxyType
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
@@ -27,9 +28,9 @@ from homeassistant.util.ulid import ulid_now
 from . import flow, review, taxonomy
 from .access import Caller, Forbidden, can_see_garment
 from .care import TO_CONFIRM, CareAdvisor
+from .closets import ClosetError, Closets, is_closet
 from .const import (
     CHECK_FIRMWARE,
-    CLOSET_STATIONS,
     CONF_COLOR,
     CONF_FEEDBACK_TIMEOUT,
     CONF_FLASH_DURATION,
@@ -101,7 +102,6 @@ BASE_VIEW_KEYS = (
 )  # fmt: skip
 MISSING_REFRESH = timedelta(hours=1)
 OUTING_CHECK = timedelta(minutes=15)  # "out 4 h without a closet return = worn"
-LOCATIONS = (*CLOSET_STATIONS, STATE_IN_WASH, STATE_DRYING)
 LINK_WINDOW = timedelta(minutes=2)  # "Attach tag": the next unknown tap links
 # How much a manually set state is trusted as it ages (v0.2.8). Station taps
 # are trusted fully; a hand-set state is fresh for FRESH_FOR, then fades to
@@ -113,6 +113,7 @@ UNKNOWN_WEIGHT = 0.5  # an untagged garment nobody has updated yet
 MAX_WEAR_LOG = 1000  # oldest wears are dropped beyond this
 # Availability for outfit ranking (v0.2.8 foundation; no UI until v0.3).
 AVAILABILITY = {STATE_PUT_AWAY: 1.0, "new": 0.6, STATE_IN_WASH: 0.0, STATE_DRYING: 0.0}
+ZONE_NAME_MAX = 40  # v0.3.19 in-app add / rename
 WORN_AVAILABILITY = 0.3  # worn and not yet back in the laundry or closet
 NEUTRAL = 0.5  # what an untrusted state fades towards
 RECENTLY_WORN = timedelta(days=2)
@@ -274,6 +275,7 @@ class LaundryHub:
         self.care = CareAdvisor(self)  # v0.3.7
         self.laundry = Laundry(self)  # v0.3.8 settings, washer, loads
         self._daily_done: str | None = None
+        self.closets = Closets(self)  # v0.3.19
         self.revs = RevTracker(self)
 
     # --- settings ------------------------------------------------------
@@ -344,6 +346,7 @@ class LaundryHub:
         await self.catalog.async_load()
         self.suggest.load()  # v0.3.5: the latest suggestions survive a restart
         self._repair_dangling_zones()
+        self._repair_dangling_closets()
         self.revs.sync()
         self.entry.async_create_background_task(
             self.hass,
@@ -377,6 +380,26 @@ class LaundryHub:
         await self.purchases.async_unload()
         await self.flash.async_stop()
         await self.catalog.async_flush()
+
+    def _repair_dangling_closets(self) -> None:
+        """v0.3.19: garments in a closet that no longer exists go to the first."""
+        known = set(self.closets.ids())
+        first = self.closets.ids()[0]
+        changed = False
+        for garment in self.catalog.garments.values():
+            if is_closet(garment.location) and garment.location not in known:
+                if garment.state == STATE_PUT_AWAY:
+                    _LOGGER.warning(
+                        "Garment %s was in a deleted closet; moved to %s",
+                        garment.name,
+                        self.closets.name(first),
+                    )
+                    garment.location = first
+                else:
+                    garment.location = None
+                changed = True
+        if changed:
+            self.catalog.schedule_save()
 
     def _repair_dangling_zones(self) -> None:
         """Fix garments whose zone vanished while HA was not running.
@@ -692,10 +715,10 @@ class LaundryHub:
                 self.wear.outing_wear(garment, station=None)
             closet = (garment.outing or {}).get("from")
             target = STATE_PUT_AWAY
+            first = self.closets.ids()[0]
             location = (
-                closet if garment.tagged and closet in CLOSET_STATIONS
-                else (CLOSET_STATIONS[0] if garment.tagged else None)
-            )  # fmt: skip
+                self.closets.for_station(str(closet)) if is_closet(closet) else first
+            ) if garment.tagged else None  # fmt: skip
         else:
             raise validation_error("invalid_action", f"{action} isn't a pile action")
         garment.state, garment.location = target, location
@@ -895,6 +918,9 @@ class LaundryHub:
 
         garment.state = decision.new_state
         garment.location = decision.location
+        if decision.new_state == STATE_PUT_AWAY and is_closet(decision.location):
+            # v0.3.19: a station whose closet was deleted puts away in the first.
+            garment.location = self.closets.for_station(str(decision.location))
         self.wear.after_state_change(garment, decision.new_state, decision.changed)
         if (
             decision.new_state == STATE_IN_WASH
@@ -1100,7 +1126,7 @@ class LaundryHub:
             else [garment.wash_bin]
         )
         return [
-            *(f"put_away:{closet}" for closet in CLOSET_STATIONS),
+            *(f"put_away:{closet}" for closet in self.closets.ids()),
             *(f"in_wash:{b}" for b in bins),
             f"drying:{garment.dry_type}",
             "wore",
@@ -1216,12 +1242,20 @@ class LaundryHub:
 
     # --- untagged garments and tag linking (v0.2.8) --------------------
 
-    def set_manual_state(self, garment: Garment, action: str) -> Garment:
+    def set_manual_state(
+        self, garment: Garment, action: str, *, closet: str | None = None
+    ) -> Garment:
         """Change an untagged garment's laundry state by hand.
 
         ``to_laundry`` → in the wash, ``put_away`` → clean and put away. The
-        location stays unknown (None): a station never saw it.
+        location stays unknown (None) unless ``closet`` names where it was put
+        (v0.3.19: untagged garments can be moved between closets by hand).
         """
+        if closet is not None and action != "put_away":
+            raise validation_error(
+                "invalid_action", "Only put_away takes a closet", action=action
+            )
+        target = self._closet_ref(closet) if closet is not None else None
         if garment.tagged:
             raise validation_error(
                 "garment_has_tag", "Tap its tag at a station to change its state"
@@ -1233,7 +1267,7 @@ class LaundryHub:
             )
         now = dt_util.utcnow()
         garment.state = states[action]
-        garment.location = None
+        garment.location = target
         garment.out_since = None
         garment.state_source = "manual"
         garment.state_updated = now
@@ -1653,16 +1687,22 @@ class LaundryHub:
         key = err.translation_key
         return validation_error(key, messages.get(key, str(err)), uid=err, garment=err)
 
+    def _closet_ref(self, ref: str) -> str:
+        """A closet id from an id or name (validation error if unknown)."""
+        try:
+            return str(self.closets.resolve(ref)["id"])
+        except ClosetError as err:
+            raise validation_error(
+                "invalid_location", f"Invalid location: {ref}", location=ref
+            ) from err
+
     def _location_state(self, location: str | None) -> tuple[str, str | None]:
         if location in (None, ""):
             return STATE_NEW, None
-        if location in CLOSET_STATIONS:
-            return STATE_PUT_AWAY, location
         if location in (STATE_IN_WASH, STATE_DRYING):
             return location, STATION_LAUNDRY
-        raise validation_error(
-            "invalid_location", f"Invalid location: {location}", location=location
-        )
+        # v0.3.19: any closet, by id (or by name, for services).
+        return STATE_PUT_AWAY, self._closet_ref(str(location))
 
     def enroll(
         self,
@@ -1695,7 +1735,12 @@ class LaundryHub:
         dry_zone = (
             self.resolve_zone(dry_type, SUBENTRY_DRY_TYPE) if dry_type else dries[0]
         )
-        state, loc = self._location_state(location)
+        # A new garment starts in a closet or nowhere (v0.3.19: any closet).
+        state, loc = (
+            (STATE_PUT_AWAY, self._closet_ref(location))
+            if location
+            else (STATE_NEW, None)
+        )
         try:
             garment = self.catalog.add(
                 uid=norm_uid,
@@ -1900,11 +1945,107 @@ class LaundryHub:
             )
         return zone
 
-    def remove_zone(self, zone_id: str) -> None:
-        """Remove a wash bin / dry type subentry if unused."""
-        zone = self.check_zone_removable(zone_id)
+    def remove_zone(self, zone_id: str, move_to: str | None = None) -> int:
+        """Remove a wash bin / dry type subentry.
+
+        v0.3.19: with ``move_to`` (another zone of the same type), every
+        garment using it moves there first, garments in the wash included, and
+        learned care rules and pending care suggestions follow. Without it the
+        zone must be unused. Returns how many garments moved.
+        """
+        zone = self.resolve_zone(zone_id)
+        if len(self.zones_of(zone.type)) <= 1:
+            raise validation_error(
+                "last_zone", f"Keep at least one besides {zone.name}", name=zone.name
+            )
+        moved = 0
+        if move_to is not None:
+            target = self.resolve_zone(move_to, zone.type)
+            if target.id == zone.id:
+                raise validation_error(
+                    "zone_move_same", "Choose a different one to move them to"
+                )
+            moved = self.reassign(zone.type, target.id, None, zone.id)
+            self.care.remap_zone(zone.id, target.id)
+        zone = self.check_zone_removable(zone.id)
         ir.async_delete_issue(self.hass, DOMAIN, f"zone_restored_{zone.id}")
+        self.catalog.zone_settings.pop(zone.id, None)
+        self.catalog.schedule_save()
         self.hass.config_entries.async_remove_subentry(self.entry, zone.id)
+        return moved
+
+    def _zone_name(self, zone_type: str, name: Any, zone_id: str | None = None) -> str:
+        text = " ".join(str(name or "").split())
+        if not text or len(text) > ZONE_NAME_MAX:
+            raise validation_error(
+                "zone_name_invalid",
+                f"Names are 1 to {ZONE_NAME_MAX} characters",
+                max=ZONE_NAME_MAX,
+            )
+        for other in self.zones_of(zone_type):
+            if other.id != zone_id and other.name.casefold() == text.casefold():
+                raise validation_error(
+                    "zone_name_taken", f"{text} already exists", name=text
+                )
+        return text
+
+    def create_zone(
+        self,
+        zone_type: str,
+        name: Any,
+        color: list[int] | None = None,
+        copy_from: str | None = None,
+    ) -> str:
+        """v0.3.19: add a wash bin / dry type; returns its id.
+
+        ``copy_from`` (same type) copies that zone's washer/dryer settings.
+        """
+        text = self._zone_name(zone_type, name)
+        source = self.resolve_zone(copy_from, zone_type) if copy_from else None
+        existing = self.zones_of(zone_type)
+        sub = ConfigSubentry(
+            data=MappingProxyType(
+                {
+                    CONF_NAME: text,
+                    CONF_COLOR: list(color or (128, 128, 128)),
+                    CONF_LIGHT_ENTITY: None,
+                    CONF_ORDER: max((z.order for z in existing), default=-1) + 1,
+                }
+            ),
+            subentry_type=zone_type,
+            title=text,
+            unique_id=None,
+        )
+        if source is not None:
+            self.catalog.zone_settings[sub.subentry_id] = dict(
+                self.laundry.settings(source)
+            )
+            self.catalog.schedule_save()
+        self.hass.config_entries.async_add_subentry(self.entry, sub)
+        return sub.subentry_id
+
+    def update_zone(
+        self, zone_id: str, *, name: Any = None, color: list[int] | None = None
+    ) -> None:
+        """v0.3.19: rename a wash bin / dry type or change its color.
+
+        A zone's default settings follow its name, so its current settings
+        are kept first: renaming never changes how it washes or dries.
+        """
+        zone = self.resolve_zone(zone_id)
+        sub = self.entry.subentries[zone.id]
+        data = dict(sub.data)
+        title = sub.title
+        if name is not None:
+            title = self._zone_name(zone.type, name, zone.id)
+            data[CONF_NAME] = title
+            self.catalog.zone_settings[zone.id] = dict(self.laundry.settings(zone))
+            self.catalog.schedule_save()
+        if color is not None:
+            data[CONF_COLOR] = list(color)
+        self.hass.config_entries.async_update_subentry(
+            self.entry, sub, data=data, title=title
+        )
 
     async def async_flash_zone(self, zone_ref: str) -> bool:
         """Flash a zone's light (test button)."""
@@ -2132,6 +2273,10 @@ class LaundryHub:
                 if g.lifecycle == DRAFT
             ],
             "wash_bins": [self.zone_view(z) for z in self.zones_of(SUBENTRY_WASH_BIN)],
+            "closets": [  # v0.3.19
+                self.revs.stamp("closet", c["id"], v)
+                for c, v in zip(self.closets.items, self.closets.views(), strict=True)
+            ],
             "dry_types": [self.zone_view(z) for z in self.zones_of(SUBENTRY_DRY_TYPE)],
             "stations": list(STATIONS),
             "last_unknown": self.catalog.last_unknown,

@@ -371,3 +371,12 @@ div.zone-btn { cursor: default; }
 .care-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 10px; border-radius: var(--hub-radius-control); background: var(--app-accent-tint); color: var(--app-accent); }
 .care-summary .link { margin-left: auto; min-height: 32px; }
 .care-summary .mini { display: inline-flex; }
+/* v0.3.19: add rows, closet/bin delete, color picks. */
+.add-row { color: var(--app-accent); }
+.add-row .zone-line { gap: var(--hub-space-2); }
+.add-row svg { width: 20px; height: 20px; }
+.color-pick { display: inline-flex; cursor: pointer; }
+.color-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.swatch.big { width: 30px; height: 30px; border: 1px solid rgba(0, 0, 0, .15); }
+.color-pick input:checked + .swatch.big { outline: 3px solid var(--app-accent); outline-offset: 2px; }
+.color-pick input:focus-visible + .swatch.big { outline: 3px dashed var(--app-accent); outline-offset: 2px; }

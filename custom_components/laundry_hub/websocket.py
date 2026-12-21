@@ -27,10 +27,10 @@ from .access import (
     check,
     member_unknown_tags,
 )
+from .closets import ClosetError
 from .const import (
     API_VERSION,
     API_VERSIONS_SUPPORTED,
-    CLOSET_STATIONS,
     DOMAIN,
     MIN_CLIENT,
     PHOTO_TYPES,
@@ -44,7 +44,6 @@ from .const import (
 )
 from .photos import thumb_name
 from .schedule import DAY_TYPES, DELIVERY, SOURCES as SCHEDULE_SOURCES, WEEKDAYS
-from .services import LOCATION_CHOICES
 from .suggest import CONTEXTS as SUGGEST_CONTEXTS
 from .taxonomy import DESCRIPTION_FIELDS, LIFECYCLES, WEAR_FOR
 from .tryons import OUTCOMES as TRYON_OUTCOMES, REASONS as TRYON_REASONS
@@ -765,7 +764,7 @@ def ws_subscribe(
         vol.Required("dry_type"): _str,
         vol.Optional("owner"): _opt_str,
         vol.Optional("notes"): vol.Any(None, vol.All(str, vol.Length(max=1000))),
-        vol.Optional("location"): vol.Any(None, "", vol.In(CLOSET_STATIONS)),
+        vol.Optional("location"): vol.Any(None, "", _str),  # a closet id (v0.3.19)
     }
 )
 @websocket_api.async_response
@@ -802,6 +801,8 @@ async def ws_create(
         vol.Optional("if_revs"): _revs,
         vol.Required("garment_id"): _str,
         vol.Required("action"): vol.In(["to_laundry", "put_away"]),
+        # v0.3.19 (manage_closets): put away in this closet (else: clean, no closet).
+        vol.Optional("closet"): vol.Any(None, "", _str),
     }
 )
 @websocket_api.async_response
@@ -814,7 +815,7 @@ async def ws_manual_state(
 ) -> Any:
     """An untagged garment's quick actions: To laundry, Clean / put away."""
     garment = hub.resolve_garment(msg["garment_id"])
-    hub.set_manual_state(garment, msg["action"])
+    hub.set_manual_state(garment, msg["action"], closet=msg.get("closet") or None)
     return hub.garment_view(garment)
 
 
@@ -1033,7 +1034,7 @@ async def ws_delete(
         vol.Optional("if_rev"): _rev,
         vol.Optional("if_revs"): _revs,
         vol.Required("garment_id"): _str,
-        vol.Required("location"): vol.In(LOCATION_CHOICES),
+        vol.Required("location"): _str,  # a closet id, in_wash or drying
     }
 )
 @websocket_api.async_response
@@ -1080,6 +1081,8 @@ async def ws_reassign(
         vol.Optional("if_rev"): _rev,
         vol.Optional("if_revs"): _revs,
         vol.Required("zone_id"): _str,
+        # v0.3.19 (manage_bins): move its garments here first.
+        vol.Optional("move_to"): vol.Any(None, _str),
     }
 )
 @websocket_api.async_response
@@ -1090,9 +1093,167 @@ async def ws_zone_remove(
     msg: _Msg,
     hub: LaundryHub,
 ) -> Any:
-    """Remove an unused wash bin / dry type."""
-    hub.remove_zone(msg["zone_id"])
-    return None
+    """Remove a wash bin / dry type (unused, or after moving its garments)."""
+    moved = hub.remove_zone(msg["zone_id"], msg.get("move_to"))
+    return {"moved": moved}  # v0.3.19 (was null)
+
+
+_rgb = vol.All([vol.All(int, vol.Range(min=0, max=255))], vol.Length(min=3, max=3))
+_zone_name = vol.All(str, vol.Length(min=1, max=80))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/zone/create",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("zone_type"): vol.In([SUBENTRY_WASH_BIN, SUBENTRY_DRY_TYPE]),
+        vol.Required("name"): _zone_name,
+        vol.Optional("color"): _rgb,
+        vol.Optional("copy_from"): vol.Any(None, _str),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_zone_create(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.19 (manage_bins): add a wash bin / dry type.
+
+    Home Assistant reloads Laundry Hub after any bin change; clients see the
+    new zone in ``changes`` once it is back (a second or two).
+    """
+    zone_id = hub.create_zone(
+        msg["zone_type"], msg["name"], msg.get("color"), msg.get("copy_from")
+    )
+    return {"zone_id": zone_id}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/zone/update",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("zone_id"): _str,
+        vol.Optional("name"): _zone_name,
+        vol.Optional("color"): _rgb,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_zone_update(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.19 (manage_bins): rename a wash bin / dry type or change its color."""
+    hub.update_zone(msg["zone_id"], name=msg.get("name"), color=msg.get("color"))
+    return {"zone_id": msg["zone_id"]}
+
+
+def _closet_call(func: Callable[[], Any]) -> Any:
+    try:
+        return func()
+    except ClosetError as err:
+        raise hub_validation(err.key, str(err), **err.placeholders) from err
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/closet/create",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("name"): _zone_name,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_closet_create(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.19 (manage_closets): add a closet."""
+    closet = _closet_call(lambda: hub.closets.create(msg["name"]))
+    return hub.revs.stamp("closet", closet["id"], hub.closets.view(closet))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/closet/rename",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("closet_id"): _str,
+        vol.Required("name"): _zone_name,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_closet_rename(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.19 (manage_closets): rename a closet; garments stay put."""
+    closet = _closet_call(lambda: hub.closets.rename(msg["closet_id"], msg["name"]))
+    return hub.revs.stamp("closet", closet["id"], hub.closets.view(closet))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/closet/reorder",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("closet_ids"): vol.All([_str], vol.Length(min=1, max=50)),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_closet_reorder(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.19 (manage_closets): put closets in this order."""
+    _closet_call(lambda: hub.closets.reorder(msg["closet_ids"]))
+    return {"closets": hub.closets.views()}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/closet/delete",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("closet_id"): _str,
+        # Another closet's id, or "" for clean but not put away. Required
+        # when the closet holds garments.
+        vol.Optional("move_to"): vol.Any(None, str),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_closet_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.19 (manage_closets): move what's in a closet, then delete it."""
+    result = _closet_call(
+        lambda: hub.closets.delete(msg["closet_id"], msg.get("move_to"))
+    )
+    return {
+        "closet_id": result["closet"]["id"],
+        "moved": result["moved"],
+        "move_to": result["move_to"],
+    }
 
 
 @websocket_api.websocket_command(
@@ -3082,6 +3243,9 @@ def capabilities(hub: LaundryHub) -> list[str]:
     # v0.3.18: closet suggestions + brand from store in the review; the
     # structured pickers (size, color, material, fit & shape, care symbols).
     caps.extend(["review_suggestions", "structured_review", "care_symbols"])
+    # v0.3.19: add / rename / delete closets and wash bins (moving what's in
+    # them first); untagged garments can be put away in a chosen closet.
+    caps.extend(["manage_closets", "manage_bins"])
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -3164,16 +3328,24 @@ async def ws_changes(
             hidden.append(
                 {"id": cid, "kind": "purchase", "rev": meta["rev"], "deleted": True}
             )
+    closets = [  # v0.3.19
+        revs.stamp("closet", c["id"], hub.closets.view(c))
+        for cid in ids["closet"]
+        if (c := hub.closets.get(cid)) is not None
+    ]
     tombstones = revs.tombstones_since(since)
     if not caller.is_admin:
         tombstones = [
-            t for t in tombstones if t["kind"] in ("garment", "zone", "purchase")
+            t
+            for t in tombstones
+            if t["kind"] in ("garment", "zone", "purchase", "closet")
         ]
     return {
         "reset": False,
         "rev": revs.rev,
         "garments": garments,
         "zones": zones,
+        "closets": closets,
         "unknown_tags": unknown,
         "purchases": purchases,
         "deleted": sorted([*tombstones, *hidden], key=lambda t: t["rev"]),
@@ -3239,11 +3411,13 @@ async def ws_tap(
     return result
 
 
-def hub_validation(key: str, message: str) -> ServiceValidationError:
+def hub_validation(
+    key: str, message: str, **placeholders: Any
+) -> ServiceValidationError:
     """Shortcut for a translatable validation error."""
     from .hub import validation_error  # noqa: PLC0415
 
-    return validation_error(key, message)
+    return validation_error(key, message, **placeholders)
 
 
 ws_subscribe.laundry_policy = Policy.READ  # type: ignore[attr-defined]
@@ -3261,6 +3435,12 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_set_location,
         ws_reassign,
         ws_zone_remove,
+        ws_zone_create,  # v0.3.19
+        ws_zone_update,
+        ws_closet_create,
+        ws_closet_rename,
+        ws_closet_reorder,
+        ws_closet_delete,
         ws_zone_flash,
         ws_dismiss_unknown,
         ws_photo_upload,

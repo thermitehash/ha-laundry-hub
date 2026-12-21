@@ -8,8 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from .closets import is_closet
 from .const import (
-    CLOSET_STATIONS,
     EVENT_DRYING,
     EVENT_IN_WASH,
     EVENT_PUT_AWAY,
@@ -91,7 +91,7 @@ def decide(tap: TapInput) -> Decision:
     if tap.state not in STORED_STATES:
         raise InvalidTap(f"invalid garment state {tap.state!r}")
 
-    if tap.station in CLOSET_STATIONS:
+    if is_closet(tap.station):
         already_here = tap.state == STATE_PUT_AWAY and tap.location == tap.station
         return Decision(
             new_state=STATE_PUT_AWAY,

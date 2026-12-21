@@ -15,8 +15,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
+from .closets import clean_closets, default_closets, is_closet
 from .const import (
-    CLOSET_STATIONS,
     STATE_DRYING,
     STATE_IN_WASH,
     STATE_NEW,
@@ -40,7 +40,7 @@ _TOP_KEYS = frozenset(
     {
         "garments", "last_unknown", "unknown_tags", "quarantine", "owners",
         "stations", "purchases", "purchase_meta", "revs", "tryons", "care_rules",
-        "zone_settings", "washer", "load",
+        "zone_settings", "washer", "load", "closets",
     }
 )  # fmt: skip
 
@@ -122,12 +122,17 @@ def sanitize_garment(garment: Garment) -> list[str]:
         fixes.append(f"state {garment.state!r} -> new")
         garment.state, garment.location = STATE_NEW, None
     elif garment.state == STATE_WEARING:
-        if garment.location is not None and garment.location not in CLOSET_STATIONS:
+        if garment.location is not None and not is_closet(garment.location):
             fixes.append(f"wearing at {garment.location!r} -> out")
             garment.location = None
     elif untagged_unknown:
         pass  # v0.2.8: an untagged garment's location is honestly unknown
-    elif garment.state == STATE_PUT_AWAY and garment.location not in CLOSET_STATIONS:
+    elif (
+        garment.state == STATE_PUT_AWAY
+        and not is_closet(garment.location)
+        # v0.3.9: clean after a load, at the laundry, not put away yet.
+        and garment.location != STATION_LAUNDRY
+    ):
         fixes.append(f"put_away at {garment.location!r} -> new")
         garment.state, garment.location = STATE_NEW, None
     elif (
@@ -139,8 +144,10 @@ def sanitize_garment(garment: Garment) -> list[str]:
     elif garment.state == STATE_NEW and garment.location is not None:
         fixes.append(f"new with location {garment.location!r} -> none")
         garment.location = None
-    if garment.last_seen_station is not None and garment.last_seen_station not in (
-        STATIONS
+    if (
+        garment.last_seen_station is not None
+        and garment.last_seen_station not in STATIONS
+        and not is_closet(garment.last_seen_station)
     ):
         fixes.append(f"last_seen station {garment.last_seen_station!r} -> none")
         garment.last_seen_station = None
@@ -288,6 +295,8 @@ class Catalog:
         self.purchases: dict[str, dict[str, Any]] = {}
         self.purchase_meta: dict[str, Any] = {}
         self.revs: dict[str, Any] = {}
+        # v0.3.19: closets ([{id, name, order}]), the two defaults until edited.
+        self.closets: list[dict[str, Any]] = default_closets()
         self.extra: dict[str, Any] = {}
 
     async def async_load(self) -> None:
@@ -355,6 +364,7 @@ class Catalog:
         self.washer = washer if isinstance(washer, dict) else {}
         load = data.get("load")
         self.load = load if isinstance(load, dict) else None
+        self.closets = clean_closets(data.get("closets"))  # v0.3.19
         # Top-level keys written by a newer version are kept on save.
         self.extra = {k: v for k, v in data.items() if k not in _TOP_KEYS}
         for garment in self.garments.values():
@@ -382,6 +392,7 @@ class Catalog:
             "zone_settings": self.zone_settings,
             "washer": self.washer,
             "load": self.load,
+            "closets": self.closets,
         }
 
     def schedule_save(self) -> None:

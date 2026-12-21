@@ -116,6 +116,7 @@ class LaundryHubPanel extends HTMLElement {
     const { lib } = this.mods;
     try {
       this.data = await this.hass.callWS({ type: "laundry_hub/data" });
+      lib.setClosets(this.data.closets);  // v0.3.19
       this.toggleAttribute("follow-ha", Boolean(this.data.follow_ha_theme));
       clearTimeout(this._loadRetry);
       this._loadRetry = null;

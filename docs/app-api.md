@@ -737,6 +737,38 @@ is listed; without it keep the plain text boxes of 0.3.16.
   error}`: reads those cards' emails again (by Message-ID) and fills fields still empty. Without
   `card_ids`, every card waiting for review. For cards whose color and size didn't come through.
 
+## Closets and wash bins (0.3.19, capabilities `manage_closets`, `manage_bins`)
+
+Both are always listed. Without them, closets are the fixed `closet_1` / `closet_2` and bins can
+only be removed when unused.
+
+- `data` adds `closets[]`: `{id, type: "closet", name, order, usage, station, rev, updated_at}`
+  in display order. `usage` counts garments put away there (tagged or not). `station` is the tap
+  station that puts garments there (`closet_1`, `closet_2` or null). Every closet id starts with
+  `closet_`; garments' `location` and phone actions (`put_away:<closet id>`) use it.
+- `changes` adds `closets[]` (same shape, name or order changed) and tombstones with
+  `kind: "closet"`. Older apps skip unknown kinds.
+- Admin writes (all take `if_rev` / `if_revs`):
+  - `closet/create {name}` → the closet. Names are 1–40 characters, unique ignoring case
+    (`closet_name_taken`, `closet_name_required`, `closet_name_too_long`; at most 30 closets).
+  - `closet/rename {closet_id, name}` → the closet. Garments stay put.
+  - `closet/reorder {closet_ids}` → `{closets}`.
+  - `closet/delete {closet_id, move_to?}` → `{closet_id, moved, move_to}`. `move_to` is another
+    closet's id, or `""` for not put away (tagged: clean at the laundry; untagged: clean, place
+    unknown). Required when the closet holds garments (`closet_not_empty`); `last_closet` for the
+    only one; `closet_move_same`.
+  - `zone/create {zone_type, name, color?, copy_from?}` → `{zone_id}`. `copy_from` (same type)
+    copies its washer/dryer settings.
+  - `zone/update {zone_id, name?, color?}` → `{zone_id}`. A rename keeps the current settings.
+  - `zone/remove {zone_id, move_to?}` → `{moved}` (was null). With `move_to`, every garment using it
+    moves there first (in the wash too) and learned care rules follow. `last_zone` for the only one
+    of its type; `zone_move_same`.
+  - Any bin change reloads Laundry Hub for a second or two: expect a reconnect, then `changes`.
+- `garment/manual_state` (untagged garments) takes `closet` with `action: "put_away"`: put away
+  in that closet. Without it, clean with no known place, as before.
+- `garment/set_location` and `garment/create` take any closet id (the schema no longer lists them;
+  unknown ones give `invalid_location`).
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

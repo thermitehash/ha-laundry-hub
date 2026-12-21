@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from .hub import LaundryHub
 
 TOMBSTONE_DAYS = 30
-KINDS = ("garment", "zone", "unknown_tag", "purchase")
+KINDS = ("garment", "zone", "unknown_tag", "purchase", "closet")  # closet: v0.3.19
 
 
 def _fingerprint(record: Any) -> str:
@@ -97,6 +97,11 @@ class RevTracker:
             "purchase": (
                 lambda: dict(hub.catalog.purchases),
                 lambda c: c,
+            ),
+            # v0.3.19: name and order (usage changes don't bump the rev).
+            "closet": (
+                lambda: {c["id"]: c for c in hub.catalog.closets},
+                lambda c: {"name": c["name"], "order": c["order"]},
             ),
         }
 

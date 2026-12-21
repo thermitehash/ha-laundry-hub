@@ -264,12 +264,101 @@ function washerCard(ctx) {
     ${w.status && w.status.phase ? `<span class="sub">Now: ${lib.esc(w.status.job || w.status.phase)}</span>` : ""}</div>`;
 }
 
+// v0.3.19: add, rename and delete closets and wash bins. Deleting one that
+// holds garments asks where they go first, then confirms.
+const BIN_COLORS = [[40, 40, 120], [232, 228, 216], [42, 157, 143], [192, 57, 43], [201, 160, 220], [244, 162, 97], [108, 117, 125], [29, 53, 87]];
+const plural = (n) => `${n} garment${n === 1 ? "" : "s"}`;
+
+function colorPicker(ctx, name, current) {
+  const { lib } = ctx;
+  const cur = (current || BIN_COLORS[0]).join(",");
+  return `<div class="field">Color<div class="chips wrap" role="radiogroup" aria-label="Color">${BIN_COLORS.map((c) => `<label class="color-pick"><input type="radio" name="${name}" value="${c.join(",")}" ${c.join(",") === cur ? "checked" : ""}><span class="swatch big" style="background:${lib.rgb(c)}" aria-label="rgb(${c.join(", ")})"></span></label>`).join("")}
+    ${BIN_COLORS.some((c) => c.join(",") === cur) ? "" : `<label class="color-pick"><input type="radio" name="${name}" value="${cur}" checked><span class="swatch big" style="background:${lib.rgb(current)}" aria-label="Current color"></span></label>`}</div></div>`;
+}
+
+// Where garments go when a closet or bin is deleted: a radio list, then a confirm step.
+function deletePanel(ctx, { kind, item, others, extra, verb }) {
+  const { lib, state } = ctx;
+  const del = state.deleting || {};
+  const n = item.usage;
+  const choices = [...others.map((o) => [o.id, o.name, `${plural(o.usage)} now`]), ...(extra ? [extra] : [])];
+  const chosen = del.to ?? choices[0]?.[0];
+  const label = choices.find((c) => c[0] === chosen)?.[1] || "";
+  if (del.confirm) {
+    return `<div class="banner stack" data-section="${kind}-delete-confirm"><strong>Delete ${lib.esc(item.name)}?</strong>
+      <span>${n ? `${plural(n)} ${verb} ${lib.esc(label)}, then ${lib.esc(item.name)} is deleted. ` : ""}This can't be undone.</span>
+      <button type="button" class="btn danger block" data-act="confirmDelete" data-kind="${kind}" data-id="${lib.esc(item.id)}">${n ? "Move and delete" : "Delete"}</button>
+      <button type="button" class="btn block" data-act="cancelDelete">Cancel</button></div>`;
+  }
+  const radios = n ? `<span><strong>${plural(n)} ${kind === "closet" ? "are in" : "wash in"} ${lib.esc(item.name)}.</strong> Choose where they go before it's deleted.</span>
+    <div class="stack" style="gap:4px" role="radiogroup" aria-label="Move them to">${choices.map(([id, name, sub]) => `<label class="check"><input type="radio" name="move_to" data-change="pickMoveTo" value="${lib.esc(id)}" ${id === chosen ? "checked" : ""}> ${lib.esc(name)} <span class="sub">${lib.esc(sub)}</span></label>`).join("")}</div>` : "";
+  return `<div class="stack" data-section="${kind}-delete">${radios}
+    <button type="button" class="btn danger block" data-act="askDelete" data-to="${lib.esc(chosen ?? "")}">${n ? `Move ${n} and delete ${lib.esc(item.name)}` : `Delete ${lib.esc(item.name)}`}</button>
+    <button type="button" class="btn block" data-act="cancelDelete">Cancel</button></div>`;
+}
+
+function closetRows(ctx, admin) {
+  const { lib, state, data } = ctx;
+  const list = data.closets || lib.closets().map((c) => ({ ...c, usage: 0 }));
+  const rows = list.map((c) => {
+    const open = state.closetEdit === c.id;
+    const inner = `<span class="zone-line"><span class="zone-name">${lib.esc(c.name)}</span><span class="zone-count">${plural(c.usage)}</span>${admin ? `<span class="chev${open ? " open" : ""}" aria-hidden="true">${lib.ICON.chevron}</span>` : ""}</span>`;
+    const deleting = state.deleting?.kind === "closet" && state.deleting.id === c.id;
+    const others = list.filter((o) => o.id !== c.id);
+    const form = open ? (deleting
+      ? deletePanel(ctx, { kind: "closet", item: c, others, extra: ["", "Not put away", "clean, no closet"], verb: "move to" })
+      : `<form class="stack" data-submit="renameCloset" data-closet="${lib.esc(c.id)}" data-section="closet-form">
+        <label class="field">Name<input class="input" name="name" required maxlength="40" value="${lib.esc(c.name)}"></label>
+        <span class="hint">Renaming changes the name everywhere. Garments stay put.</span>
+        <div class="row"><button class="btn small">Save</button><span class="spacer"></span>
+        ${list.length > 1 ? `<button type="button" class="btn small danger" data-act="startDelete" data-kind="closet" data-id="${lib.esc(c.id)}">Delete closet…</button>` : ""}</div></form>`) : "";
+    return `<div class="zone-row${open ? " open" : ""}" data-section="closet-row">${admin
+      ? `<button type="button" class="zone-btn" data-act="editCloset" data-closet="${lib.esc(c.id)}" aria-expanded="${open}">${inner}</button>`
+      : `<div class="zone-btn">${inner}</div>`}${form}</div>`;
+  }).join("");
+  const add = !admin ? "" : state.closetEdit === "__new"
+    ? `<form class="stack" data-submit="addCloset" data-section="closet-add"><label class="field">New closet<input class="input" name="name" required maxlength="40" placeholder="Hall closet" autofocus></label>
+      <div class="row"><button type="button" class="btn small" data-act="editCloset" data-closet="__new">Cancel</button><span class="spacer"></span><button class="btn small primary">Add</button></div></form>`
+    : `<button type="button" class="zone-btn add-row" data-act="editCloset" data-closet="__new"><span class="zone-line">${lib.ICON.add || "+"}<span class="zone-name">Add closet</span></span></button>`;
+  return rows + add;
+}
+
+function binManage(ctx, z) {
+  const { lib, state, data } = ctx;
+  const deleting = state.deleting?.kind === "bin" && state.deleting.id === z.id;
+  if (deleting) {
+    const inWash = (data.garments || []).filter((g) => g.wash_bin === z.id && g.state === "in_wash").length;
+    const item = { ...z, name: z.name };
+    const panel = deletePanel(ctx, { kind: "bin", item, others: data.wash_bins.filter((o) => o.id !== z.id), verb: "move to" });
+    return inWash ? panel.replace("Choose where they go", `${inWash} of them in the wash now. Choose where they go`) : panel;
+  }
+  return `<form class="stack" data-submit="saveBinName" data-zone="${z.id}" data-section="bin-name">
+    <label class="field">Name<input class="input" name="name" required maxlength="40" value="${lib.esc(z.name)}"></label>
+    ${colorPicker(ctx, "color", z.color)}
+    <div class="row"><button class="btn small">Save name and color</button><span class="spacer"></span>
+    ${data.wash_bins.length > 1 ? `<button type="button" class="btn small danger" data-act="startDelete" data-kind="bin" data-id="${z.id}">Delete wash bin…</button>` : ""}</div></form>`;
+}
+
+function binAdd(ctx) {
+  const { lib, state, data } = ctx;
+  if (state.zoneEdit !== "__new") {
+    return `<button type="button" class="zone-btn add-row" data-act="editZone" data-zone="__new"><span class="zone-line">${lib.ICON.add || "+"}<span class="zone-name">Add wash bin</span></span></button>`;
+  }
+  return `<form class="stack" data-submit="addBin" data-section="bin-add">
+    <label class="field">New wash bin<input class="input" name="name" required maxlength="40" placeholder="Towels" autofocus></label>
+    ${colorPicker(ctx, "color", BIN_COLORS[5])}
+    <label class="field">Washer settings: start from<select class="input" name="copy_from">${data.wash_bins.map((b) => `<option value="${b.id}">${lib.esc(b.name)}</option>`).join("")}</select></label>
+    <span class="hint">The new bin copies the washer settings of the bin you pick. Change them after it's added.</span>
+    <div class="row"><button type="button" class="btn small" data-act="editZone" data-zone="__new">Cancel</button><span class="spacer"></span><button class="btn small primary">Add</button></div></form>`;
+}
+
 export function render(ctx) {
   const { lib, data, state } = ctx;
   // v0.3.12: two-line rows (swatch, name, count, chevron / summary), the
   // whole row opens the settings; light only when one is assigned.
   const pale = (c) => !c || (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) > 225;
   const admin = data.role !== "member";
+  const manage = admin && Array.isArray(data.closets);  // v0.3.19 server
   const zoneRows = (zones) => zones.map((z) => {
     const open = state.zoneEdit === z.id;
     const count = `${z.usage} garment${z.usage === 1 ? "" : "s"}`;
@@ -280,7 +369,7 @@ export function render(ctx) {
     return `<div class="zone-row${open ? " open" : ""}" data-section="zone-row">${admin
       ? `<button type="button" class="zone-btn" data-act="editZone" data-zone="${z.id}" aria-expanded="${open}">${inner}</button>`
       : `<div class="zone-btn">${inner}</div>`}
-      ${open ? zoneForm(ctx, z) : ""}</div>`;
+      ${open ? `${z.type === "wash_bin" && manage ? binManage(ctx, z) : ""}${state.deleting?.id === z.id ? "" : zoneForm(ctx, z)}` : ""}</div>`;
   }).join("");
   const noLights = ![...data.wash_bins, ...data.dry_types].some((z) => z.light_entity);
   const stations = (data.station_health || []).map((s) => {
@@ -294,7 +383,8 @@ export function render(ctx) {
 </div>
     <div class="two-col">
       <section>
-        <h2 class="section-label">Wash bins</h2><div class="card">${zoneRows(data.wash_bins) || '<span class="hint">None</span>'}</div>
+        ${manage || data.closets ? `<h2 class="section-label">Closets</h2><div class="card" data-section="closets">${closetRows(ctx, manage)}</div>` : ""}
+        <h2 class="section-label">Wash bins</h2><div class="card">${zoneRows(data.wash_bins) || '<span class="hint">None</span>'}${manage ? binAdd(ctx) : ""}</div>
         <h2 class="section-label">Dry types</h2><div class="card">${zoneRows(data.dry_types) || '<span class="hint">None</span>'}</div>
         ${noLights ? '<p class="hint" data-section="no-lights">No lights are assigned. Add one to a wash bin or dry type in Settings → Devices &amp; services → Laundry Hub to light it up when sorting.</p>' : ""}
         <h2 class="section-label">Washer</h2>${washerCard(ctx)}
@@ -352,7 +442,46 @@ export const actions = {
     ctx.reload();
   },
   openConfig: (ctx) => ctx.navigate(CONFIG_PATH),
-  editZone: (ctx, el) => ctx.update({ zoneEdit: ctx.state.zoneEdit === el.dataset.zone ? null : el.dataset.zone }),
+  editZone: (ctx, el) => ctx.update({ zoneEdit: ctx.state.zoneEdit === el.dataset.zone ? null : el.dataset.zone, deleting: null }),
+  // v0.3.19: closets and wash bins.
+  editCloset: (ctx, el) => ctx.update({ closetEdit: ctx.state.closetEdit === el.dataset.closet ? null : el.dataset.closet, deleting: null }),
+  async addCloset(ctx, form) {
+    const name = new FormData(form).get("name").toString().trim();
+    const res = await ctx.ws("closet/create", { name });
+    if (res) { ctx.state.closetEdit = null; ctx.toast(`${res.name} added`); ctx.reload(); }
+  },
+  async renameCloset(ctx, form) {
+    const name = new FormData(form).get("name").toString().trim();
+    const res = await ctx.ws("closet/rename", { closet_id: form.dataset.closet, name });
+    if (res) { ctx.state.closetEdit = null; ctx.toast("Renamed"); ctx.reload(); }
+  },
+  async addBin(ctx, form) {
+    const fd = new FormData(form);
+    const color = fd.get("color").toString().split(",").map(Number);
+    const res = await ctx.ws("zone/create", { zone_type: "wash_bin", name: fd.get("name").toString().trim(), color, copy_from: fd.get("copy_from") || null });
+    if (res) { ctx.state.zoneEdit = null; ctx.toast("Wash bin added"); setTimeout(() => ctx.reload(), 1500); }
+  },
+  async saveBinName(ctx, form) {
+    const fd = new FormData(form);
+    const color = fd.get("color").toString().split(",").map(Number);
+    const res = await ctx.ws("zone/update", { zone_id: form.dataset.zone, name: fd.get("name").toString().trim(), color });
+    if (res) { ctx.state.zoneEdit = null; ctx.toast("Saved"); setTimeout(() => ctx.reload(), 1500); }
+  },
+  startDelete: (ctx, el) => ctx.update({ deleting: { kind: el.dataset.kind, id: el.dataset.id } }),
+  cancelDelete: (ctx) => ctx.update({ deleting: null }),
+  pickMoveTo: (ctx, el) => ctx.update({ deleting: { ...ctx.state.deleting, to: el.value } }),
+  askDelete: (ctx, el) => ctx.update({ deleting: { ...ctx.state.deleting, to: el.dataset.to, confirm: true } }),
+  async confirmDelete(ctx, el) {
+    const del = ctx.state.deleting || {};
+    const to = del.to ?? "";
+    if (el.dataset.kind === "closet") {
+      const res = await ctx.ws("closet/delete", { closet_id: el.dataset.id, move_to: to });
+      if (res) { ctx.state.deleting = null; ctx.state.closetEdit = null; ctx.toast(res.moved ? `Moved ${plural(res.moved)} and deleted the closet` : "Closet deleted"); ctx.reload(); }
+    } else {
+      const res = await ctx.ws("zone/remove", { zone_id: el.dataset.id, move_to: to || null });
+      if (res) { ctx.state.deleting = null; ctx.state.zoneEdit = null; ctx.toast("Wash bin deleted"); setTimeout(() => ctx.reload(), 1500); }
+    }
+  },
   async saveZone(ctx, form) {
     const fd = new FormData(form);
     const settings = {};

@@ -274,6 +274,20 @@ Closet**, with a count on each step. Tap a step to see those garments.
 Garments that have never been tapped aren't counted. Admins see their own garments here too, not
 the household's.
 
+## Closets and wash bins (v0.3.19)
+
+Closet 1 and Closet 2 are only the starting names. In **Settings → Closets** (panel, or the
+iPhone app from 1.12) you can:
+
+- **Add** a closet, or a wash bin (pick its color and which bin's washer settings it starts from).
+- **Rename** one. The new name shows everywhere; garments stay put. A bin keeps its washer settings.
+- **Delete** one. If garments are in it, you choose where they go first (another closet or
+  **Not put away**; for a bin, another bin, including garments in the wash now), then confirm.
+  Tagged and untagged garments both move. The last closet and the last bin stay.
+
+Untagged garments can be put away in a chosen closet from the garment's **Move** row. Tap stations
+keep their closets; a station whose closet was deleted puts garments away in the first closet.
+
 ## Laundry Hub panel
 
 The **Laundry Hub** sidebar panel (at `/laundry`) is built for phones first and matches the
@@ -452,7 +466,7 @@ websocket. The contract is in [`docs/app-api.md`](docs/app-api.md).
 
 | Entity | State | Attributes |
 |--------|-------|------------|
-| `sensor.laundry_hub_closet_1_count`, `sensor.laundry_hub_closet_2_count` | garments put away there | – |
+| `sensor.laundry_hub_<closet>_count` (one per closet, named after it: `closet_1_count`, `closet_2_count`, `hall_closet_count`...) | tagged garments put away there | – |
 | `sensor.laundry_hub_in_wash` | garments in the wash | `bins` (name → count), `bin_ids` |
 | `sensor.laundry_hub_drying` | garments drying | `dry_types` (name → count) |
 | `sensor.laundry_hub_missing` | missing garments | `garments` (up to 50), `truncated` |

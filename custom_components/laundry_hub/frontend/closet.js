@@ -4,7 +4,8 @@ const LIST_FIELDS = ["colors", "material", "seasons", "occasions"];
 const ENUM_FIELDS = ["type", "subtype", "pattern", "sleeve_length", "neckline", "length", "fit", "rise"];
 const RANGE_FIELDS = ["formality", "warmth"];
 const FACETS = ["type", "subtype", "colors", "sleeve_length", "neckline", "length", "fit", "rise", "material", "pattern", "seasons", "occasions", "wear_for", "uniform", "size"];
-const LOCATIONS = ["closet_1", "closet_2", "laundry", "put_away", "wearing", "in_wash", "drying", "new", "missing"];
+// v0.3.19: the closets come first, from the server (lib.closetIds()).
+const OTHER_LOCATIONS = ["laundry", "put_away", "wearing", "in_wash", "drying", "new", "missing"];
 const BULK_SET_FIELDS = ["wear_for", "uniform", "type", "subtype", "colors", "pattern", "sleeve_length", "neckline", "length", "fit", "rise", "material", "formality", "warmth", "seasons", "occasions"];
 
 const locKey = (g) => (g.state === "put_away" ? g.location || "put_away" : ["in_wash", "drying", "wearing"].includes(g.state) ? g.state : "new");
@@ -105,7 +106,7 @@ function chipRow(ctx) {
     const n = countFor(ctx, "owner", owner);
     if (n || f.owner.includes(owner)) out.push(chip(ctx, { label: ctx.personName(owner), act: "toggleFilter", attrs: `data-field="owner" data-value="${lib.esc(owner)}"`, on: f.owner.includes(owner), count: n }));
   }
-  for (const loc of LOCATIONS) {
+  for (const loc of [...lib.closetIds(), ...OTHER_LOCATIONS]) {
     const n = countFor(ctx, "location", loc);
     if (n || f.location.includes(loc)) out.push(chip(ctx, { label: lib.LOCATION_LABEL[loc], act: "toggleFilter", attrs: `data-field="location" data-value="${loc}"`, on: f.location.includes(loc), count: n }));
   }

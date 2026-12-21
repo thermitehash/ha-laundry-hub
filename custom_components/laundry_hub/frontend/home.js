@@ -211,9 +211,9 @@ export function render(ctx) {
         <span class="sub">${lib.esc(missing.slice(0, 3).map((g) => g.name).join(", "))}${missing.length > 3 ? "…" : ""}</span></span>${lib.ICON.chevron}</button>`
     : "";
 
-  const closets = ["closet_1", "closet_2"].map((c) => {
+  const closets = lib.closetIds().map((c) => {
     const items = garments.filter((g) => g.state === "put_away" && g.location === c);
-    return tileBtn(ctx, { name: lib.STATION_LABEL[c], count: items.length, items, filters: { location: [c] } });
+    return tileBtn(ctx, { name: lib.closetName(c), count: items.length, items, filters: { location: [c] } });
   }).join("");
 
   const bins = data.wash_bins.map((b) => {

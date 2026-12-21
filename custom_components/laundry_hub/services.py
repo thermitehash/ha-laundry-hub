@@ -15,10 +15,7 @@ from homeassistant.helpers import config_validation as cv
 import probatio as vol
 
 from .const import (
-    CLOSET_STATIONS,
     DOMAIN,
-    STATE_DRYING,
-    STATE_IN_WASH,
     SUBENTRY_DRY_TYPE,
     SUBENTRY_WASH_BIN,
 )
@@ -28,7 +25,6 @@ if TYPE_CHECKING:
     from .hub import LaundryHub
 
 ATTR_GARMENT = "garment"
-LOCATION_CHOICES = [*CLOSET_STATIONS, STATE_IN_WASH, STATE_DRYING]
 
 _name = vol.All(cv.string, vol.Length(min=1, max=100))
 _notes = vol.All(cv.string, vol.Length(max=1000))
@@ -42,7 +38,7 @@ ENROLL_SCHEMA = vol.Schema(
         vol.Optional("dry_type"): cv.string,
         vol.Optional("owner"): _person,
         vol.Optional("notes"): _notes,
-        vol.Optional("location"): vol.In(CLOSET_STATIONS),
+        vol.Optional("location"): cv.string,  # a closet id or name (v0.3.19)
     }
 )
 UPDATE_SCHEMA = vol.Schema(
@@ -61,7 +57,7 @@ REMOVE_SCHEMA = vol.Schema({vol.Required(ATTR_GARMENT): cv.string})
 SET_LOCATION_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_GARMENT): cv.string,
-        vol.Required("location"): vol.In(LOCATION_CHOICES),
+        vol.Required("location"): cv.string,  # closet id/name, in_wash, drying
     }
 )
 REASSIGN_SCHEMA = vol.All(
