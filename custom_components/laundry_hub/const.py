@@ -7,7 +7,7 @@ from typing import Final
 
 DOMAIN: Final = "laundry_hub"
 NAME: Final = "Laundry Hub"
-VERSION: Final = "0.3.24"
+VERSION: Final = "0.3.25"
 
 # Event fired by the tap stations (ESPHome `homeassistant.event`).
 TAP_EVENT: Final = "esphome.laundry_tap"
@@ -170,6 +170,9 @@ PANEL_ICON: Final = "mdi:washing-machine"
 PANEL_COMPONENT: Final = "laundry-hub-panel"
 PANEL_STATIC_URL: Final = "/laundry_hub_static"
 OUTFIT_CARD_JS: Final = "laundry-outfit-card.js"  # v0.3.23 dashboard card
+# v0.3.25: a refresh keeps the person's shift/day hours while at least this many
+# of them are left; after that it covers the next 12 hours.
+MIN_WINDOW_HOURS: Final = 2
 PHOTO_URL: Final = "/api/laundry_hub/photo"
 
 # Dispatcher signal: catalog changed.

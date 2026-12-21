@@ -2017,7 +2017,14 @@ async def ws_outfit_card(
             continue
         answer = hub.suggest.latest.get(owner)
         if answer is None or hub.suggest.stale_reason(answer, now) is not None:
-            answer = await hub.suggest.async_suggest(owner, use_ai=False)
+            hours = hub.person_window(owner, now)  # v0.3.25: shift/day hours
+            answer = await hub.suggest.async_suggest(
+                owner,
+                use_ai=False,
+                now=now,
+                window=hours[:2] if hours else None,
+                window_label=hours[2] if hours else None,
+            )
             hub.notify_changed()
         garments: dict[str, dict[str, Any]] = {}
         for outfit in answer.get("outfits") or []:

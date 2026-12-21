@@ -54,6 +54,7 @@ from .const import (
     FEEDBACK_UNKNOWN,
     MAX_NAME_LEN,
     MAX_NOTES_LEN,
+    MIN_WINDOW_HOURS,
     MODE_AUTO,
     MODE_DRY,
     MODE_SORT,
@@ -455,6 +456,26 @@ class LaundryHub:
         await self.async_suggestion_push(now)
         await self.suggest.async_refresh_stale(now)  # v0.3.5: day, day type, weather
         await self.tryons.async_reminders(now)  # v0.3.2: still returning after 14 days
+
+    def person_window(
+        self, owner: str, now: datetime
+    ) -> tuple[datetime, datetime, str] | None:
+        """The hours a refreshed suggestion should cover (v0.3.25).
+
+        The same hours as the morning suggestion: today's shift on a work day,
+        else the day. None when the person is away or less than
+        ``MIN_WINDOW_HOURS`` of those hours are left (then: the next 12 hours).
+        """
+        local = dt_util.as_local(now)
+        day = self.schedule.day_type(owner, local.date())
+        if day["type"] == "away":
+            return None
+        start, end, label = self._out_window(
+            owner, local, day, self.schedule.config(owner)
+        )
+        if end - max(start, local) < timedelta(hours=MIN_WINDOW_HOURS):
+            return None
+        return start, end, label
 
     @staticmethod
     def _out_window(
