@@ -117,6 +117,8 @@ jobs:
           node-version: 22
       - run: npm install --no-save playwright@1.56.1 && npx playwright install --with-deps chromium
       - run: node tests/panel/smoke.mjs
+      - name: Outfit card (390x844 and 1280x800, light + dark)
+        run: node tests/panel/outfit-card.mjs
       - name: Panel ↔ iOS parity (390x844, light + dark; tab bar and Scan never move)
         run: node tests/panel/parity.mjs
       - name: Panel screenshots (390x844 and 1280x800)

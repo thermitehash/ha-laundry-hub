@@ -26,6 +26,7 @@ from .access import (
 )
 from .const import (
     DOMAIN,
+    OUTFIT_CARD_JS,
     PANEL_COMPONENT,
     PANEL_ICON,
     PANEL_STATIC_URL,
@@ -103,13 +104,31 @@ class PhotosView(HomeAssistantView):
         )
 
 
+def _in_shown_outfit(hub: Any, caller: Caller, filename: str) -> bool:
+    for owner in caller.display_owners:
+        answer = hub.suggest.latest.get(owner) or {}
+        for outfit in answer.get("outfits") or []:
+            for gid in outfit.get("garment_ids") or []:
+                garment = hub.catalog.garments.get(gid)
+                if garment is None or garment.owner != owner:
+                    continue
+                if filename in garment.photos or filename in {
+                    thumb_name(p) for p in garment.photos
+                }:
+                    return True
+    return False
+
+
 def _may_see_photo(hub: Any, caller: Caller, filename: str) -> bool:
     """A garment's (or purchase card's) photo, visible to this caller.
 
     Admins see every photo. A member (household access) sees photos of their
     own garments and of purchase cards assigned or matched to them. Anything
-    else is 404.
+    else is 404. An outfit display (v0.3.23) sees photos of the garments in its
+    people's current suggestions.
     """
+    if caller.display_owners and _in_shown_outfit(hub, caller, filename):
+        return True
     if not caller.allowed:
         return False
     garments = [
@@ -208,6 +227,10 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         hass.http.register_view(PhotosView())
         hass.http.register_view(PendingPhotoView())
         hass.http.register_view(PhotoUploadView())
+        # v0.3.23: the outfit card, loaded on every dashboard (no resource to add).
+        frontend.add_extra_js_url(
+            hass, f"{PANEL_STATIC_URL}/{OUTFIT_CARD_JS}?v={VERSION}"
+        )
         hass.data[_STATIC_KEY] = True
     if PANEL_URL in hass.data.get(frontend.DATA_PANELS, {}):
         return

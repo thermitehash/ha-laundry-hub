@@ -7,7 +7,7 @@ from typing import Final
 
 DOMAIN: Final = "laundry_hub"
 NAME: Final = "Laundry Hub"
-VERSION: Final = "0.3.22"
+VERSION: Final = "0.3.23"
 
 # Event fired by the tap stations (ESPHome `homeassistant.event`).
 TAP_EVENT: Final = "esphome.laundry_tap"
@@ -39,6 +39,9 @@ CONF_FOLLOW_HA_THEME: Final = "follow_ha_theme"
 # App access (v0.2.3).
 CONF_APP_ACCESS: Final = "app_access"  # "admins" (default) or "household"
 CONF_USER_OWNERS: Final = "user_owners"  # {ha_user_id: person entity id or ""}
+# v0.3.23: wall displays that show outfit suggestions (the outfit card):
+# {ha_user_id: [person entity ids]}. Works with App access "admins" too.
+CONF_OUTFIT_DISPLAYS: Final = "outfit_displays"
 API_VERSION: Final = 1  # adding fields never bumps it; removing/renaming does
 # Every API version this server can serve (v0.2.6); API_VERSION is the preferred one.
 API_VERSIONS_SUPPORTED: Final = (1,)
@@ -164,6 +167,7 @@ PANEL_TITLE: Final = "Laundry Hub"  # sidebar; the URL stays /laundry
 PANEL_ICON: Final = "mdi:washing-machine"
 PANEL_COMPONENT: Final = "laundry-hub-panel"
 PANEL_STATIC_URL: Final = "/laundry_hub_static"
+OUTFIT_CARD_JS: Final = "laundry-outfit-card.js"  # v0.3.23 dashboard card
 PHOTO_URL: Final = "/api/laundry_hub/photo"
 
 # Dispatcher signal: catalog changed.

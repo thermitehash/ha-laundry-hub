@@ -64,7 +64,7 @@ async def test_connect_account_stores_options(
     hub = await setup_hub(hass, data={}, options={"purchase_stores": []})
     entry = hub.entry
     flow = await open_menu(hass, entry.entry_id)
-    assert flow["menu_options"] == ["settings", "email_account"]
+    assert flow["menu_options"] == ["settings", "email_account", "outfit_displays"]
     flow = await choose(hass, flow, "email_account")
     assert flow["step_id"] == "email_account"
     assert flow["description_placeholders"]["app_password_url"].startswith(
@@ -196,6 +196,7 @@ async def test_connected_menu_change_password_edit_check_disconnect(
         "email_options",
         "email_check",
         "email_disconnect",
+        "outfit_displays",
     ]
     assert flow["description_placeholders"]["status"] == (
         "connected (2 stores) · not checked yet · 0 new cards"

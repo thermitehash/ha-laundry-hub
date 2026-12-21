@@ -332,6 +332,9 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "garment/standby": {"garment_id": gid},  # v0.3.20
         "suggest/get": {},
         "suggest/respond": {"outfit_id": "x", "response": "skip"},
+        # v0.3.23: the outfit card.
+        "outfit_card": {"people": [SAM]},
+        "outfit_card/respond": {"owner": SAM, "outfit_id": "x", "response": "skip"},
         "garment/still_want": {"garment_id": gid, "choice": "keep"},
         "garment/lifecycle": {"garment_id": gid, "lifecycle": "active"},
         "garment/listing": {"garment_id": gid},
@@ -440,6 +443,8 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         "purchases/review_values",  # v0.3.16: prefill for cards assigned to them
         # v0.3.11: undoing what their own phone tap learned.
         "care/undo_learned",
+        # v0.3.23: the outfit card (checked per person in the handler).
+        "outfit_card", "outfit_card/respond",
     }  # fmt: skip
 
 
@@ -459,6 +464,8 @@ async def test_permission_matrix(
         msg = await admin(name, **payloads(hub, spare.id)[name])
         code = msg.get("error", {}).get("code")
         assert code not in ("unauthorized", "invalid_format"), ("admin", name, msg)
+        if policies[name] is Policy.OUTFIT:
+            continue  # per person, not per role: tests/test_v0323.py
         msg = await kid(name, **own)
         refused = msg.get("error", {}).get("code") == "unauthorized"
         if not household or policies[name] is Policy.ADMIN:

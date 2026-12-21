@@ -12,6 +12,7 @@ from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.util import dt as dt_util
 import probatio as vol
 
 from . import prefill, review
@@ -25,6 +26,7 @@ from .access import (
     can_see_card,
     can_see_garment,
     check,
+    may_see_outfits,
     member_unknown_tags,
 )
 from .closets import ClosetError
@@ -1971,6 +1973,98 @@ async def ws_suggest_respond(
     return {"outfit": hub.suggest.respond(owner, msg["outfit_id"], msg["response"])}
 
 
+# --- the outfit card on a dashboard (v0.3.23) ---
+
+
+def _first_name(hass: HomeAssistant, owner: str) -> str:
+    state = hass.states.get(owner)
+    name = str(state.name) if state is not None else owner.removeprefix("person.")
+    return name.split()[0] if name.strip() else name
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/outfit_card",
+        vol.Required("people"): vol.All([_str], vol.Length(min=1, max=6)),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OUTFIT)
+async def ws_outfit_card(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Today's outfits for the card's people, with names and photo thumbnails.
+
+    Shows the stored suggestion; makes one (local ranking, no AI) only when
+    there is none or it is out of date. A person the caller may not see comes
+    back with ``allowed: false`` and nothing else.
+    """
+    caller = caller_of(msg)
+    if not hub.wardrobe.enabled:
+        return {"enabled": False, "people": []}
+    sign = _signer(hass, connection)
+    now = dt_util.utcnow()
+    people = []
+    for owner in dict.fromkeys(msg["people"]):
+        entry: dict[str, Any] = {"owner": owner, "allowed": False}
+        known = owner.startswith("person.") and hass.states.get(owner) is not None
+        if not known or not may_see_outfits(caller, owner):
+            people.append(entry)
+            continue
+        answer = hub.suggest.latest.get(owner)
+        if answer is None or hub.suggest.stale_reason(answer, now) is not None:
+            answer = await hub.suggest.async_suggest(owner, use_ai=False)
+            hub.notify_changed()
+        garments: dict[str, dict[str, Any]] = {}
+        for outfit in answer.get("outfits") or []:
+            for gid in outfit.get("garment_ids") or []:
+                garment = hub.catalog.garments.get(gid)
+                if garment is None:
+                    continue
+                photos = garment.photos or ([garment.photo] if garment.photo else [])
+                garments[gid] = {
+                    "id": gid,
+                    "name": garment.name,
+                    "thumb": sign(thumb_name(photos[0])) if photos else None,
+                }
+        entry.update(
+            allowed=True,
+            name=_first_name(hass, owner),
+            answer=answer,
+            garments=garments,
+        )
+        people.append(entry)
+    return {"enabled": True, "people": people}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/outfit_card/respond",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("owner"): _str,
+        vol.Required("outfit_id"): _str,
+        vol.Required("response"): vol.In(["wear", "skip"]),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OUTFIT)
+async def ws_outfit_card_respond(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Wear this / Skip from the outfit card (same as ``suggest/respond``)."""
+    owner = msg["owner"]
+    if hass.states.get(owner) is None or not may_see_outfits(caller_of(msg), owner):
+        raise Forbidden("This screen can't show that person's outfits")
+    return {"outfit": hub.suggest.respond(owner, msg["outfit_id"], msg["response"])}
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/garment/still_want",
@@ -3303,6 +3397,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
         caps.extend(["suggestions", "donate_sell", "tryons", "smart_add"])  # v0.3.1+
+        caps.append("outfit_card")  # v0.3.23: dashboard card + outfit displays
     if app_access(hub) == ACCESS_HOUSEHOLD:
         caps.append("member_enroll")
     if hub.wardrobe.enabled:
@@ -3543,6 +3638,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_standby,
         ws_suggest_get,
         ws_suggest_respond,
+        ws_outfit_card,
+        ws_outfit_card_respond,
         ws_still_want,
         ws_lifecycle,
         ws_listing,

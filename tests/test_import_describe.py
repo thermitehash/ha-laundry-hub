@@ -824,7 +824,7 @@ async def test_options_flow_wardrobe_fields(hass: HomeAssistant, entry) -> None:
     # With Wardrobe on, the options open on a menu (settings + purchase emails).
     result_ = await hass.config_entries.options.async_init(entry.entry_id)
     assert result_["type"] == "menu"
-    assert result_["menu_options"] == ["settings", "email_account"]
+    assert result_["menu_options"] == ["settings", "email_account", "outfit_displays"]
     assert result_["description_placeholders"] == {"status": "not connected"}
     result_ = await hass.config_entries.options.async_configure(
         result_["flow_id"], {"next_step_id": "settings"}

@@ -1,0 +1,127 @@
+// Headless check of the outfit card (v0.3.23) against a stub `hass`.
+// Run: node tests/panel/outfit-card.mjs   (needs the `playwright` npm package + Chromium)
+// 390x844 (phone) and 1280x800 (wall display, full_height), light + dark.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { chromium, FRONTEND, SHOTS, XSS, PIXEL } from "./harness.mjs";
+
+const failures = [];
+const fail = (m) => { failures.push(m); console.error("FAIL", m); };
+
+const OUTFITS = [
+  { id: "o1", garment_ids: ["g1", "g2", "g3"], note: "Warm enough for the morning; the jacket covers the rain.", wildcard: false },
+  { id: "o2", garment_ids: ["g4", "g2"], note: null, wildcard: false },
+  { id: "o3", garment_ids: ["g5", "g2"], note: "Not worn in 64 days.", wildcard: true },
+];
+const answer = (owner, day_type, outfits) => ({
+  owner, date: "2026-12-21", day_type, context: "auto", anchor: null, outfits, generated_at: "2026-12-21T12:00:00Z",
+  window_label: day_type === "work" ? "7 AM – 7 PM" : "Morning – 10 PM",
+  weather: { temperature_c: 6, high_c: 9, low_c: 4, rain: true, source: "forecast" },
+});
+const garments = {
+  g1: { id: "g1", name: `Navy cardigan ${XSS}`, thumb: PIXEL }, g2: { id: "g2", name: "Grey trousers", thumb: PIXEL },
+  g3: { id: "g3", name: "Rain jacket", thumb: null }, g4: { id: "g4", name: "Red sweater", thumb: PIXEL },
+  g5: { id: "g5", name: "Striped tee", thumb: PIXEL },
+};
+const PAYLOAD = {
+  enabled: true,
+  people: [
+    { owner: "person.heather", allowed: true, name: "Heather", answer: answer("person.heather", "work", OUTFITS), garments },
+    { owner: "person.jenna", allowed: true, name: "Jenna", answer: answer("person.jenna", "off", OUTFITS.map((o, i) => (i === 1 ? { ...o, response: "wear" } : o))), garments },
+    { owner: "person.guest", allowed: false },
+  ],
+};
+
+const browser = await chromium.launch();
+for (const [vw, vh, tag, full] of [[390, 844, "phone", false], [1280, 800, "wide", true]]) {
+  for (const dark of [false, true]) {
+    const name = `outfit-card-${tag}-${dark ? "dark" : "light"}`;
+    const context = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    await page.setContent(`<!doctype html><html><head><meta name=viewport content="width=device-width,initial-scale=1"></head>
+      <body style="margin:0;padding:16px;box-sizing:border-box;height:100vh;background:${dark ? "#111" : "#f6f5f2"};--primary-text-color:${dark ? "#e8e6e3" : "#1c1b19"};--secondary-text-color:${dark ? "#a9a59e" : "#5c5953"};--card-background-color:${dark ? "#1c1c1c" : "#fff"};--divider-color:${dark ? "#2e2e2e" : "#e6e3de"}"></body></html>`);
+    await page.addScriptTag({ content: readFileSync(path.join(FRONTEND, "laundry-outfit-card.js"), "utf8") });
+    await page.evaluate(({ payload, dark, full }) => {
+      window.__calls = [];
+      const hass = {
+        themes: { darkMode: dark }, config: { unit_system: { temperature: "°F" } }, states: {},
+        connection: {
+          sendMessagePromise: async (msg) => {
+            window.__calls.push(msg);
+            if (msg.type === "laundry_hub/outfit_card") return JSON.parse(JSON.stringify(payload));
+            if (msg.type === "laundry_hub/outfit_card/respond") {
+              const p = payload.people.find((x) => x.owner === msg.owner);
+              for (const o of p.answer.outfits) if (msg.response === "wear" && o.response === "wear") delete o.response;
+              const o = p.answer.outfits.find((x) => x.id === msg.outfit_id);
+              o.response = msg.response;
+              return { outfit: o };
+            }
+            throw { code: "unknown_command" };
+          },
+        },
+      };
+      const card = document.createElement("laundry-outfit-card");
+      card.setConfig({ people: ["person.heather", "person.jenna", "person.guest"], full_height: full });
+      if (full) card.style.height = "100%";
+      document.body.appendChild(card);
+      card.hass = hass;
+      window.card = card;
+    }, { payload: PAYLOAD, dark, full });
+    await page.waitForTimeout(150);
+    const text = () => page.evaluate(() => window.card.shadowRoot.textContent.replace(/\s+/g, " "));
+    const click = (sel) => page.evaluate((s) => window.card.shadowRoot.querySelector(s).click(), sel);
+    let t = await text();
+    for (const s of ["Heather", "Work day", "39–48°F", "Rain likely", "7 AM – 7 PM", "Navy cardigan", "Grey trousers + Rain jacket", "Wear this", "Skip", "Another idea", "1 of 3", "Jenna", "Day off", "Chosen for today", "2 of 3", "Not shared with this screen: guest"]) {
+      if (!t.includes(s)) fail(`${name}: missing "${s}"`);
+    }
+    if (await page.evaluate(() => window.__xss)) fail(`${name}: XSS executed`);
+    if (await page.evaluate(() => !!window.card.shadowRoot.querySelector("img[src=x]"))) fail(`${name}: unescaped HTML`);
+    if (await page.evaluate(() => !window.card.shadowRoot.querySelector(".ini"))) fail(`${name}: no initials for a garment without a photo`);
+    const hscroll = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    if (hscroll) fail(`${name}: horizontal scroll`);
+    const small = await page.evaluate(() => [...window.card.shadowRoot.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height < 44).length);
+    if (small) fail(`${name}: ${small} buttons under 44 px`);
+    await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: !full });
+
+    if (!dark) {
+      // Another idea, then Skip moves on, Wear this marks chosen, Change browses again.
+      await click('[data-act="next"][data-owner="person.heather"]'); await page.waitForTimeout(50);
+      if (!(await text()).includes("Red sweater + Grey trousers")) fail(`${name}: Another idea`);
+      await click('[data-act="skip"][data-owner="person.heather"]'); await page.waitForTimeout(100);
+      t = await text();
+      if (!t.includes("Striped tee") || !t.includes("3 of 3")) fail(`${name}: skip did not move on`);
+      await click('[data-act="wear"][data-owner="person.heather"]'); await page.waitForTimeout(100);
+      t = await text();
+      if ((t.match(/Chosen for today/g) || []).length !== 2) fail(`${name}: wear not shown as chosen`);
+      await click('[data-act="change"][data-owner="person.heather"]'); await page.waitForTimeout(50);
+      if ((await text()).match(/Chosen for today/g)?.length !== 1) fail(`${name}: change did not reopen`);
+      const sent = await page.evaluate(() => window.__calls.filter((c) => c.type.endsWith("respond")).map((c) => `${c.outfit_id}:${c.response}`));
+      if (sent.join(",") !== "o2:skip,o3:wear") fail(`${name}: sent ${sent}`);
+    }
+    if (errors.length) fail(`${name}: console errors ${errors.join(" | ")}`);
+    await context.close();
+  }
+}
+// A login without access gets a clear message, not a blank card.
+{
+  const page = await browser.newPage();
+  await page.setContent("<body></body>");
+  await page.addScriptTag({ content: readFileSync(path.join(FRONTEND, "laundry-outfit-card.js"), "utf8") });
+  const t = await page.evaluate(async () => {
+    const card = document.createElement("laundry-outfit-card");
+    card.setConfig({ people: ["person.heather"] });
+    document.body.appendChild(card);
+    card.hass = { themes: {}, connection: { sendMessagePromise: async () => { throw { code: "unauthorized" }; } } };
+    await new Promise((r) => setTimeout(r, 50));
+    let bad = "";
+    try { document.createElement("laundry-outfit-card").setConfig({}); } catch (e) { bad = String(e.message); }
+    return card.shadowRoot.textContent + " | " + bad;
+  });
+  if (!t.includes("Outfit displays") || !t.includes("Add people")) fail(`no-access message: ${t}`);
+}
+await browser.close();
+if (failures.length) { console.error(`${failures.length} failure(s)`); process.exit(1); }
+console.log("outfit card: all checks passed");
