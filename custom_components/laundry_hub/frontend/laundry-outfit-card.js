@@ -3,12 +3,19 @@
 //
 //   type: custom:laundry-outfit-card
 //   people: [person.heather_smith, person.jenna_smith]
-//   full_height: true   # optional: fill a panel view
+//   display_user: <user id>   # optional (v0.3.24): the wall screen's login
+//   full_height: true         # optional: fill a panel view
 //
-// Loaded on every dashboard by the integration (no resource to add). A wall
-// screen's own login needs "Outfit displays" in Laundry Hub's Configure menu.
+// Loaded on every dashboard by the integration (no resource to add).
+//
+// v0.3.24: the visual editor picks the people and the screen's login. When an
+// admin's browser shows the saved card (not the editor preview), it saves the
+// share on the server: that login may then show exactly these people. The
+// screen itself never writes the share, and the server only accepts it from an
+// admin, so a screen can't widen its own access by editing card config.
 
 const REFRESH_MS = 2 * 60 * 1000;
+const SYNCED = new Set(); // shares saved by this page already (user|people)
 const DAY_LABEL = { work: "Work day", off: "Day off", uniform: "Uniform day", away: "Away" };
 
 const esc = (v) =>
@@ -56,14 +63,37 @@ class LaundryOutfitCard extends HTMLElement {
     this.toggleAttribute("full", !!config.full_height);
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this._render();
-    if (this._hass) this._load();
+    if (this._hass) {
+      this._syncShare();
+      this._load();
+    }
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
     this.toggleAttribute("dark", !!hass?.themes?.darkMode);
-    if (first && this._config) this._load();
+    if (first && this._config) {
+      this._syncShare();
+      this._load();
+    }
+  }
+
+  // Admin viewing the saved card: make the server share match it (once per page).
+  async _syncShare() {
+    const c = this._config;
+    const user = typeof c?.display_user === "string" ? c.display_user : "";
+    if (!user || !this._hass?.user?.is_admin || this.preview) return;
+    const key = `${user}|${c.people.join(",")}`;
+    if (SYNCED.has(key)) return;
+    SYNCED.add(key);
+    try {
+      await this._hass.connection.sendMessagePromise({ type: "laundry_hub/outfit_displays/set", user_id: user, people: c.people });
+    } catch (err) {
+      SYNCED.delete(key);
+      this._shareError = err?.message || "Couldn't share these people with the screen.";
+      this._render();
+    }
   }
 
   connectedCallback() {
@@ -82,6 +112,10 @@ class LaundryOutfitCard extends HTMLElement {
     return 7;
   }
 
+  static getConfigElement() {
+    return document.createElement("laundry-outfit-card-editor");
+  }
+
   static getStubConfig(hass) {
     const people = Object.keys(hass?.states || {}).filter((e) => e.startsWith("person.")).slice(0, 2);
     return { people };
@@ -94,7 +128,7 @@ class LaundryOutfitCard extends HTMLElement {
       this._data = await this._hass.connection.sendMessagePromise({ type: "laundry_hub/outfit_card", people: this._config.people });
       this._error = null;
     } catch (err) {
-      this._error = err?.code === "unauthorized" ? "This login can't show outfits. In Laundry Hub's Configure menu, open Outfit displays." : err?.code === "not_loaded" ? "Laundry Hub isn't set up." : "Couldn't load outfits.";
+      this._error = err?.code === "unauthorized" ? "This screen's login can't show these people yet. An admin can edit this card and pick this screen under Screen login." : err?.code === "not_loaded" ? "Laundry Hub isn't set up." : "Couldn't load outfits.";
     } finally {
       this._loading = false;
     }
@@ -187,9 +221,10 @@ class LaundryOutfitCard extends HTMLElement {
       const shown = this._data.people.filter((p) => p.allowed);
       const hidden = this._data.people.filter((p) => !p.allowed).map((p) => p.owner.replace("person.", ""));
       body = shown.map((p) => this._column(p)).join("");
-      if (hidden.length) foot = `<div class="hidden">Not shared with this screen: ${esc(hidden.join(", "))}. An administrator can change that in Laundry Hub → Configure → Outfit displays.</div>`;
+      if (hidden.length) foot = `<div class="hidden">Not shared with this screen: ${esc(hidden.join(", "))}. An admin can edit this card and pick this screen under Screen login.</div>`;
       if (!shown.length && !hidden.length) body = `<div class="col err">No people.</div>`;
     }
+    if (this._shareError) foot += `<div class="hidden">${esc(this._shareError)}</div>`;
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="wrap"><div class="grid">${body}</div>${foot}</div>`;
     this.shadowRoot.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => this._click(b.dataset)));
   }
@@ -213,6 +248,94 @@ class LaundryOutfitCard extends HTMLElement {
   }
 }
 
+// Visual editor (v0.3.24): people multi-select + the wall screen's login.
+const EDITOR_LABELS = {
+  people: "People",
+  display_user: "Screen login",
+  full_height: "Fill the view (for a wall screen tab)",
+};
+const EDITOR_HELP = {
+  people: "Whose outfit to show, one column each (up to 6).",
+  display_user: "The login this dashboard runs under on a wall screen. Saving the card lets that login show exactly these people. Only admins can set this.",
+};
+
+class LaundryOutfitCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { ...config };
+    this._render();
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (this._form) this._form.hass = hass;
+    if (first) this._loadUsers();
+  }
+
+  async _loadUsers() {
+    if (!this._hass?.user?.is_admin) {
+      this._users = null;
+      this._note = "Only an admin can choose a screen login.";
+      return this._render();
+    }
+    try {
+      const res = await this._hass.connection.sendMessagePromise({ type: "laundry_hub/outfit_displays" });
+      this._users = res.users || [];
+      this._note = this._users.length ? "" : "No screen logins yet. Add a non-admin user for the wall screen in Settings → People → Users.";
+    } catch (err) {
+      this._users = null;
+      this._note = "Couldn't load screen logins from Laundry Hub.";
+    }
+    this._render();
+  }
+
+  _schema() {
+    const schema = [
+      { name: "people", required: true, selector: { entity: { domain: "person", multiple: true } } },
+    ];
+    if (this._users) {
+      const options = [{ value: "", label: "None: only signed-in family members" }];
+      for (const u of this._users) options.push({ value: u.id, label: u.name });
+      const cur = this._config.display_user;
+      if (cur && !this._users.some((u) => u.id === cur)) options.push({ value: cur, label: "Unknown login (removed or now an admin)" });
+      schema.push({ name: "display_user", selector: { select: { mode: "dropdown", options } } });
+    }
+    schema.push({ name: "full_height", selector: { boolean: {} } });
+    return schema;
+  }
+
+  _render() {
+    if (!this._config) return;
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.innerHTML = `<style>.note{color:var(--secondary-text-color,#5c5953);font-size:14px;margin-top:8px}</style><div class="f"></div><div class="note"></div>`;
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (s) => EDITOR_LABELS[s.name] || s.name;
+      this._form.computeHelper = (s) => EDITOR_HELP[s.name] || "";
+      this._form.addEventListener("value-changed", (ev) => this._changed(ev.detail.value));
+      this.shadowRoot.querySelector(".f").appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = this._schema();
+    this._form.data = { people: [], display_user: "", full_height: false, ...this._config };
+    this.shadowRoot.querySelector(".note").textContent = this._note || "";
+  }
+
+  _changed(value) {
+    const next = { ...this._config, ...value };
+    next.people = Array.isArray(next.people) ? next.people.filter((p) => typeof p === "string" && p).slice(0, 6) : [];
+    if (!next.display_user) delete next.display_user;
+    if (!next.full_height) delete next.full_height;
+    this._config = next;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: next }, bubbles: true, composed: true }));
+    this._render();
+  }
+}
+
+if (!customElements.get("laundry-outfit-card-editor")) {
+  customElements.define("laundry-outfit-card-editor", LaundryOutfitCardEditor);
+}
+
 if (!customElements.get("laundry-outfit-card")) {
   customElements.define("laundry-outfit-card", LaundryOutfitCard);
   window.customCards = window.customCards || [];
@@ -220,5 +343,6 @@ if (!customElements.get("laundry-outfit-card")) {
     type: "laundry-outfit-card",
     name: "Laundry Hub outfit",
     description: "Today's suggested outfit for each person, with Wear this and Skip.",
+    preview: false,
   });
 }

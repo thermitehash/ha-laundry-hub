@@ -7,7 +7,7 @@ from typing import Final
 
 DOMAIN: Final = "laundry_hub"
 NAME: Final = "Laundry Hub"
-VERSION: Final = "0.3.23"
+VERSION: Final = "0.3.24"
 
 # Event fired by the tap stations (ESPHome `homeassistant.event`).
 TAP_EVENT: Final = "esphome.laundry_tap"
@@ -42,6 +42,8 @@ CONF_USER_OWNERS: Final = "user_owners"  # {ha_user_id: person entity id or ""}
 # v0.3.23: wall displays that show outfit suggestions (the outfit card):
 # {ha_user_id: [person entity ids]}. Works with App access "admins" too.
 CONF_OUTFIT_DISPLAYS: Final = "outfit_displays"
+# Options read live on every call; changing only these doesn't reload (v0.3.24).
+LIVE_OPTIONS: Final = frozenset({CONF_OUTFIT_DISPLAYS})
 API_VERSION: Final = 1  # adding fields never bumps it; removing/renaming does
 # Every API version this server can serve (v0.2.6); API_VERSION is the preferred one.
 API_VERSIONS_SUPPORTED: Final = (1,)

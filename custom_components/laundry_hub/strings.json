@@ -163,7 +163,7 @@
       },
       "outfit_displays": {
         "title": "Outfit displays",
-        "description": "For a wall screen signed in as its own Home Assistant user (not an administrator), pick whose outfit suggestions its Laundry Hub outfit card may show. That login can then see and answer those people's suggestions and their garment photos, and nothing else in Laundry Hub. Leave a user empty for no access."
+        "description": "For a wall screen signed in as its own Home Assistant user (not an administrator), pick whose outfit suggestions its Laundry Hub outfit card may show. That login can then see and answer those people's suggestions and their garment photos, and nothing else in Laundry Hub. Leave a user empty for no access. Picking a screen login in the outfit card editor saves the same setting."
       }
     },
     "error": {
@@ -563,6 +563,12 @@
     },
     "zone_name_taken": {
       "message": "{name} already exists."
+    },
+    "outfit_display_user": {
+      "message": "Pick a screen login that isn't an administrator."
+    },
+    "outfit_display_person": {
+      "message": "Unknown person: {owner}"
     }
   },
   "issues": {

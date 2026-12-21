@@ -180,12 +180,15 @@ type: custom:laundry-outfit-card
 people:
   - person.heather_smith
   - person.jenna_smith
+display_user: 0123abcd...   # optional (v0.3.24): the screen's login; the editor fills it
 full_height: true   # optional: fill a panel view (wall displays)
 ```
 
 **Wall screens with their own login:** a screen signed in as a non-admin user that isn't a
-person can't see anyone's outfits until you allow it. In **Configure → Outfit displays**, pick
-the people for that user. It can then see and answer only those people's suggestions and the
+person can't see anyone's outfits until an admin allows it. Edit the card, pick **People** and
+the screen's login under **Screen login**, and save (v0.3.24). The card saves the share when it
+next shows in an admin's browser, which is right after you save. **Configure → Outfit displays**
+shows the same shares and is the place to remove one. It can then see and answer only those people's suggestions and the
 photos of the garments in them, nothing else in Laundry Hub, whatever App access is set to.
 Administrators see everyone; household members see themselves.
 
