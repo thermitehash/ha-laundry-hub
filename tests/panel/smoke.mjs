@@ -1146,6 +1146,62 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await context.close();
 }
 
+// v0.3.19: closets and wash bins: add, rename, delete with a move (390x844, light and dark).
+for (const dark of [false, true]) {
+  const mode = dark ? "dark" : "light";
+  const { context, page, errors } = await setup(browser, { width: 390, height: 844 }, true, { dark });
+  await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
+  let t = await text(page);
+  for (const s of ["Closets", "Closet 1", "Closet 2", "Add closet", "Add wash bin"]) if (!t.includes(s)) fail(`closets ${mode}: missing "${s}"`);
+  if (await page.evaluate(() => window.__xss)) fail(`closets ${mode}: XSS executed`);
+  // Home tiles follow the server's closets.
+  await shot(page, `closets-settings-390-${mode}`);
+  // Rename
+  await click(page, '[data-act="editCloset"][data-closet="closet_2"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-submit=renameCloset] input[name=name]').value = \"Jenna's closet\"");
+  await shot(page, `closets-rename-390-${mode}`);
+  await sr(page, "root.querySelector('[data-submit=renameCloset]').requestSubmit()"); await settle(page);
+  let call = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/closet/rename").pop());
+  if (!call || call.closet_id !== "closet_2" || call.name !== "Jenna's closet") fail(`closets ${mode}: rename call ${JSON.stringify(call)}`);
+  // Delete Closet 1 (2 garments): pick Hall, then confirm.
+  await click(page, '[data-act="editCloset"][data-closet="closet_1"]'); await settle(page);
+  await click(page, '[data-act="startDelete"][data-kind="closet"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("2 garments are in Closet 1") || !t.includes("Not put away")) fail(`closets ${mode}: delete choices`);
+  await sr(page, "const r = root.querySelector('input[name=move_to][value=closet_01hall]'); r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true}));"); await settle(page);
+  if (!(await text(page)).includes("Move 2 and delete Closet 1")) fail(`closets ${mode}: delete button`);
+  await noHScroll(page, `closets ${mode} delete`);
+  await shot(page, `closets-delete-390-${mode}`);
+  await click(page, '[data-act="askDelete"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("Delete Closet 1?") || !t.includes("2 garments move to Hall")) fail(`closets ${mode}: confirm text`);
+  await shot(page, `closets-confirm-390-${mode}`);
+  await click(page, '[data-act="confirmDelete"]'); await settle(page);
+  call = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/closet/delete").pop());
+  if (!call || call.closet_id !== "closet_1" || call.move_to !== "closet_01hall") fail(`closets ${mode}: delete call ${JSON.stringify(call)}`);
+  // Wash bin: rename + color, delete with a move, add.
+  await click(page, '[data-act="editZone"][data-zone="b1"]'); await settle(page);
+  if (!(await sr(page, "return !!root.querySelector('[data-submit=saveBinName] input[name=color]:checked')"))) fail(`bins ${mode}: color picker`);
+  await shot(page, `bins-edit-390-${mode}`);
+  await click(page, '[data-act="startDelete"][data-kind="bin"]'); await settle(page);
+  t = await text(page);
+  if (!t.includes("4 garments wash in Darks") || !t.includes("Move 4 and delete Darks")) fail(`bins ${mode}: delete panel`);
+  await shot(page, `bins-delete-390-${mode}`);
+  await click(page, '[data-act="askDelete"]'); await settle(page);
+  await click(page, '[data-act="confirmDelete"]'); await settle(page);
+  call = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/zone/remove").pop());
+  if (!call || call.zone_id !== "b1" || call.move_to !== "b2") fail(`bins ${mode}: remove call ${JSON.stringify(call)}`);
+  await click(page, '[data-act="editZone"][data-zone="__new"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-submit=addBin] input[name=name]').value = 'Towels'");
+  await shot(page, `bins-add-390-${mode}`);
+  await sr(page, "root.querySelector('[data-submit=addBin]').requestSubmit()"); await settle(page);
+  call = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/zone/create").pop());
+  if (!call || call.name !== "Towels" || call.copy_from !== "b1" || call.color.length !== 3) fail(`bins ${mode}: create call ${JSON.stringify(call)}`);
+  await noHScroll(page, `bins ${mode}`);
+  if (errors.length) fail(`closets ${mode}: errors ${errors.join(" | ")}`);
+  await context.close();
+}
+
 await browser.close();
 if (failures.length) { console.error(`${failures.length} failure(s)`); process.exit(1); }
 console.log("Panel smoke test passed (phone 390x844 + wide 1280x800, wardrobe on/off)");

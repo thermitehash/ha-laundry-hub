@@ -30,6 +30,7 @@ enroll_garment:
       selector:
         select:
           translation_key: closet
+          custom_value: true
           options:
             - closet_1
             - closet_2
@@ -79,6 +80,7 @@ set_location:
       selector:
         select:
           translation_key: location
+          custom_value: true
           options:
             - closet_1
             - closet_2

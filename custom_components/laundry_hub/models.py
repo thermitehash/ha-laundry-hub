@@ -7,8 +7,8 @@ from datetime import datetime
 import re
 from typing import Any
 
+from .closets import is_closet
 from .const import (
-    CLOSET_STATIONS,
     STATE_DRYING,
     STATE_IN_WASH,
     STATE_NEW,
@@ -307,12 +307,13 @@ def garment_problems(garment: Garment, zone_ids: set[str]) -> list[str]:
     if (
         garment.state == STATE_WEARING
         and garment.location is not None
-        and garment.location not in CLOSET_STATIONS
+        and not is_closet(garment.location)
     ):
         problems.append(f"wearing with location {garment.location}")
     if (
         garment.state == STATE_PUT_AWAY
-        and garment.location not in CLOSET_STATIONS
+        and not is_closet(garment.location)
+        and garment.location != STATION_LAUNDRY
         and not unknown_ok
     ):
         problems.append(f"put_away with location {garment.location}")

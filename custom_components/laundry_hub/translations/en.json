@@ -291,12 +291,6 @@
   },
   "entity": {
     "sensor": {
-      "closet_1_count": {
-        "name": "Closet 1 count"
-      },
-      "closet_2_count": {
-        "name": "Closet 2 count"
-      },
       "in_wash": {
         "name": "In wash"
       },
@@ -524,6 +518,42 @@
     },
     "invalid_review_value": {
       "message": "{detail}"
+    },
+    "unknown_closet": {
+      "message": "Unknown closet: {closet}"
+    },
+    "closet_name_required": {
+      "message": "Give the closet a name."
+    },
+    "closet_name_too_long": {
+      "message": "Closet names are at most {max} characters."
+    },
+    "closet_name_taken": {
+      "message": "There's already a closet called {name}."
+    },
+    "too_many_closets": {
+      "message": "At most {max} closets."
+    },
+    "last_closet": {
+      "message": "Keep at least one closet."
+    },
+    "closet_not_empty": {
+      "message": "{name} holds {count} garment(s). Choose where they go first."
+    },
+    "closet_move_same": {
+      "message": "Choose a different closet to move them to."
+    },
+    "zone_move_same": {
+      "message": "Choose a different one to move them to."
+    },
+    "last_zone": {
+      "message": "Keep at least one besides {name}."
+    },
+    "zone_name_invalid": {
+      "message": "Names are 1 to {max} characters."
+    },
+    "zone_name_taken": {
+      "message": "{name} already exists."
     }
   },
   "issues": {

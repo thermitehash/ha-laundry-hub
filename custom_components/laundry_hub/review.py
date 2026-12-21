@@ -635,7 +635,7 @@ CARE_SYMBOLS: tuple[tuple[str, str, str, str, str], ...] = (
     ("nowash", "wash", "temperature", "Do not", "never"),
     ("normal", "wash", "cycle", "Normal", "pick"),
     ("perm", "wash", "cycle", "Perm press", "pick"),
-    ("gentle", "wash", "cycle", "Gentle", "pick"),
+    ("gentle", "wash", "cycle", "Gentle / Delicate", "pick"),
     ("bleach", "bleach", "bleach", "Any", "pick"),
     ("nonchlor", "bleach", "bleach", "Non-chlorine", "pick"),
     ("nobleach", "bleach", "bleach", "Do not", "never"),

@@ -65,7 +65,7 @@ function basicsForm(ctx, g) {
   const { lib, data } = ctx;
   const opt = (items, sel) => items.map((i) => `<option value="${lib.esc(i.id)}" ${i.id === sel ? "selected" : ""}>${lib.esc(i.name)}</option>`).join("");
   const people = [{ id: "", name: "No owner" }, ...data.persons.map((p) => ({ id: p.entity_id, name: p.name }))];
-  const locs = [{ id: "", name: "Leave as is" }, ...["closet_1", "closet_2", "in_wash", "drying"].map((l) => ({ id: l, name: lib.LOCATION_LABEL[l] }))];
+  const locs = [{ id: "", name: "Leave as is" }, ...lib.closets().map((c) => ({ id: c.id, name: c.name })), ...["in_wash", "drying"].map((l) => ({ id: l, name: lib.LOCATION_LABEL[l] }))];
   return `<form data-submit="saveGarmentBasics" data-garment="${g.id}" class="card stack">
     <label class="field">Name<input class="input" name="name" required maxlength="100" value="${lib.esc(g.name)}"></label>
     <label class="field">Owner<select class="input" name="owner">${opt(people, g.owner || "")}</select></label>

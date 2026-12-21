@@ -123,7 +123,8 @@ async def test_create_schema_validation(ws) -> None:
         dry_type="b",
         location="garage",
     )
-    assert msg["error"]["code"] == "invalid_format"
+    # v0.3.19: closets are data, so an unknown one is a validation error.
+    assert msg["error"]["code"] == "unknown_zone"
 
 
 async def test_duplicate_uid(ws, hub: LaundryHub) -> None:
@@ -197,7 +198,7 @@ async def test_delete_and_set_location(ws, hub: LaundryHub) -> None:
     msg = await ws("garment/set_location", garment_id=a.id, location="closet_1")
     assert msg["result"]["state"] == "put_away"
     msg = await ws("garment/set_location", garment_id=a.id, location="moon")
-    assert msg["error"]["code"] == "invalid_format"
+    assert msg["error"]["code"] == "invalid_location"
     msg = await ws("garment/delete", garment_id=a.id)
     assert msg["result"] == {"garment_id": a.id}
     msg = await ws("garment/delete", garment_id=a.id)

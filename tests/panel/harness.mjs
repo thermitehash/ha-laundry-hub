@@ -52,6 +52,12 @@ export function data(wardrobe) {
       { id: "b2", type: "wash_bin", name: `Lights ${XSS}`, color: [255, 255, 255], light_entity: null, order: 1, usage: 1 },
     ],
     dry_types: [{ id: "d1", type: "dry_type", name: "Hang rod", color: [0, 200, 255], light_entity: null, order: 0, usage: 5 }],
+    // v0.3.19: closets from the server (added, renamed, deleted in Settings).
+    closets: [
+      { id: "closet_1", type: "closet", name: "Closet 1", order: 0, usage: 2, station: "closet_1" },
+      { id: "closet_2", type: "closet", name: "Closet 2", order: 1, usage: 1, station: "closet_2" },
+      { id: "closet_01hall", type: "closet", name: `Hall ${XSS}`, order: 2, usage: 0, station: null },
+    ],
     stations: ["laundry", "closet_1", "closet_2"],
     station_health: [
       { station: "laundry", configured: true, online: true, last_tap: iso(2) },

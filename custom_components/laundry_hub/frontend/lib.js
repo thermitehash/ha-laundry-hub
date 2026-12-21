@@ -6,6 +6,18 @@ export const esc = (value) =>
   })[c]);
 
 export const STATION_LABEL = { laundry: "Laundry room", closet_1: "Closet 1", closet_2: "Closet 2" };
+// v0.3.19: closets come from the server (added, renamed, deleted in Settings).
+// Labels for closet ids are filled from data.closets by setClosets().
+let CLOSETS = [{ id: "closet_1", name: "Closet 1" }, { id: "closet_2", name: "Closet 2" }];
+export const closets = () => CLOSETS;
+export const closetIds = () => CLOSETS.map((c) => c.id);
+export const isCloset = (id) => typeof id === "string" && id.startsWith("closet_");
+export const closetName = (id) => CLOSETS.find((c) => c.id === id)?.name || "Deleted closet";
+export const setClosets = (list) => {
+  if (!Array.isArray(list) || !list.length) return;
+  CLOSETS = [...list].sort((a, b) => (a.order - b.order) || String(a.name).localeCompare(String(b.name)));
+  for (const c of CLOSETS) { STATION_LABEL[c.id] = c.name; LOCATION_LABEL[c.id] = c.name; }
+};
 // Station name for display; phone taps (v0.2.3) arrive as "phone:<device>".
 export const stationLabel = (station) => {
   const s = String(station || "");
@@ -107,7 +119,7 @@ export const whereLabel = (g, zoneName) => {
   if (g.missing) return { text: "Missing", warn: true };
   // v0.3.9: machine-dried after a load, still in the laundry room.
   if (g.state === "put_away" && g.location === "laundry") return { text: "Clean", warn: false, long: "Clean · to put away" };
-  if (g.state === "put_away") return { text: g.location ? STATION_LABEL[g.location] || g.location : "Put away", warn: false };
+  if (g.state === "put_away") return { text: g.location ? (isCloset(g.location) ? closetName(g.location) : STATION_LABEL[g.location] || g.location) : "Put away", warn: false };
   if (g.state === "in_wash") return { text: "In wash", warn: false, long: `In wash · ${zoneName(g.wash_bin)}` };
   if (g.state === "drying") return { text: "Drying", warn: false, long: `Drying · ${zoneName(g.dry_type)}` };
   // v0.3.0: taken out of the closet; "Out" = on the pile, could wear again.

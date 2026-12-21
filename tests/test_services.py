@@ -52,7 +52,10 @@ async def test_enroll_defaults_and_response(
         ({"uid": "11223344"}, vol.Invalid),
         ({"uid": "11223344", "name": ""}, vol.Invalid),
         ({"uid": "11223344", "name": "x", "owner": "light.x"}, vol.Invalid),
-        ({"uid": "11223344", "name": "x", "location": "in_wash"}, vol.Invalid),
+        (
+            {"uid": "11223344", "name": "x", "location": "in_wash"},
+            ServiceValidationError,
+        ),
         ({"uid": "1122", "name": "x"}, ServiceValidationError),
         (
             {"uid": "11223344", "name": "x", "wash_bin": "Hang rod"},
@@ -99,7 +102,7 @@ async def test_update_remove_set_location(hass: HomeAssistant, hub: LaundryHub) 
     assert g.uids == ["55667788"]
     await call(hass, "set_location", {"garment": g.id, "location": "drying"})
     assert (g.state, g.location) == ("drying", "laundry")
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(ServiceValidationError):  # v0.3.19: closets are data
         await call(hass, "set_location", {"garment": g.id, "location": "attic"})
     with pytest.raises(ServiceValidationError):
         await call(hass, "update_garment", {"garment": "nope", "name": "x"})

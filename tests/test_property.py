@@ -178,7 +178,11 @@ async def run_ops(
                     try:
                         hub.remove_zone(zone.id)
                     except ServiceValidationError:
-                        assert hub.catalog.usage(zone.id) > 0
+                        # v0.3.19: the last bin / dry type stays too.
+                        assert (
+                            hub.catalog.usage(zone.id) > 0
+                            or len(hub.zones_of(zone.type)) == 1
+                        )
             elif kind == "native_remove_zone":
                 zone = _zone(hub, operation[1])
                 if zone is not None:

@@ -33,9 +33,13 @@ the Scan button moves between views.
 | `31-fit-question-{light,dark}` | Fit question card | new |
 | `32-still-want-{light,dark}` | Still want this? card | new |
 | `33-tried-returned-{light,dark}` | Tried & returned | new |
+| `58-closets-settings-{light,dark}` | Settings: Closets and Add wash bin (v0.3.19) | same name (1.12) |
+| `59-closet-delete-{light,dark}` | Delete a closet: where its garments go | same name (1.12) |
+| `60-bin-delete-{light,dark}` | Delete a wash bin: where its garments go | same name (1.12) |
 
 The numbers 27–33 continue the iOS sequence (the app's last screenshot is 26), so
-the app can use the same names for its versions of these screens.
+the app can use the same names for its versions of these screens. 58–60 come from
+`tests/panel/smoke.mjs` (the v0.3.19 closets block) and match the app's 1.12 screenshots.
 
 ## Intentional differences
 

@@ -206,6 +206,21 @@ class CareAdvisor:
     def _zones(self, kind: str) -> list[Zone]:
         return list(self.hub.zones_of(kind))
 
+    def remap_zone(self, old: str, new: str) -> None:
+        """v0.3.19: a deleted wash bin / dry type: rules and suggestions follow."""
+        for rule in self.hub.catalog.care_rules:
+            for field in FIELDS:
+                if rule.get(field) == old:
+                    rule[field] = new
+        for garment in self.hub.catalog.garments.values():
+            suggestion = garment.care_suggestion
+            if not suggestion:
+                continue
+            for key in (*FIELDS, "undo_bin"):
+                if suggestion.get(key) == old:
+                    suggestion[key] = new
+        self.hub.catalog.schedule_save()
+
     def _zone(self, zone_id: Any, kind: str) -> Zone | None:
         return next((z for z in self._zones(kind) if z.id == zone_id), None)
 

@@ -14,7 +14,6 @@ from homeassistant.helpers.event import async_track_state_removed_domain
 from homeassistant.util import slugify
 
 from .const import (
-    CLOSET_STATIONS,
     SIGNAL_UPDATE,
     STATE_DRYING,
     STATE_IN_WASH,
@@ -40,8 +39,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up sensors (main + one per wash bin subentry)."""
     hub = entry.runtime_data
-    entities: list[SensorEntity] = [ClosetCountSensor(hub, c) for c in CLOSET_STATIONS]
-    entities += [
+    entities: list[SensorEntity] = [
         InWashSensor(hub),
         DryingSensor(hub),
         MissingSensor(hub),
@@ -54,6 +52,29 @@ async def async_setup_entry(
     ]
     _prune_bin_sensors(hass, entry, {b.unique_id for b in bins})
     async_add_entities([*entities, *bins])
+
+    # v0.3.19: one count per closet, added and removed with the closets.
+    closets: dict[str, ClosetCountSensor] = {}
+    _prune_closet_sensors(hass, entry, set(hub.closets.ids()))
+
+    @callback
+    def sync_closets() -> None:
+        ids = set(hub.closets.ids())
+        registry = er.async_get(hass)
+        for gone in [c for c in closets if c not in ids]:
+            sensor = closets.pop(gone)
+            if sensor.entity_id and registry.async_get(sensor.entity_id):
+                registry.async_remove(sensor.entity_id)
+            elif sensor.hass is not None:
+                hass.async_create_task(sensor.async_remove())
+        new = [ClosetCountSensor(hub, c) for c in hub.closets.ids() if c not in closets]
+        for sensor in new:
+            closets[sensor.closet] = sensor
+        if new:
+            async_add_entities(new)
+
+    sync_closets()
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_UPDATE, sync_closets))
 
     # Per-person wear stats (v0.3.1; v0.3.9: for every person who owns a
     # garment, nothing else needed), added and removed without a restart.
@@ -129,20 +150,37 @@ class _CountSensor(LaundryHubEntity, SensorEntity):
 
 
 class ClosetCountSensor(_CountSensor):
-    """Garments put away in a closet."""
+    """Garments put away in a closet (named after it since v0.3.19)."""
 
     _attr_icon = "mdi:wardrobe"
 
     def __init__(self, hub: LaundryHub, closet: str) -> None:
         """Initialize."""
         super().__init__(hub, f"{closet}_count")
-        self._closet = closet
-        self._attr_translation_key = f"{closet}_count"
+        self.closet = closet
+
+    @property
+    def name(self) -> str:
+        """The closet's current name (follows renames)."""
+        return f"{self.hub.closets.name(self.closet) or self.closet} count"
 
     @property
     def native_value(self) -> int:
         """Count."""
-        return self.hub.count(STATE_PUT_AWAY, self._closet)
+        return self.hub.count(STATE_PUT_AWAY, self.closet)
+
+
+def _prune_closet_sensors(
+    hass: HomeAssistant, entry: LaundryHubConfigEntry, keep: set[str]
+) -> None:
+    """Remove registry entries of closet counts whose closet was deleted."""
+    registry = er.async_get(hass)
+    keep_ids = {f"{entry.entry_id}_{c}_count" for c in keep}
+    prefix = f"{entry.entry_id}_closet_"
+    for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        uid = reg_entry.unique_id
+        if uid.startswith(prefix) and uid.endswith("_count") and uid not in keep_ids:
+            registry.async_remove(reg_entry.entity_id)
 
 
 class InWashSensor(_CountSensor):

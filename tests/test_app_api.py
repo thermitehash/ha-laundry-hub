@@ -294,6 +294,13 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "photo/reorder": {"garment_id": gid, "photos": []},
         "reassign": {"field": "wash_bin", "to": bin_id, "garment_ids": [gid]},
         "zone/remove": {"zone_id": bin_id},
+        # v0.3.19 (manage_closets / manage_bins): admin only.
+        "zone/create": {"zone_type": "wash_bin", "name": "Towels"},
+        "zone/update": {"zone_id": bin_id, "name": "Darks 2"},
+        "closet/create": {"name": "Hall closet"},
+        "closet/rename": {"closet_id": "closet_1", "name": "Main"},
+        "closet/reorder": {"closet_ids": ["closet_2"]},
+        "closet/delete": {"closet_id": "closet_2", "move_to": "closet_1"},
         "zone/flash": {"zone_id": bin_id},
         "unknown/dismiss": {"uid": "AABBCCDD"},
         "import_product_url": {"url": "https://shop.example.com/p"},
