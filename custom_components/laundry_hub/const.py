@@ -7,7 +7,7 @@ from typing import Final
 
 DOMAIN: Final = "laundry_hub"
 NAME: Final = "Laundry Hub"
-VERSION: Final = "0.3.21"
+VERSION: Final = "0.3.22"
 
 # Event fired by the tap stations (ESPHome `homeassistant.event`).
 TAP_EVENT: Final = "esphome.laundry_tap"
@@ -147,7 +147,7 @@ PHOTO_URL_TTL_HOURS: Final = 24
 
 # Product URL import.
 IMPORT_TIMEOUT: Final = 10
-IMPORT_MAX_HTML: Final = 3 * 1024 * 1024
+IMPORT_MAX_HTML: Final = 6 * 1024 * 1024  # v0.3.22: Magento pages run ~3 MB
 IMPORT_MAX_IMAGES: Final = 4
 IMPORT_MAX_REDIRECTS: Final = 5
 IMPORT_USER_AGENT: Final = (

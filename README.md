@@ -337,7 +337,7 @@ everything works exactly as in v0.1.2.
   Household access, to their owner), never from `/local` or `www/`.
 - **Purchase details**: brand, size (as printed, plus size system and cut), store, date, price
   (in your Home Assistant currency), product link and order reference.
-- **Import from link**: paste a product page link to fill in name, brand, price and up to 4 photos.
+- **Import from link**: paste a product page link to fill in name, brand, price and up to 4 photos. If the store answers with a "checking your browser" page, Laundry Hub says so and offers to read a screenshot instead.
   You see a preview first; nothing is saved until you tap Save. Only public http/https pages are
   fetched; local and private network addresses are refused.
 - **AI descriptions** (needs an **AI Task entity** in the options): the cover and up to two more
