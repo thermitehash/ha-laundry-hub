@@ -1228,6 +1228,31 @@ async def ws_closet_reorder(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): f"{DOMAIN}/closet/assign",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("closet_id"): _str,
+        # Exactly the people whose default closet this is (may be empty).
+        vol.Required("people"): vol.All(
+            [vol.Match(r"^person\.[a-z0-9_]+$")], vol.Length(max=50)
+        ),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_closet_assign(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.20 (closet_people): make a closet these people's default closet."""
+    _closet_call(lambda: hub.closets.assign(msg["closet_id"], msg["people"]))
+    return {"closets": hub.closets.views()}
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): f"{DOMAIN}/closet/delete",
         vol.Optional("if_rev"): _rev,
         vol.Optional("if_revs"): _revs,
@@ -1848,6 +1873,28 @@ async def ws_owner_settings(
     hub.catalog.set_owner_settings(owner, **changes)
     hub.notify_changed()
     return hub.owner_view(owner)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/standby",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("garment_id"): _str,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_standby(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.20 (standby_manual): put a garment on the standby pile by hand."""
+    garment = hub.resolve_garment(msg["garment_id"])
+    hub.to_standby(garment)
+    return {"garment": hub.garment_view(garment)}
 
 
 @websocket_api.websocket_command(
@@ -3246,6 +3293,9 @@ def capabilities(hub: LaundryHub) -> list[str]:
     # v0.3.19: add / rename / delete closets and wash bins (moving what's in
     # them first); untagged garments can be put away in a chosen closet.
     caps.extend(["manage_closets", "manage_bins"])
+    # v0.3.20: a closet assigned to people is their default closet; any
+    # garment (tagged or not) can be put on the standby pile by hand.
+    caps.extend(["closet_people", "standby_manual"])
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -3441,6 +3491,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_closet_rename,
         ws_closet_reorder,
         ws_closet_delete,
+        ws_closet_assign,
         ws_zone_flash,
         ws_dismiss_unknown,
         ws_photo_upload,
@@ -3486,6 +3537,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_fit_pause,
         ws_owner_settings,
         ws_pile_action,
+        ws_standby,
         ws_suggest_get,
         ws_suggest_respond,
         ws_still_want,

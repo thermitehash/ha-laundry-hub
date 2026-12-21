@@ -223,6 +223,7 @@ function quickActions(ctx, g) {
   return `<div class="card stack" data-section="quick-actions"><div class="stack" style="gap:2px"><strong>${untagged ? "Laundry" : "Wear"}</strong>
       <span class="sub">${lib.esc(untagged ? `${when}${stale} · ${worn}` : worn)}</span></div>
     <div class="row wrap"><button type="button" class="btn" data-act="woreIt" data-garment="${g.id}" aria-pressed="${Boolean(g.worn_since)}">Wore it</button>
+      ${(g.lifecycle || "active") === "active" && !(g.state === "wearing" && g.out?.pile) ? `<button type="button" class="btn" data-act="standby" data-garment="${g.id}" data-section="standby">Standby pile</button>` : ""}
       ${untagged ? `<button type="button" class="btn" data-act="manualState" data-garment="${g.id}" data-action="to_laundry" aria-pressed="${g.state === "in_wash"}">To laundry</button>
       <button type="button" class="btn" data-act="manualState" data-garment="${g.id}" data-action="put_away" aria-pressed="${g.state === "put_away" && !g.worn_since}">Clean / put away</button>` : ""}</div>${out}${hints}</div>
     ${fitCard(ctx, g)}${g.retire_suggested ? retireCard(ctx, g) : ""}${g.fit ? `<div class="kv" data-section="fit-score"><span>Fit</span><span>${g.fit.score} / 100${g.fit.confidence < 0.5 ? " · needs a check" : ""}</span></div>` : ""}`;
@@ -407,6 +408,11 @@ export const actions = {
   async pileAction(ctx, el) {
     const res = await ctx.ws("garment/pile_action", { garment_id: el.dataset.garment, action: el.dataset.action });
     if (res) { ctx.toast(el.dataset.action === "closet" ? "Back in the closet" : "In the laundry"); ctx.reload(); }
+  },
+  // v0.3.20: on the standby pile by hand (any garment, tagged or not).
+  async standby(ctx, el) {
+    const res = await ctx.ws("garment/standby", { garment_id: el.dataset.garment });
+    if (res) { ctx.toast("On the standby pile"); ctx.reload(); }
   },
   async manualState(ctx, el) {
     const res = await ctx.ws("garment/manual_state", { garment_id: el.dataset.garment, action: el.dataset.action });

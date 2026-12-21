@@ -1,3 +1,16 @@
+# Decisions (v0.3.20)
+
+Standby pile by hand and a default closet per person (Heather's request 2026-12-21: "Need a standby tile option for not tagged items. Also need to be able to assign closets to home assistant users. This is their default closet for their clothes items."). Choices made without asking. Each line: decision, then reason.
+
+1. **Standby works for every garment, not only untagged ones.** The panel has no way to scan a tag, so tagged garments couldn't be put on the pile there either. `garment/standby` behaves like the phone's "Out (could wear again)": from a closet it logs one wear, already out it only marks the pile.
+2. **Leaving the pile is unchanged:** Back to closet / To laundry, or a tag tap. For untagged garments, To laundry and Clean also end the outing (they never could be out before).
+3. **"Assign closets to users" is stored on the closet** as `people` (person entities, which is how Laundry Hub already knows owners; each is linked to a Home Assistant user). Several people can share a closet; each person has at most one, so assigning someone moves them from their other closet.
+4. **What "default closet" does:** Back to closet uses the closet the garment came out of when that's known and still exists; otherwise the owner's default closet; otherwise the old rule (first closet tagged, no closet untagged). The phone's put-away actions list the owner's closet first. Station taps are unchanged: a tap at a closet station still puts the garment in that closet.
+5. **Not changed:** untagged **Clean** still means clean, not put away (v0.3.19's choice); new garments still start "Not placed". Neither was asked; both would change existing behavior. Easy to add if wanted.
+6. **Deleting a closet hands its people to the destination closet**; to "Not put away" they get no default.
+7. **Admins assign; members can put their own garments on the pile.** Same split as closet management (v0.3.19) and pile actions (v0.3.0).
+8. **API:** additive behind `closet_people` and `standby_manual`; api_version stays 1. Closets gain `people` (always present, possibly empty). A closet's rev moves when its people change; the fingerprint only includes `people` when set, so updating doesn't bump every closet.
+
 # Decisions (v0.3.19)
 
 In-app add, rename and delete for closets and wash bins (Heather's request 2026-12-21, mockup approved the same day). Choices made without asking. Each line: decision, then reason.

@@ -149,6 +149,11 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="manualState"][data-action="to_laundry"]'); await settle(page);
   let uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/manual_state").pop());
   if (!uc || uc.garment_id !== "g06" || uc.action !== "to_laundry") fail(`${tag}: manual_state ${JSON.stringify(uc)}`);
+  // v0.3.20: the standby pile by hand (untagged too).
+  if (!(await text(page)).includes("Standby pile")) fail(`${tag} untagged detail: no Standby pile button`);
+  await click(page, '[data-act="standby"][data-garment="g06"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/standby").pop());
+  if (!uc || uc.garment_id !== "g06") fail(`${tag}: standby ${JSON.stringify(uc)}`);
   await click(page, '[data-act="attachTag"][data-garment="g06"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/attach_tag").pop());
   if (!uc || uc.garment_id !== "g06" || uc.uid) fail(`${tag}: attach_tag start ${JSON.stringify(uc)}`);
@@ -1153,15 +1158,24 @@ for (const dark of [false, true]) {
   await click(page, '[data-act="tab"][data-tab="settings"]'); await settle(page);
   let t = await text(page);
   for (const s of ["Closets", "Closet 1", "Closet 2", "Add closet", "Add wash bin"]) if (!t.includes(s)) fail(`closets ${mode}: missing "${s}"`);
+  let call;
   if (await page.evaluate(() => window.__xss)) fail(`closets ${mode}: XSS executed`);
   // Home tiles follow the server's closets.
   await shot(page, `closets-settings-390-${mode}`);
+  if (!t.includes("Closet 1 · Heather")) fail(`closets ${mode}: people on the row`);
   // Rename
   await click(page, '[data-act="editCloset"][data-closet="closet_2"]'); await settle(page);
+  // v0.3.20: whose closet (their default closet).
+  t = await text(page);
+  if (!t.includes("Whose closet") || !t.includes("moves them from their other closet")) fail(`closets ${mode}: people picker`);
+  await click(page, '[data-act="toggleClosetPerson"][data-closet="closet_2"][data-person="person.sam"]'); await settle(page);
+  call = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/closet/assign").pop());
+  if (!call || call.closet_id !== "closet_2" || JSON.stringify(call.people) !== '["person.sam"]') fail(`closets ${mode}: assign call ${JSON.stringify(call)}`);
+  await shot(page, `closets-people-390-${mode}`);
   await sr(page, "root.querySelector('[data-submit=renameCloset] input[name=name]').value = \"Jenna's closet\"");
   await shot(page, `closets-rename-390-${mode}`);
   await sr(page, "root.querySelector('[data-submit=renameCloset]').requestSubmit()"); await settle(page);
-  let call = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/closet/rename").pop());
+  call = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/closet/rename").pop());
   if (!call || call.closet_id !== "closet_2" || call.name !== "Jenna's closet") fail(`closets ${mode}: rename call ${JSON.stringify(call)}`);
   // Delete Closet 1 (2 garments): pick Hall, then confirm.
   await click(page, '[data-act="editCloset"][data-closet="closet_1"]'); await settle(page);

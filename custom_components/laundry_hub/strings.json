@@ -522,6 +522,9 @@
     "unknown_closet": {
       "message": "Unknown closet: {closet}"
     },
+    "unknown_person": {
+      "message": "Unknown person: {person}"
+    },
     "closet_name_required": {
       "message": "Give the closet a name."
     },

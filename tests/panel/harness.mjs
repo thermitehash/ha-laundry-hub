@@ -54,9 +54,10 @@ export function data(wardrobe) {
     dry_types: [{ id: "d1", type: "dry_type", name: "Hang rod", color: [0, 200, 255], light_entity: null, order: 0, usage: 5 }],
     // v0.3.19: closets from the server (added, renamed, deleted in Settings).
     closets: [
-      { id: "closet_1", type: "closet", name: "Closet 1", order: 0, usage: 2, station: "closet_1" },
-      { id: "closet_2", type: "closet", name: "Closet 2", order: 1, usage: 1, station: "closet_2" },
-      { id: "closet_01hall", type: "closet", name: `Hall ${XSS}`, order: 2, usage: 0, station: null },
+      // v0.3.20: `people` whose default closet it is.
+      { id: "closet_1", type: "closet", name: "Closet 1", order: 0, usage: 2, station: "closet_1", people: ["person.heather"] },
+      { id: "closet_2", type: "closet", name: "Closet 2", order: 1, usage: 1, station: "closet_2", people: [] },
+      { id: "closet_01hall", type: "closet", name: `Hall ${XSS}`, order: 2, usage: 0, station: null, people: [] },
     ],
     stations: ["laundry", "closet_1", "closet_2"],
     station_health: [
