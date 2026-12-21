@@ -3296,6 +3296,9 @@ def capabilities(hub: LaundryHub) -> list[str]:
     # v0.3.20: a closet assigned to people is their default closet; any
     # garment (tagged or not) can be put on the standby pile by hand.
     caps.extend(["closet_people", "standby_manual"])
+    # v0.3.21: an untagged garment's Clean (no closet given) goes to its
+    # owner's closet when it has one.
+    caps.append("clean_to_closet")
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:

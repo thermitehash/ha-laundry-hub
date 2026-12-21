@@ -1,3 +1,7 @@
+# Decisions (v0.3.21)
+
+1. **Untagged Clean puts it in the owner's closet** (Heather 2026-12-21: "clean on an untagged item should put it in that owners closet"). `garment/manual_state` `put_away` without `closet` uses the owner's closet; no owner closet keeps the old "clean, place unknown". Behind `clean_to_closet` so the app can name the closet on the button. The only way left to mark an owned garment clean without a closet is a closet delete to "Not put away"; not asked for, easy to add.
+
 # Decisions (v0.3.20)
 
 Standby pile by hand and a default closet per person (Heather's request 2026-12-21: "Need a standby tile option for not tagged items. Also need to be able to assign closets to home assistant users. This is their default closet for their clothes items."). Choices made without asking. Each line: decision, then reason.

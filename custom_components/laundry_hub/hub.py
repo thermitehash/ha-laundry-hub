@@ -1298,12 +1298,17 @@ class LaundryHub:
         ``to_laundry`` → in the wash, ``put_away`` → clean and put away. The
         location stays unknown (None) unless ``closet`` names where it was put
         (v0.3.19: untagged garments can be moved between closets by hand).
+        v0.3.21: without ``closet``, ``put_away`` uses the owner's closet
+        (``closet_people``) when there is one.
         """
         if closet is not None and action != "put_away":
             raise validation_error(
                 "invalid_action", "Only put_away takes a closet", action=action
             )
         target = self._closet_ref(closet) if closet is not None else None
+        if target is None and action == "put_away":
+            # v0.3.21 (clean_to_closet): Clean puts it in its owner's closet.
+            target = self.closets.default_for(garment.owner)
         if garment.tagged:
             raise validation_error(
                 "garment_has_tag", "Tap its tag at a station to change its state"
