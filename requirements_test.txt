@@ -8,3 +8,4 @@ ruff==0.17.6
 mypy==2.4.1
 yamllint==1.38.0
 aioimaplib==2.0.1  # manifest requirement (same pin as core imap)
+habluetooth==7.1.2  # Home Assistant's own constraint; 10.x drops util.recover_adapter, which the test plugin patches
