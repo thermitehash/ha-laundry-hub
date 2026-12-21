@@ -1,4 +1,4 @@
-// Headless check of the outfit card (v0.3.23) against a stub `hass`.
+// Headless check of the outfit card (v0.3.23, editor v0.3.24) against a stub `hass`.
 // Run: node tests/panel/outfit-card.mjs   (needs the `playwright` npm package + Chromium)
 // 390x844 (phone) and 1280x800 (wall display, full_height), light + dark.
 import { readFileSync } from "node:fs";
@@ -120,7 +120,97 @@ for (const [vw, vh, tag, full] of [[390, 844, "phone", false], [1280, 800, "wide
     try { document.createElement("laundry-outfit-card").setConfig({}); } catch (e) { bad = String(e.message); }
     return card.shadowRoot.textContent + " | " + bad;
   });
-  if (!t.includes("Outfit displays") || !t.includes("Add people")) fail(`no-access message: ${t}`);
+  if (!t.includes("Screen login") || !t.includes("Add people")) fail(`no-access message: ${t}`);
+}
+// v0.3.24: an admin's browser showing the saved card saves the share once; the
+// editor preview and the screen itself never do.
+{
+  const page = await browser.newPage();
+  await page.setContent("<body></body>");
+  await page.addScriptTag({ content: readFileSync(path.join(FRONTEND, "laundry-outfit-card.js"), "utf8") });
+  const r = await page.evaluate(async () => {
+    const calls = [];
+    const hass = (admin, failSet) => ({
+      themes: {}, user: { is_admin: admin },
+      connection: { sendMessagePromise: async (m) => {
+        calls.push({ ...m, admin });
+        if (m.type === "laundry_hub/outfit_displays/set" && failSet) throw { code: "outfit_display_user", message: "Pick a screen login that isn't an administrator" };
+        return { enabled: true, people: [] };
+      } },
+    });
+    const make = (cfg, h, preview) => {
+      const c = document.createElement("laundry-outfit-card");
+      if (preview) c.preview = true;
+      c.setConfig(cfg);
+      document.body.appendChild(c);
+      c.hass = h;
+      return c;
+    };
+    const cfg = { people: ["person.heather", "person.jenna"], display_user: "u1" };
+    make(cfg, hass(true), true); // editor preview
+    make(cfg, hass(false)); // the screen itself
+    make(cfg, hass(true)); // admin, saved card
+    make(cfg, hass(true)); // same card again on the page
+    await new Promise((res) => setTimeout(res, 50));
+    const sets = calls.filter((c) => c.type.endsWith("outfit_displays/set"));
+    const bad = make({ people: ["person.x"], display_user: "admin1" }, hass(true, true));
+    await new Promise((res) => setTimeout(res, 50));
+    return { sets, err: bad.shadowRoot.textContent };
+  });
+  if (r.sets.length !== 1 || !r.sets[0].admin || r.sets[0].user_id !== "u1" || r.sets[0].people.join(",") !== "person.heather,person.jenna") fail(`share sync: ${JSON.stringify(r.sets)}`);
+  if (!r.err.includes("isn't an administrator")) fail(`share error not shown: ${r.err}`);
+}
+// v0.3.24: the visual editor (HA's ha-form is stubbed: it records what it's given).
+{
+  const page = await browser.newPage();
+  await page.setContent("<body></body>");
+  await page.addScriptTag({ content: `customElements.define("ha-form", class extends HTMLElement {});` });
+  await page.addScriptTag({ content: readFileSync(path.join(FRONTEND, "laundry-outfit-card.js"), "utf8") });
+  const r = await page.evaluate(async () => {
+    const out = {};
+    const users = [{ id: "u1", name: "Master Bath Display", people: [] }, { id: "u2", name: `Kitchen <img src=x onerror="window.__xss=1">`, people: [] }];
+    const hass = (admin) => ({ user: { is_admin: admin }, connection: { sendMessagePromise: async (m) => {
+      if (m.type !== "laundry_hub/outfit_displays") throw { code: "unknown_command" };
+      if (!admin) throw { code: "unauthorized" };
+      return { users };
+    } } });
+    const ed = window.customElements.get("laundry-outfit-card").getConfigElement();
+    document.body.appendChild(ed);
+    ed.setConfig({ type: "custom:laundry-outfit-card", people: ["person.heather"] });
+    const events = [];
+    ed.addEventListener("config-changed", (e) => events.push(e.detail.config));
+    ed.hass = hass(true);
+    await new Promise((res) => setTimeout(res, 30));
+    const form = ed.shadowRoot.querySelector("ha-form");
+    out.names = form.schema.map((s) => s.name);
+    out.options = form.schema.find((s) => s.name === "display_user").selector.select.options.map((o) => o.label);
+    out.people = form.schema[0].selector;
+    out.label = form.computeLabel({ name: "display_user" });
+    out.help = form.computeHelper({ name: "display_user" });
+    out.data = form.data;
+    form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, people: ["person.heather", "person.jenna"], display_user: "u1" } } }));
+    form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, display_user: "", full_height: true } } }));
+    out.events = events;
+    const ed2 = document.createElement("laundry-outfit-card-editor");
+    document.body.appendChild(ed2);
+    ed2.setConfig({ people: ["person.heather"] });
+    ed2.hass = hass(false);
+    await new Promise((res) => setTimeout(res, 30));
+    out.memberNames = ed2.shadowRoot.querySelector("ha-form").schema.map((s) => s.name);
+    out.memberNote = ed2.shadowRoot.querySelector(".note").textContent;
+    out.xss = !!window.__xss;
+    return out;
+  });
+  if (r.names.join() !== "people,display_user,full_height") fail(`editor fields: ${r.names}`);
+  if (JSON.stringify(r.people) !== JSON.stringify({ entity: { domain: "person", multiple: true } })) fail(`people selector: ${JSON.stringify(r.people)}`);
+  if (!r.options[0].startsWith("None") || r.options[1] !== "Master Bath Display") fail(`screen options: ${r.options}`);
+  if (r.label !== "Screen login" || !r.help.includes("Only admins")) fail(`labels: ${r.label} / ${r.help}`);
+  if (r.data.display_user !== "" || r.data.people.join() !== "person.heather") fail(`editor data: ${JSON.stringify(r.data)}`);
+  const [a, b] = r.events;
+  if (!a || a.display_user !== "u1" || a.people.join() !== "person.heather,person.jenna" || a.type !== "custom:laundry-outfit-card") fail(`config-changed 1: ${JSON.stringify(a)}`);
+  if (!b || "display_user" in b || b.full_height !== true) fail(`config-changed 2: ${JSON.stringify(b)}`);
+  if (r.memberNames.join() !== "people,full_height" || !r.memberNote.includes("Only an admin")) fail(`non-admin editor: ${r.memberNames} / ${r.memberNote}`);
+  if (r.xss) fail("editor: XSS executed");
 }
 await browser.close();
 if (failures.length) { console.error(`${failures.length} failure(s)`); process.exit(1); }

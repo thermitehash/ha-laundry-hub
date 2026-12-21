@@ -254,6 +254,7 @@ class LaundryHub:
         """Initialize."""
         self.hass = hass
         self.entry = entry
+        self.reload_basis: Any = None  # set in async_setup_entry (v0.3.24)
         self.catalog = Catalog(hass)
         self.flash = FlashController(hass)
         self._tap_lock = asyncio.Lock()

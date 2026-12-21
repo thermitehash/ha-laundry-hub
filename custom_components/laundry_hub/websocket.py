@@ -33,6 +33,7 @@ from .closets import ClosetError
 from .const import (
     API_VERSION,
     API_VERSIONS_SUPPORTED,
+    CONF_OUTFIT_DISPLAYS,
     DOMAIN,
     MIN_CLIENT,
     PHOTO_TYPES,
@@ -2065,6 +2066,94 @@ async def ws_outfit_card_respond(
     return {"outfit": hub.suggest.respond(owner, msg["outfit_id"], msg["response"])}
 
 
+# --- outfit displays from the card editor (v0.3.24) ---
+
+
+async def _display_users(hass: HomeAssistant) -> list[Any]:
+    """Logins that can be an outfit display: active, not admin, not system."""
+    users = [
+        u
+        for u in await hass.auth.async_get_users()
+        if not u.system_generated and u.is_active and not u.is_admin
+    ]
+    return sorted(users, key=lambda u: ((u.name or "").lower(), u.id))
+
+
+def _grants(hub: LaundryHub) -> dict[str, list[str]]:
+    raw: dict[str, Any] = hub.options.get(CONF_OUTFIT_DISPLAYS) or {}
+    return {
+        str(uid): [str(p) for p in people if isinstance(p, str)]
+        for uid, people in raw.items()
+        if isinstance(people, list)
+    }
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/outfit_displays"})
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_outfit_displays(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Screen logins the card editor can share with, and who each may show."""
+    users = await _display_users(hass)
+    grants = _grants(hub)
+    return {
+        "users": [
+            {"id": u.id, "name": u.name or "User", "people": grants.get(u.id, [])}
+            for u in users
+        ]
+    }
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/outfit_displays/set",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("user_id"): _str,
+        vol.Required("people"): vol.All([_str], vol.Length(max=6)),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.ADMIN)
+async def ws_outfit_displays_set(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """Save which people one screen login may show (admins only).
+
+    Called by the card editor when an admin saves the card. An empty list
+    removes the share. Saving it does not reload Laundry Hub.
+    """
+    user_id = msg["user_id"]
+    if user_id not in {u.id for u in await _display_users(hass)}:
+        raise hub_validation(
+            "outfit_display_user",
+            "Pick a screen login that isn't an administrator",
+        )
+    people = list(dict.fromkeys(msg["people"]))
+    for owner in people:
+        if not owner.startswith("person.") or hass.states.get(owner) is None:
+            raise hub_validation(
+                "outfit_display_person", f"Unknown person: {owner}", owner=owner
+            )
+    grants = _grants(hub)
+    if grants.get(user_id, []) != people:
+        if people:
+            grants[user_id] = people
+        else:
+            grants.pop(user_id, None)
+        hass.config_entries.async_update_entry(
+            hub.entry, options={**hub.entry.options, CONF_OUTFIT_DISPLAYS: grants}
+        )
+    return {"user_id": user_id, "people": people}
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/garment/still_want",
@@ -3398,6 +3487,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
     if hub.wardrobe.enabled:
         caps.extend(["suggestions", "donate_sell", "tryons", "smart_add"])  # v0.3.1+
         caps.append("outfit_card")  # v0.3.23: dashboard card + outfit displays
+        caps.append("outfit_card_editor")  # v0.3.24: share set from the editor
     if app_access(hub) == ACCESS_HOUSEHOLD:
         caps.append("member_enroll")
     if hub.wardrobe.enabled:
@@ -3640,6 +3730,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_suggest_respond,
         ws_outfit_card,
         ws_outfit_card_respond,
+        ws_outfit_displays,
+        ws_outfit_displays_set,
         ws_still_want,
         ws_lifecycle,
         ws_listing,

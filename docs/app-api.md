@@ -802,6 +802,17 @@ For the dashboard card; the app doesn't need these.
 - From 0.3.23, `wear` on an outfit clears `response: "wear"` from that person's other outfits
   (one chosen outfit at a time), for `suggest/respond` too.
 
+## Outfit displays from the card editor (0.3.24, capability `outfit_card_editor`)
+
+For the card's visual editor; the app doesn't need these.
+
+- `outfit_displays {}` (admin) → `{users: [{id, name, people}]}`: active, non-admin,
+  non-system logins, each with the people it may show.
+- `outfit_displays/set {user_id, people: [person ids, 0–6]}` (admin) → `{user_id, people}`.
+  Replaces that login's people; an empty list removes the share. `outfit_display_user` for an
+  admin, unknown or system login, `outfit_display_person` for an unknown person. Doesn't reload
+  the integration (shares are read live), and writes nothing when the people are unchanged.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

@@ -1,3 +1,15 @@
+# Decisions (v0.3.24)
+
+Outfit card editor (Heather 2026-12-21: "Shouldn't it be a multi select dropdown in the card itself?", then "Yes" to having a people multi-select in the card editor that also saves the share for the screen). Choices made without asking. Each line: decision, then reason.
+
+1. **The editor names the screen's login (`display_user`, a user id) as well as the people.** A card editor runs in the admin's browser and can't know which login will show the dashboard, so the admin picks it from the non-admin logins.
+2. **The share is saved when an admin's browser shows the saved card, not when the editor changes.** Lovelace gives cards no "saved" hook; writing on every editor change would share people the admin then cancels. Right after Save, the dashboard redraws the card from the saved config, and that copy (not the editor preview) sends `outfit_displays/set` once per page. The screen's own login never writes, and the server accepts the write only from an admin.
+3. **The card is the source of truth for its screen.** If an admin later views a card whose people differ from the share (for example after a change in Configure), the share is set back to the card's people. Two cards naming the same screen with different people would overwrite each other; give one screen one card.
+4. **Removing the screen login from a card doesn't remove the share.** A card with no screen login can't tell "removed" from "never set". To stop sharing, clear that login's people in Configure → Outfit displays, which stays as the fallback.
+5. **Shares are read live; changing only them doesn't reload Laundry Hub.** Reloading for a share would drop every open panel and phone connection. Any other option or subentry change still reloads.
+6. **Only non-admin, active, non-system logins can be picked.** Admins already see everyone.
+7. **API additions behind `outfit_card_editor`; api_version stays 1.** `outfit_displays` and `outfit_displays/set` are admin-only.
+
 # Decisions (v0.3.23)
 
 Outfit card for the master bath display (Heather 2026-12-21: "add outfit suggestion tab to master bathroom, should run custom card from laundry hub that shows current suggested outfit"; mockup approved the same day: "sounds good"). Choices made without asking. Each line: decision, then reason.

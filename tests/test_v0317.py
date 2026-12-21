@@ -20,6 +20,7 @@ from .test_v028 import CLIENT_ID
 # Commands that only read (or preview): `if_rev` means nothing to them.
 READS = {
     "outfit_card",  # v0.3.23
+    "outfit_displays",  # v0.3.24
     "data",
     "subscribe",
     "changes",

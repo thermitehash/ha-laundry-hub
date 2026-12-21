@@ -335,6 +335,9 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         # v0.3.23: the outfit card.
         "outfit_card": {"people": [SAM]},
         "outfit_card/respond": {"owner": SAM, "outfit_id": "x", "response": "skip"},
+        # v0.3.24: the card editor shares people with a screen (admins only).
+        "outfit_displays": {},
+        "outfit_displays/set": {"user_id": "nobody", "people": []},
         "garment/still_want": {"garment_id": gid, "choice": "keep"},
         "garment/lifecycle": {"garment_id": gid, "lifecycle": "active"},
         "garment/listing": {"garment_id": gid},
