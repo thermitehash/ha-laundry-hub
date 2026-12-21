@@ -294,7 +294,8 @@ keep their closets; a station whose closet was deleted puts garments away in the
 
 **Whose closet (v0.3.20):** open a closet in **Settings → Closets** and pick the people it belongs
 to. It becomes their default closet: **Back to closet** puts their clothes there when the garment
-didn't come out of a known closet, and the phone lists it first. Several people can share a closet;
+didn't come out of a known closet, and the phone lists it first. From v0.3.21, **Clean** on an
+untagged garment puts it in its owner's closet too. Several people can share a closet;
 each person has one.
 
 ## Laundry Hub panel

@@ -7,7 +7,11 @@ Link import from Blauer (Heather's report 2026-12-21: "Laundry hub couldn't read
 3. **No automatic retry after a bot check.** On Blauer the check showed up on about half of the requests from the test machine; Heather can tap import again. Retrying on our own would look like evading the check.
 4. **The page size cap goes from 3 MiB to 6 MiB.** Blauer's page is 2.9 MB with the product data 2.6 MB in; 3 MiB left no headroom. Memory is freed right after parsing.
 5. **Brand stays empty for Blauer.** The page has no brand field; the store name ("Blauer Store") is not copied into brand, matching how other house brands are handled.
-6. **Version 0.3.22, not 0.3.21**, because PR #35 (v0.3.21) is open in parallel.
+6. **Version 0.3.22**, after v0.3.21 (PR #35).
+
+# Decisions (v0.3.21)
+
+1. **Untagged Clean puts it in the owner's closet** (Heather 2026-12-21: "clean on an untagged item should put it in that owners closet"). `garment/manual_state` `put_away` without `closet` uses the owner's closet; no owner closet keeps the old "clean, place unknown". Behind `clean_to_closet` so the app can name the closet on the button. The only way left to mark an owned garment clean without a closet is a closet delete to "Not put away"; not asked for, easy to add.
 
 # Decisions (v0.3.20)
 

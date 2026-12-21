@@ -778,7 +778,8 @@ only be removed when unused.
     of its type; `zone_move_same`.
   - Any bin change reloads Laundry Hub for a second or two: expect a reconnect, then `changes`.
 - `garment/manual_state` (untagged garments) takes `closet` with `action: "put_away"`: put away
-  in that closet. Without it, clean with no known place, as before.
+  in that closet. Without it, clean with no known place, as before; 0.3.21 (`clean_to_closet`):
+  in the owner's closet when it has one.
 - `garment/set_location` and `garment/create` take any closet id (the schema no longer lists them;
   unknown ones give `invalid_location`).
 
