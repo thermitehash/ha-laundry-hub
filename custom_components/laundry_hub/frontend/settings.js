@@ -297,12 +297,30 @@ function deletePanel(ctx, { kind, item, others, extra, verb }) {
     <button type="button" class="btn block" data-act="cancelDelete">Cancel</button></div>`;
 }
 
+// v0.3.20 (closet_people): pick whose closet this is. It becomes their
+// default closet ("Back to closet" from the standby pile puts clothes there).
+function peoplePicker(ctx, c) {
+  const { lib, data } = ctx;
+  if (!Array.isArray(c.people)) return "";
+  const people = data.persons || [];
+  if (!people.length) return "";
+  const elsewhere = (p) => (data.closets || []).find((o) => o.id !== c.id && (o.people || []).includes(p));
+  return `<div class="stack" data-section="closet-people-picker"><strong>Whose closet</strong>
+    <div class="chips wrap">${people.map((p) => {
+      const on = (c.people || []).includes(p.entity_id);
+      return `<button type="button" class="chip" data-act="toggleClosetPerson" data-closet="${lib.esc(c.id)}" data-person="${lib.esc(p.entity_id)}" aria-pressed="${on}">${lib.esc(p.name)}</button>`;
+    }).join("")}</div>
+    <span class="hint">Their default closet: Back to closet puts their clothes here.${people.some((p) => !(c.people || []).includes(p.entity_id) && elsewhere(p.entity_id)) ? " Picking someone moves them from their other closet." : ""}</span></div>`;
+}
+
 function closetRows(ctx, admin) {
   const { lib, state, data } = ctx;
   const list = data.closets || lib.closets().map((c) => ({ ...c, usage: 0 }));
   const rows = list.map((c) => {
     const open = state.closetEdit === c.id;
-    const inner = `<span class="zone-line"><span class="zone-name">${lib.esc(c.name)}</span><span class="zone-count">${plural(c.usage)}</span>${admin ? `<span class="chev${open ? " open" : ""}" aria-hidden="true">${lib.ICON.chevron}</span>` : ""}</span>`;
+    // v0.3.20 (closet_people): whose default closet it is.
+    const who = (c.people || []).map((p) => lib.esc(ctx.person(p)?.name || p)).join(", ");
+    const inner = `<span class="zone-line"><span class="zone-name">${lib.esc(c.name)}${who ? `<span class="sub" data-section="closet-people"> · ${who}</span>` : ""}</span><span class="zone-count">${plural(c.usage)}</span>${admin ? `<span class="chev${open ? " open" : ""}" aria-hidden="true">${lib.ICON.chevron}</span>` : ""}</span>`;
     const deleting = state.deleting?.kind === "closet" && state.deleting.id === c.id;
     const others = list.filter((o) => o.id !== c.id);
     const form = open ? (deleting
@@ -310,6 +328,7 @@ function closetRows(ctx, admin) {
       : `<form class="stack" data-submit="renameCloset" data-closet="${lib.esc(c.id)}" data-section="closet-form">
         <label class="field">Name<input class="input" name="name" required maxlength="40" value="${lib.esc(c.name)}"></label>
         <span class="hint">Renaming changes the name everywhere. Garments stay put.</span>
+        ${peoplePicker(ctx, c)}
         <div class="row"><button class="btn small">Save</button><span class="spacer"></span>
         ${list.length > 1 ? `<button type="button" class="btn small danger" data-act="startDelete" data-kind="closet" data-id="${lib.esc(c.id)}">Delete closet…</button>` : ""}</div></form>`) : "";
     return `<div class="zone-row${open ? " open" : ""}" data-section="closet-row">${admin
@@ -444,6 +463,15 @@ export const actions = {
   openConfig: (ctx) => ctx.navigate(CONFIG_PATH),
   editZone: (ctx, el) => ctx.update({ zoneEdit: ctx.state.zoneEdit === el.dataset.zone ? null : el.dataset.zone, deleting: null }),
   // v0.3.19: closets and wash bins.
+  async toggleClosetPerson(ctx, el) {
+    const c = (ctx.data.closets || []).find((x) => x.id === el.dataset.closet);
+    if (!c) return;
+    const now = c.people || [];
+    const p = el.dataset.person;
+    const people = now.includes(p) ? now.filter((x) => x !== p) : [...now, p];
+    const res = await ctx.ws("closet/assign", { closet_id: c.id, people });
+    if (res) { ctx.toast(people.includes(p) ? `${ctx.person(p)?.name || p}'s closet` : "Removed"); ctx.reload(); }
+  },
   editCloset: (ctx, el) => ctx.update({ closetEdit: ctx.state.closetEdit === el.dataset.closet ? null : el.dataset.closet, deleting: null }),
   async addCloset(ctx, form) {
     const name = new FormData(form).get("name").toString().trim();

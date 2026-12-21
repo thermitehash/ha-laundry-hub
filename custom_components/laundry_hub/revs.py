@@ -98,10 +98,15 @@ class RevTracker:
                 lambda: dict(hub.catalog.purchases),
                 lambda c: c,
             ),
-            # v0.3.19: name and order (usage changes don't bump the rev).
+            # v0.3.19: name and order (usage changes don't bump the rev);
+            # v0.3.20: and its people.
             "closet": (
                 lambda: {c["id"]: c for c in hub.catalog.closets},
-                lambda c: {"name": c["name"], "order": c["order"]},
+                lambda c: {
+                    "name": c["name"],
+                    "order": c["order"],
+                    **({"people": c["people"]} if c.get("people") else {}),
+                },
             ),
         }
 

@@ -239,6 +239,13 @@ Commands:
   `weight_entity`.
 - `garment/pile_action {garment_id, action: "closet"|"laundry"}` (own): an out garment back
   to its closet or to the laundry; `not_out` if it isn't out.
+- `garment/standby {garment_id}` (own; 0.3.20, capability `standby_manual`) →
+  `{garment}`: on the standby pile by hand, tagged or not (like the phone's `out` action). Taken
+  from a closet it logs one wear; already out it only sets `out.pile`. `invalid_action` for a
+  garment that isn't active.
+- 0.3.20 (`closet_people`): `garment/pile_action` with `closet` puts the garment back in the
+  closet it came out of; when that isn't known (or was deleted), in the owner's default closet;
+  else the first closet (tagged) or no closet (untagged).
 
 Questions are asked at the tap-out moment: after the first wear, when the 14-day weight
 average drifts 3 % or more, or 6 months after the last answer (children: "Still fits?"
@@ -748,11 +755,17 @@ only be removed when unused.
   `closet_`; garments' `location` and phone actions (`put_away:<closet id>`) use it.
 - `changes` adds `closets[]` (same shape, name or order changed) and tombstones with
   `kind: "closet"`. Older apps skip unknown kinds.
+- 0.3.20 (`closet_people`): each closet adds `people` (person entity ids, possibly empty): whose
+  default closet it is. A person has at most one. The owner's closet comes first in a phone tap's
+  `put_away:` actions.
 - Admin writes (all take `if_rev` / `if_revs`):
   - `closet/create {name}` → the closet. Names are 1–40 characters, unique ignoring case
     (`closet_name_taken`, `closet_name_required`, `closet_name_too_long`; at most 30 closets).
   - `closet/rename {closet_id, name}` → the closet. Garments stay put.
   - `closet/reorder {closet_ids}` → `{closets}`.
+  - `closet/assign {closet_id, people}` → `{closets}` (0.3.20, `closet_people`): exactly these
+    people's default closet; each is removed from any other closet. `[]` clears it.
+    `unknown_person` for a person that isn't a `person.*` entity in Home Assistant.
   - `closet/delete {closet_id, move_to?}` → `{closet_id, moved, move_to}`. `move_to` is another
     closet's id, or `""` for not put away (tagged: clean at the laundry; untagged: clean, place
     unknown). Required when the closet holds garments (`closet_not_empty`); `last_closet` for the

@@ -274,6 +274,10 @@ Closet**, with a count on each step. Tap a step to see those garments.
 Garments that have never been tapped aren't counted. Admins see their own garments here too, not
 the household's.
 
+**Standby pile by hand (v0.3.20):** a garment's page has a **Standby pile** button (panel, and the
+iPhone app from 1.13), for tagged and untagged garments. Before, only scanning the tag with the
+phone could put something there.
+
 ## Closets and wash bins (v0.3.19)
 
 Closet 1 and Closet 2 are only the starting names. In **Settings → Closets** (panel, or the
@@ -287,6 +291,11 @@ iPhone app from 1.12) you can:
 
 Untagged garments can be put away in a chosen closet from the garment's **Move** row. Tap stations
 keep their closets; a station whose closet was deleted puts garments away in the first closet.
+
+**Whose closet (v0.3.20):** open a closet in **Settings → Closets** and pick the people it belongs
+to. It becomes their default closet: **Back to closet** puts their clothes there when the garment
+didn't come out of a known closet, and the phone lists it first. Several people can share a closet;
+each person has one.
 
 ## Laundry Hub panel
 

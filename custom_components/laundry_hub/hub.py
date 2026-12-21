@@ -713,12 +713,8 @@ class LaundryHub:
             )
             if since is not None and now - since >= WEAR_AFTER:
                 self.wear.outing_wear(garment, station=None)
-            closet = (garment.outing or {}).get("from")
             target = STATE_PUT_AWAY
-            first = self.closets.ids()[0]
-            location = (
-                self.closets.for_station(str(closet)) if is_closet(closet) else first
-            ) if garment.tagged else None  # fmt: skip
+            location = self.back_to_closet(garment)
         else:
             raise validation_error("invalid_action", f"{action} isn't a pile action")
         garment.state, garment.location = target, location
@@ -728,6 +724,57 @@ class LaundryHub:
         self.catalog.record_garment_tap(
             garment,
             {"time": now.isoformat(), "station": "manual", "event": target,
+             "mode": "manual", "repeat": False},
+        )  # fmt: skip
+        self.catalog.schedule_save()
+        self.notify_changed()
+        return garment
+
+    def back_to_closet(self, garment: Garment) -> str | None:
+        """Where "Back to closet" puts an out garment.
+
+        The closet it came out of; else (v0.3.20) its owner's default closet;
+        else the first closet for a tagged garment, and no closet for an
+        untagged one (clean, place unknown), as before.
+        """
+        came_from = (garment.outing or {}).get("from")
+        if is_closet(came_from) and self.closets.get(str(came_from)) is not None:
+            return str(came_from)
+        mine = self.closets.default_for(garment.owner)
+        if mine is not None:
+            return mine
+        if is_closet(came_from):  # its closet was deleted
+            return self.closets.for_station(str(came_from)) if garment.tagged else None
+        return self.closets.ids()[0] if garment.tagged else None
+
+    def to_standby(self, garment: Garment) -> Garment:
+        """v0.3.20 (standby_manual): put a garment on the standby pile by hand.
+
+        Same as the phone's "Out (could wear again)", for any garment, tagged
+        or not (the panel and untagged garments have no tag to scan). Taken
+        from a closet, it counts as one wear; already out, it is marked as on
+        the pile (its outing's wear logged once).
+        """
+        if garment.lifecycle != "active":
+            raise validation_error(
+                "invalid_action", f"{garment.name} isn't active", action="standby"
+            )
+        now = dt_util.utcnow()
+        if garment.state == STATE_WEARING and garment.outing is not None:
+            self.wear.outing_wear(garment, station=None)
+            garment.outing["pile"] = True
+        else:
+            worn = garment.state == STATE_PUT_AWAY
+            came_from = garment.location if is_closet(garment.location) else None
+            self.wear.start_outing(garment, now, source=came_from)
+            garment.outing["pile"] = True  # type: ignore[index]
+            if worn:
+                self.wear.outing_wear(garment, station=None, at=now)
+        garment.state_source = "manual"
+        garment.state_updated = now
+        self.catalog.record_garment_tap(
+            garment,
+            {"time": now.isoformat(), "station": "manual", "event": EVENT_PILE,
              "mode": "manual", "repeat": False},
         )  # fmt: skip
         self.catalog.schedule_save()
@@ -1126,7 +1173,8 @@ class LaundryHub:
             else [garment.wash_bin]
         )
         return [
-            *(f"put_away:{closet}" for closet in self.closets.ids()),
+            # v0.3.20: the owner's default closet first.
+            *(f"put_away:{closet}" for closet in self.closets.ids_for(garment.owner)),
             *(f"in_wash:{b}" for b in bins),
             f"drying:{garment.dry_type}",
             "wore",
@@ -1268,7 +1316,8 @@ class LaundryHub:
         now = dt_util.utcnow()
         garment.state = states[action]
         garment.location = target
-        garment.out_since = None
+        # v0.3.20: an untagged garment can be on the standby pile now.
+        self.wear.end_outing(garment)
         garment.state_source = "manual"
         garment.state_updated = now
         self.catalog.record_garment_tap(
