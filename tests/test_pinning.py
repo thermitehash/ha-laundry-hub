@@ -21,7 +21,8 @@ class _Resp:
         self.content = self
 
     async def read(self, n: int) -> bytes:
-        return self._body[:n]
+        chunk, self._body = self._body[:n], self._body[n:]
+        return chunk
 
     async def __aenter__(self) -> _Resp:
         return self

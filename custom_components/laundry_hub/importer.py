@@ -245,8 +245,8 @@ async def _get(
                     if resp.status >= 400:
                         raise ImportFailed(UNREACHABLE, "import_unreachable")
                     content_type = resp.headers.get("Content-Type", "").lower()
-                    body = await resp.content.read(max_bytes + 1)
-                    return current, content_type, body[:max_bytes]
+                    body = await _read_capped(resp.content, max_bytes)
+                    return current, content_type, body
         except TimeoutError as err:
             raise ImportFailed(TIMEOUT, "import_timeout") from err
         except aiohttp.ClientError as err:
@@ -254,6 +254,24 @@ async def _get(
         finally:
             await _close(session)
     raise ImportFailed(UNREACHABLE, "import_unreachable")
+
+
+async def _read_capped(stream: Any, max_bytes: int) -> bytes:
+    """Read the body up to ``max_bytes``.
+
+    ``StreamReader.read(n)`` returns whatever has arrived so far (at most
+    ``n``), not ``n`` bytes, so one call got only the first network chunk of
+    a large page or photo. Keep reading until the cap or the end of the body.
+    """
+    chunks: list[bytes] = []
+    total = 0
+    while total < max_bytes:
+        chunk = await stream.read(max_bytes - total)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b"".join(chunks)
 
 
 async def _close(session: Any) -> None:
@@ -282,10 +300,33 @@ async def fetch_product(
     if content_type and "html" not in content_type and "xml" not in content_type:
         raise ImportFailed(NOTHING, "import_nothing")
     html = body.decode("utf-8", errors="replace")
+    if is_bot_challenge(html):
+        raise ImportFailed(BLOCKED, "import_blocked")
     data = parse_product(html, final_url)
     if data.empty() and not (allow_text and data.text):
         raise ImportFailed(NOTHING, "import_nothing")
     return data
+
+
+# Bot-check pages ("verify you are human") that need JavaScript to pass. They
+# answer 200, so without this their text went to the AI as if it were the page.
+_CHALLENGE = re.compile(
+    r"<title>\s*(Client Challenge|Just a moment\.\.\.|Attention Required!"
+    r"|Pardon Our Interruption|Access Denied)\s*</title>"
+    r"|/_fs-ch-|/cdn-cgi/challenge-platform/|_Incapsula_Resource"
+    r"|captcha-delivery\.com",
+    re.I,
+)
+
+
+def is_bot_challenge(html: str) -> bool:
+    """True for a bot-check page (Fastly, Cloudflare, Imperva, DataDome...).
+
+    Only the start of the page is checked, and only when it has no product
+    JSON-LD, so a product page that mentions one of these words still imports.
+    """
+    head = html[:20_000]
+    return bool(_CHALLENGE.search(head)) and '"Product"' not in html
 
 
 # --- parsing ------------------------------------------------------------------
@@ -296,9 +337,11 @@ class _MetaParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.meta: dict[str, list[str]] = {}
         self.json_ld: list[str] = []
+        self.magento: list[str] = []  # <script type="text/x-magento-init">
         self.title = ""
         self.canonical: str | None = None
         self._in_ld = False
+        self._in_mage = False
         self._in_title = False
         self._buf: list[str] = []
         self._skip = 0  # inside <script>/<style>/<noscript>
@@ -315,11 +358,15 @@ class _MetaParser(HTMLParser):
                 self.meta.setdefault(key, []).append(a["content"].strip())
         elif tag == "script" and a.get("type", "").lower() == "application/ld+json":
             self._in_ld, self._buf = True, []
+        elif tag == "script" and a.get("type", "").lower() == "text/x-magento-init":
+            self._in_mage, self._buf = True, []
         elif tag == "title":
             self._in_title = True
         elif tag == "link" and a.get("rel", "").lower() == "canonical":
             self.canonical = a.get("href") or None
-        if tag in ("script", "style", "noscript", "svg") and not self._in_ld:
+        if tag in ("script", "style", "noscript", "svg") and not (
+            self._in_ld or self._in_mage
+        ):
             self._skip += 1
         elif tag == "img":
             src = a.get("src") or a.get("data-src") or ""
@@ -330,13 +377,16 @@ class _MetaParser(HTMLParser):
         if tag == "script" and self._in_ld:
             self.json_ld.append("".join(self._buf))
             self._in_ld = False
+        elif tag == "script" and self._in_mage:
+            self.magento.append("".join(self._buf))
+            self._in_mage = False
         elif tag == "title":
             self._in_title = False
         elif tag in ("script", "style", "noscript", "svg") and self._skip:
             self._skip -= 1
 
     def handle_data(self, data: str) -> None:
-        if self._in_ld:
+        if self._in_ld or self._in_mage:
             self._buf.append(data)
         elif self._in_title:
             self.title += data
@@ -474,6 +524,42 @@ def _from_json_ld(blocks: list[str], data: ProductData, page_url: str = "") -> N
                 return
 
 
+# Stores (Magento, Shopify and others) fill og:image / JSON-LD with a stock
+# "no image" picture when the real photos load later by script.
+_PLACEHOLDER = re.compile(
+    r"(/placeholder/|no[-_]?image|no[-_]selection|image[-_]coming[-_]soon)", re.I
+)
+
+
+def _magento_gallery(blocks: list[str]) -> list[str]:
+    """Photos from Magento's product gallery script (main photo first)."""
+    for block in blocks:
+        if "mage/gallery/gallery" not in block:
+            continue
+        try:
+            doc = json.loads(block)
+        except ValueError:
+            continue
+        for node in _walk(doc):
+            gallery = node.get("mage/gallery/gallery")
+            if not isinstance(gallery, dict) or not isinstance(
+                gallery.get("data"), list
+            ):
+                continue
+            items = [i for i in gallery["data"] if isinstance(i, dict)]
+            items.sort(key=lambda i: not i.get("isMain"))  # stable: main first
+            out = []
+            for item in items:
+                if item.get("type", "image") != "image":
+                    continue
+                url = item.get("full") or item.get("img")
+                if isinstance(url, str) and url.strip():
+                    out.append(url.strip())
+            if out:
+                return out
+    return []
+
+
 def parse_product(html: str, page_url: str) -> ProductData:
     """Extract product details from HTML (JSON-LD, then OG, then Twitter)."""
     parser = _MetaParser()
@@ -502,6 +588,9 @@ def parse_product(html: str, page_url: str) -> ProductData:
     data.color = data.color or first("product:color")
     data.images += meta.get("og:image", []) + meta.get("og:image:secure_url", [])
     data.images += meta.get("twitter:image", []) + meta.get("twitter:image:src", [])
+    data.images = [i for i in data.images if not _PLACEHOLDER.search(i)]
+    if not data.images:
+        data.images = _magento_gallery(parser.magento)
     data.store = first("og:site_name") or urlsplit(page_url).hostname
     canonical = first("og:url") or parser.canonical
     data.url = urljoin(page_url, canonical) if canonical else page_url
@@ -522,6 +611,7 @@ def parse_product(html: str, page_url: str) -> ProductData:
             and not re.search(
                 r"(logo|icon|sprite|badge|pixel|placeholder)", absolute, re.I
             )
+            and not _PLACEHOLDER.search(absolute)
         ):
             gallery.append(absolute)
     data.gallery = ([*seen[1:], *gallery])[: MAX_GALLERY * 2]
