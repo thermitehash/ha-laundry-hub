@@ -93,6 +93,7 @@ from .taxonomy import LIFECYCLES
 from .tryons import TryOns
 from .wardrobe import Wardrobe
 from .wear import WEAR_AFTER, WearTracker
+from .wearing import WearingToday
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -271,6 +272,7 @@ class LaundryHub:
         self.fit = FitTracker(self)
         self.schedule = Schedules(self)  # v0.3.1
         self.suggest = Suggester(self)
+        self.wearing = WearingToday(self)  # v0.3.28
         self.scans = Scans(hass)  # v0.3.2
         self.tryons = TryOns(self)
         self.smart = SmartAdd(self)  # v0.3.4
@@ -521,6 +523,8 @@ class LaundryHub:
                 continue
             if settings.get("suggest_last_push") == today:
                 continue
+            if self.wearing.view(owner, now) is not None:
+                continue  # v0.3.28: already dressed
             day = self.schedule.day_type(owner, local.date())
             if day["type"] == "away":
                 continue
@@ -2375,6 +2379,12 @@ class LaundryHub:
                 for owner, answer in self.suggest.latest.items()
                 if self.suggest.stale_reason(answer, now) is None
             },
+            # v0.3.28: what each person is wearing today (until local midnight).
+            "wearing": {
+                owner: worn
+                for owner in self.all_owners()
+                if (worn := self.wearing.view(owner, now)) is not None
+            },
             "stats": {owner: self.stats(owner) for owner in self.all_owners()},
             "weather": self.suggest.weather_info(),  # v0.3.6: for Settings
             "care_rules": self.care.rules_view(),  # v0.3.7
@@ -2526,7 +2536,7 @@ class LaundryHub:
         settings = self.catalog.owner_settings(owner)
         hidden = (
             "weight_samples", "fit_asks", "still_want_asks", "suggest_last_push",
-            "suggestions_latest",
+            "suggestions_latest", "wearing_today",
         )  # fmt: skip
         view = {k: v for k, v in settings.items() if k not in hidden}
         view["schedule"] = self.schedule.config(owner)

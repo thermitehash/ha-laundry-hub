@@ -147,7 +147,7 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
     }
     return route.fulfill({ status: 404, body: "" });
   });
-  await page.goto("http://hub.test/laundry");
+  await page.goto(`http://hub.test/laundry${opts.query || ""}`);
   await page.evaluate(async ({ payload, opts }) => {
     window.__calls = [];
     window.__listeners = {};

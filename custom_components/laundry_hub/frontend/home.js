@@ -46,13 +46,72 @@ function suggestOwner(ctx) {
   return owners.includes(ctx.state.suggestOwner) ? ctx.state.suggestOwner : owners[0] || null;
 }
 
-function outfitRow(ctx, owner, o) {
+function itemThumbs(ctx, items) {
   const { lib } = ctx;
-  const items = o.garment_ids.map((id) => ctx.garment(id)).filter(Boolean);
-  const thumbs = items.map((g) => {
+  return items.map((g) => {
     const url = lib.coverThumb(g);
     return `<button type="button" class="thumb" data-act="openGarment" data-id="${g.id}" aria-label="${lib.esc(g.name)}">${url ? `<img src="${lib.esc(url)}" alt="" loading="lazy">` : `<span aria-hidden="true">${lib.esc(lib.initials(g.name))}</span>`}</button>`;
   }).join("");
+}
+
+const firstName = (ctx, owner) => String(ctx.personName(owner)).split(/\s+/)[0];
+
+// v0.3.28: pick what a person has on: the Standby pile first, then the closet.
+const WEAR_ROWS = 60; // per group; search finds the rest
+export function wearingSheet(ctx) {
+  const { lib, data, state } = ctx;
+  const { owner, picked } = state.sheet;
+  const mine = owner === data.me || Object.keys(data.owners || {}).length < 2;
+  const q = (state.sheet.q || "").toLowerCase().trim();
+  const garments = data.garments.filter((g) => active(g) && g.owner === owner
+    && (!q || `${g.name} ${g.brand || ""} ${g.description?.type || ""} ${g.description?.subtype || ""}`.toLowerCase().includes(q)));
+  garments.sort((a, b) => a.name.localeCompare(b.name));
+  const where = (g) => (g.state === "put_away" ? (lib.isCloset(g.location) ? lib.closetName(g.location) : g.location === "laundry" ? lib.LOCATION_LABEL.laundry : "Clean") : lib.LOCATION_LABEL[g.state] || "");
+  const row = (g, sub) => {
+    const url = lib.coverThumb(g);
+    const on = picked.includes(g.id);
+    return `<button type="button" class="pick-row wear-row" data-act="wearingToggle" data-id="${g.id}" aria-pressed="${on}">
+      <span class="avatar">${url ? `<img src="${lib.esc(url)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">` : lib.esc(lib.initials(g.name))}</span>
+      <span style="flex:1;text-align:left;min-width:0">${lib.esc(g.name)}${sub ? `<br><span class="sub">${lib.esc(sub)}</span>` : ""}</span>
+      <span class="wear-check" aria-hidden="true">${on ? lib.ICON.check : ""}</span></button>`;
+  };
+  const group = (id, title, list, sub) => (list.length ? `<h3 class="section-label">${title}</h3><div class="stack" data-section="wear-${id}">${list.slice(0, WEAR_ROWS).map((g) => row(g, sub ? where(g) : "")).join("")}${list.length > WEAR_ROWS ? `<span class="hint">${list.length - WEAR_ROWS} more: search by name.</span>` : ""}</div>` : "");
+  const pile = garments.filter((g) => g.state === "wearing");
+  const closet = garments.filter((g) => g.state === "put_away");
+  const rest = garments.filter((g) => g.state !== "wearing" && g.state !== "put_away");
+  const n = picked.length;
+  const had = (data.wearing || {})[owner];
+  return `<div class="sheet-head"><h2>${mine ? "What are you wearing?" : `What is ${lib.esc(firstName(ctx, owner))} wearing?`}</h2><button type="button" class="icon-btn plain" data-act="closeSheet" aria-label="Close">${lib.ICON.close}</button></div>
+    <span class="hint" style="margin:0">The outfit card shows this until midnight.</span>
+    <label class="search">${lib.ICON.search}<span class="sr-only">Search garments</span>
+      <input type="search" data-input="matchSearch" data-keep="matchSearch" placeholder="Search garments" value="${lib.esc(state.sheet.q || "")}"></label>
+    ${group("pile", "Standby pile", pile, false)}${group("closet", "Closet", closet, true)}${group("rest", "Somewhere else", rest, true)}
+    ${garments.length ? "" : `<span class="hint">No garments found.</span>`}
+    <div class="wear-foot row"><button type="button" class="btn primary" style="flex:1" data-act="wearingSave" ${n ? "" : "disabled"}>${n ? `Wearing ${n === 1 ? "this" : `these ${n}`}` : "Pick what's on"}</button>
+      ${had ? `<button type="button" class="btn" data-act="wearingClear">Clear</button>` : ""}</div>`;
+}
+
+// Start from what's on now, else today's chosen outfit.
+export function openWearing(ctx, owner) {
+  const chosen = ((ctx.data.suggestions || {})[owner]?.outfits || []).find((o) => o.response === "wear");
+  const start = (ctx.data.wearing || {})[owner]?.garment_ids || chosen?.garment_ids || [];
+  ctx.update({ sheet: { kind: "wearing", owner, q: "", picked: start.filter((id) => ctx.garment(id)) } });
+}
+
+async function saveWearing(ctx, ids) {
+  const { owner } = ctx.state.sheet;
+  const res = await ctx.ws("wearing/set", { owner, garment_ids: ids });
+  if (!res) return;
+  ctx.state.sheet = null;
+  ctx.state.showIdeas = false;
+  ctx.toast(ids.length ? "The outfit card shows what's on" : "Back to suggestions");
+  ctx.reload();
+}
+
+function outfitRow(ctx, owner, o) {
+  const { lib } = ctx;
+  const items = o.garment_ids.map((id) => ctx.garment(id)).filter(Boolean);
+  const thumbs = itemThumbs(ctx, items);
   const done = o.response ? `<span class="sub">${o.response === "skip" ? "Skipped" : "Chosen"}</span>` : `
       <button type="button" class="btn small" data-act="suggestRespond" data-owner="${lib.esc(owner)}" data-outfit="${o.id}" data-response="wear">Wear this</button>
       <button type="button" class="btn small" data-act="suggestRespond" data-owner="${lib.esc(owner)}" data-outfit="${o.id}" data-response="skip">Skip</button>`;
@@ -74,11 +133,25 @@ function todayCard(ctx) {
   const temps = w && w.high_c != null && w.low_c != null && w.high_c !== w.low_c ? `${Math.round(w.low_c)}–${Math.round(w.high_c)}°C` : w && w.temperature_c != null ? `${Math.round(w.temperature_c)}°C` : "";
   const head = answer ? `${DAY_LABEL[answer.day_type] || answer.day_type}${temps ? ` · ${temps}${w.rain ? ", rain" : ""}` : ""}${answer.anchor ? ` · with ${lib.esc(ctx.garment(answer.anchor)?.name || "")}` : ""}` : "Nothing suggested yet";
   const details = answer?.window_label ? `<span class="sub" data-section="window">${lib.esc(answer.window_label)}${w?.source === "current" ? " · current conditions (no forecast)" : ""}</span>` : "";
+  // v0.3.28: what you're wearing replaces the suggestions until midnight.
+  const worn = (data.wearing || {})[owner];
+  if (worn && !state.showIdeas) {
+    const items = worn.garment_ids.map((id) => ctx.garment(id)).filter(Boolean);
+    return `<div class="card stack" data-section="today">${who}
+      <div class="row"><strong style="flex:1">${lib.ICON.check} Wearing today</strong></div>
+      <div class="outfit stack" data-section="wearing"><div class="thumbs wrap">${itemThumbs(ctx, items)}</div>
+        <span>${lib.esc(items.map((g) => g.name).join(" + "))}</span></div>
+      <div class="row wrap"><button type="button" class="btn small primary" data-act="wearingPick" data-owner="${lib.esc(owner)}">Change</button>
+        <button type="button" class="btn small" data-act="wearingIdeas" data-show="1">Show suggestions</button></div></div>`;
+  }
   const outfits = answer?.outfits?.length ? answer.outfits.map((o) => outfitRow(ctx, owner, o)).join("")
     : answer ? `<span class="hint">Nothing suitable is clean right now.</span>` : "";
   const busy = state.busy?.suggest;
+  const wearBtn = worn ? `<button type="button" class="btn small" data-act="wearingIdeas">Back to what I'm wearing</button>`
+    : `<button type="button" class="btn small" data-act="wearingPick" data-owner="${lib.esc(owner)}">${owner === data.me || owners.length < 2 ? "Pick what I'm wearing" : `Pick what ${lib.esc(firstName(ctx, owner))} is wearing`}</button>`;
   return `<div class="card stack" data-section="today">${who}
     <div class="row"><strong style="flex:1">${head}</strong></div>${details}${outfits}
+    <div class="row wrap">${wearBtn}</div>
     <div class="row wrap">${CONTEXTS.map(([c, label]) => `<button type="button" class="btn small ${c === "auto" ? "primary" : ""}" data-act="suggest" data-owner="${lib.esc(owner)}" data-context="${c}" ${busy ? "disabled" : ""}>${busy === c ? "Thinking…" : c === "auto" ? (answer ? "Suggest again" : "Suggest an outfit") : label}</button>`).join("")}</div></div>`;
 }
 
@@ -281,7 +354,17 @@ export const actions = {
   async loadCancel(ctx) {
     if (await ctx.ws("load/cancel", {})) ctx.reload();
   },
-  suggestWho: (ctx, el) => ctx.update({ suggestOwner: el.dataset.owner }),
+  wearingPick: (ctx, el) => openWearing(ctx, el.dataset.owner),
+  wearingIdeas: (ctx, el) => ctx.update({ showIdeas: Boolean(el.dataset.show) }),
+  wearingToggle(ctx, el) {
+    const { picked } = ctx.state.sheet;
+    const { id } = el.dataset;
+    ctx.state.sheet.picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+    ctx.render();
+  },
+  wearingSave: (ctx) => saveWearing(ctx, ctx.state.sheet.picked),
+  wearingClear: (ctx) => saveWearing(ctx, []),
+  suggestWho: (ctx, el) => ctx.update({ suggestOwner: el.dataset.owner, showIdeas: false }),
   async suggest(ctx, el) {
     ctx.state.busy = { ...(ctx.state.busy || {}), suggest: el.dataset.context };
     ctx.render();
@@ -291,7 +374,7 @@ export const actions = {
   },
   async suggestRespond(ctx, el) {
     const res = await ctx.ws("suggest/respond", { owner: el.dataset.owner, outfit_id: el.dataset.outfit, response: el.dataset.response });
-    if (res) { ctx.toast(el.dataset.response === "skip" ? "Skipped" : "Enjoy!"); ctx.reload(); }
+    if (res) { if (el.dataset.response === "wear") ctx.state.showIdeas = false; ctx.toast(el.dataset.response === "skip" ? "Skipped" : "Enjoy!"); ctx.reload(); }
   },
   async stillWant(ctx, el) {
     const res = await ctx.ws("garment/still_want", { garment_id: el.dataset.garment, choice: el.dataset.choice });

@@ -816,6 +816,22 @@ For the card's visual editor; the app doesn't need these.
   admin, unknown or system login, `outfit_display_person` for an unknown person. Doesn't reload
   the integration (shares are read live), and writes nothing when the people are unchanged.
 
+## What a person is wearing (0.3.28, capability `wearing_today`)
+
+- `wearing/set {owner?, garment_ids: [0–20 ids]}` (read; members: themselves) → `{owner,
+  wearing}`. Replaces that person's pick for today; an empty list goes back to suggestions.
+  `not_wearable` for a garment that isn't theirs or isn't active. A garment that wasn't out
+  becomes `wearing`; leaving it out of a later call before its wear is logged (4 hours) puts
+  it back where it was.
+- `wearing` is `{garment_ids, set_at}` (main pieces first) or `null`: nothing picked today, or
+  everything picked has since gone to a bin, a closet or the pile. It ends at local midnight.
+- `data.wearing` holds it per person (people without one are left out). `outfit_card` people
+  gain `wearing`, with those garments in `garments`, and `can_pick` (this login may call
+  `wearing/set` for that person). Show `wearing` instead of the suggestions.
+- `response: "wear"` on a suggestion clears that person's pick.
+- Suggestions now use the Standby pile (`flow: "standby"`) first and the closet for the rest.
+  Same fields as before.
+
 ## Commands
 
 All types are prefixed with `laundry_hub/`. "Policy" is the access rule from the table above:

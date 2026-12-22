@@ -1,11 +1,12 @@
 """Outfit suggestions, "Still want this?" and listings (v0.3.1).
 
-Candidates come from the bedside pile, the closet and long-unworn garments the
-person owns, filtered by the day (work / off / uniform / away, or a requested
-occasion or athletic outing) and the weather. Ranking is local. With an AI
-Task entity, the AI only proposes *combinations*, from garment names and
-attributes (never photos, fit, weight or measurements); local ranking still
-decides the order, and anything invalid is dropped.
+Candidates come from the Standby pile, the closet and long-unworn garments the
+person owns (v0.3.28: the pile first, the closet for what it can't cover),
+filtered by the day (work / off / uniform / away, or a requested occasion or
+athletic outing) and the weather. Ranking is local. With an AI Task entity,
+the AI only proposes *combinations*, from garment names and attributes (never
+photos, fit, weight or measurements); local ranking still decides the order,
+and anything invalid is dropped.
 
 Neglect boost: from 21 days unworn, full at 90 (occasion clothes: full at
 180). Uniforms have no clock. Athletic clothes only appear in athletic
@@ -232,6 +233,12 @@ class Plan:
     weather: Weather
     anchor: str | None = None  # garment id every outfit must include
     scores: dict[str, float] = field(default_factory=dict)
+    pile: set[str] = field(default_factory=set)  # v0.3.28: garments to use first
+
+    def tier(self, ids: list[str]) -> int:
+        """0: all from the Standby pile, 1: some of it, 2: all from the closet."""
+        on_pile = sum(i in self.pile for i in ids)
+        return 0 if on_pile == len(ids) else 1 if on_pile else 2
 
 
 class Suggester:
@@ -432,14 +439,23 @@ class Suggester:
         for g in self.hub.catalog.garments.values():
             if g.owner != plan.owner or g.lifecycle != "active":
                 continue
-            on_pile = g.state == STATE_WEARING and bool((g.outing or {}).get("pile"))
-            if not (on_pile or g.state == STATE_PUT_AWAY):
+            # v0.3.28: the whole Standby pile, as Home counts it (flow.step_of).
+            if g.state not in (STATE_WEARING, STATE_PUT_AWAY):
                 continue
             if g.state == STATE_PUT_AWAY and availability(g, now) < 0.3:
                 continue
             if self.allowed(g, plan):
                 out.append(g)
         return out
+
+    def pile_first(self, garment: Garment, now: datetime) -> bool:
+        """On the Standby pile, and not turned down in the last few days."""
+        skipped = dt_util.parse_datetime(
+            str((garment.suggest_state or {}).get("last_skipped") or "")
+        )
+        return garment.state == STATE_WEARING and (
+            skipped is None or now - skipped >= SKIP_COOLDOWN
+        )
 
     def neglect(self, garment: Garment, now: datetime) -> float:
         """0..1: how overdue a wear is (uniforms: never).
@@ -532,10 +548,11 @@ class Suggester:
             bases = anchored
         bases.sort(
             key=lambda b: (
+                plan.tier([g.id for g in b]),
                 -(
                     sum(plan.scores[g.id] for g in b) / len(b)
                     + (STYLED_BONUS if styled_like_store(b) else 0)
-                )
+                ),
             )
         )
         outfits: list[dict[str, Any]] = []
@@ -645,6 +662,22 @@ class Suggester:
         return probatio.Schema(schema, extra=probatio.REMOVE_EXTRA)
 
     @staticmethod
+    def ai_pool(ranked: list[Garment]) -> list[Garment]:
+        """The AI's candidates: the best of every slot, then the best overall.
+
+        A big pile of tops must not crowd out every bottom (v0.3.28).
+        """
+        by_slot: dict[str, list[Garment]] = {}
+        for g in ranked:
+            by_slot.setdefault(str(slot_of(g)), []).append(g)
+        keep = {g.id for slot in by_slot.values() for g in slot[:3]}
+        for g in ranked:
+            if len(keep) >= AI_CANDIDATES:
+                break
+            keep.add(g.id)
+        return [g for g in ranked if g.id in keep]
+
+    @staticmethod
     def describe_for_ai(alias: str, garment: Garment) -> str:
         """Name and attributes only: no photos, fit, weight or measurements."""
         desc = garment.description or {}
@@ -668,7 +701,7 @@ class Suggester:
         entity = self.hub.wardrobe.ai_entity
         if not entity or len(ranked) < 2:
             return []
-        pool = ranked[:AI_CANDIDATES]
+        pool = self.ai_pool(ranked)
         aliases = {f"c{n}": g for n, g in enumerate(pool, start=1)}
         weather = plan.weather.view() or {}
         lines = [
@@ -681,6 +714,12 @@ class Suggester:
             "empty if nothing good is left. Keep colours and formality compatible.",
             *(self.describe_for_ai(alias, g) for alias, g in aliases.items()),
         ]
+        on_pile = [a for a, g in aliases.items() if g.id in plan.pile]
+        if on_pile:
+            lines.append(
+                f"Use these first, they are already out: {', '.join(on_pile)}. "
+                "Use the others only for what these can't cover."
+            )
         if plan.anchor:
             anchor = next((a for a, g in aliases.items() if g.id == plan.anchor), None)
             if anchor:
@@ -763,7 +802,11 @@ class Suggester:
         plan.scores = {g.id: self.score(g, plan, now) for g in cands}
         if anchor_g is not None:
             plan.scores[anchor_g.id] = max(plan.scores.values(), default=1.0) + 1
-        ranked = sorted(cands, key=lambda g: -plan.scores[g.id])
+        plan.pile = {g.id for g in cands if self.pile_first(g, now)}
+        ranked = sorted(
+            cands,
+            key=lambda g: (g.id != anchor, g.id not in plan.pile, -plan.scores[g.id]),
+        )
         outfits = self.compose(plan, ranked, now)
         if use_ai:
             ai = await self.async_ai_outfits(plan, ranked)
@@ -773,7 +816,10 @@ class Suggester:
                 for o in [*ai, *outfits]:  # the AI's copy (with its note) wins
                     if not o["wildcard"]:
                         merged.setdefault(o["id"], o)
-                best = sorted(merged.values(), key=lambda o: -o["score"])
+                best = sorted(
+                    merged.values(),
+                    key=lambda o: (plan.tier(o["garment_ids"]), -o["score"]),
+                )
                 outfits = best[: MAX_OUTFITS - len(local_wild)] + local_wild
         for outfit in outfits:
             for gid in outfit["garment_ids"]:
@@ -896,6 +942,7 @@ class Suggester:
             for other in answer.get("outfits", []):
                 if other is not found and other.get("response") == "wear":
                     other.pop("response", None)
+            self.hub.wearing.forget(owner)  # v0.3.28: the newest choice shows
         found["response"] = response
         self._save(owner)
         self.hub.catalog.schedule_save()
