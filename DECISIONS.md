@@ -1,3 +1,14 @@
+# Decisions (v0.3.25)
+
+Refreshed suggestions keep the person's hours (Heather 2026-12-21, asked why her and Jenna's work-day temperatures differed on the outfit card; "1 is fine" to keeping the shift on a refresh). Choices made without asking. Each line: decision, then reason.
+
+1. **Background refreshes and the card's on-the-spot suggestion use the same hours as the morning suggestion**: the shift on a work or uniform day (calendar, else shift length), else the day (morning to "Evening ends at"), from now to the end. Before, they used the next 12 hours, so the card's high/low stopped matching the person's day.
+2. **Days off use the day window too**, not only work days: the morning suggestion already does, and one rule is easier to read on the card than two.
+3. **Fewer than 2 hours left, or away: the next 12 hours.** At 8 PM a "Day 20:00–21:00" forecast says little about what to wear; the next 12 hours covers tomorrow morning.
+4. **On-demand `suggest/get` (the panel's and phone's Suggest again) is unchanged**: still the next 12 hours, as documented since v0.3.6. Not asked about.
+5. **The forecast-change check compares against the person's hours too**, so an answer made on demand for the next 12 hours can be replaced by the shift version at the next check. Intended: the card then shows the person's hours.
+6. **No API change, no capability flag:** same fields, only which hours they cover. api_version stays 1.
+
 # Decisions (v0.3.24)
 
 Outfit card editor (Heather 2026-12-21: "Shouldn't it be a multi select dropdown in the card itself?", then "Yes" to having a people multi-select in the card editor that also saves the share for the screen). Choices made without asking. Each line: decision, then reason.

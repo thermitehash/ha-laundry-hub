@@ -299,7 +299,10 @@ Each person's `schedule` (in `owners[...]` and `owner/settings`):
   `refreshed_because` says which. 0.3.6: `window_label` names the hours used ("Shift
   06:30–06:30 from calendar", "Shift 07:00–07:00 shift length", "Day 07:05–21:00", "Next
   12 hours"). A calendar work event's own start and end set the shift; `shift_length` is the
-  fallback. `data.weather` is `{entity, name, available, hourly, twice_daily, daily,
+  fallback. 0.3.25: those regenerations, and `outfit_card` making a missing or stale
+  answer, use the person's own hours like the push (the shift, else the day) while at least
+  2 of them are left, else the next 12 hours; `suggest/get` on demand still uses the next 12
+  hours. `data.weather` is `{entity, name, available, hourly, twice_daily, daily,
   recommended}` (with no entity chosen, `recommended` is a suggestion). Returns →
 
 ```json

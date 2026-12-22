@@ -842,24 +842,23 @@ class Suggester:
         """Regenerate stored answers that are out of date (local ranking only)."""
         refreshed = []
         for owner, answer in list(self.latest.items()):
-            window = (answer.get("weather") or {}).get("window")
-            end = dt_util.parse_datetime(str(window[1])) if window else None
-            if end is None or end <= now:
-                end = now + timedelta(hours=ON_DEMAND_HOURS)
             reason = self.stale_reason(answer, now)
+            # v0.3.25: the person's own hours (shift or day), like the morning
+            # suggestion; the next 12 hours only when those are over or away.
+            hours = self.hub.person_window(owner, now)
             if reason is None:
+                end = hours[1] if hours else now + timedelta(hours=ON_DEMAND_HOURS)
                 weather = await self.async_forecast(now, end)
                 reason = self.stale_reason(answer, now, weather)
             if reason is None:
                 continue
-            window_kept = (now, end) if reason == "weather" else None
             await self.async_suggest(
                 owner,
                 context="auto",
                 use_ai=False,
                 now=now,
-                window=window_kept,
-                window_label=answer.get("window_label") if window_kept else None,
+                window=hours[:2] if hours else None,
+                window_label=hours[2] if hours else None,
             )
             self.latest[owner]["refreshed_because"] = reason
             self._save(owner)
