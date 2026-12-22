@@ -36,6 +36,8 @@ the Scan button moves between views.
 | `58-closets-settings-{light,dark}` | Settings: Closets and Add wash bin (v0.3.19) | same name (1.12) |
 | `59-closet-delete-{light,dark}` | Delete a closet: where its garments go | same name (1.12) |
 | `60-bin-delete-{light,dark}` | Delete a wash bin: where its garments go | same name (1.12) |
+| `67-owner-closet-{light,dark}` | Untagged garment: only its owner's closet offered (v0.3.27) | same name (1.14) |
+| `68-in-owner-closet-{light,dark}` | The same garment once it's in that closet | same name (1.14) |
 
 The numbers 27–33 continue the iOS sequence (the app's last screenshot is 26), so
 the app can use the same names for its versions of these screens. 58–60 come from

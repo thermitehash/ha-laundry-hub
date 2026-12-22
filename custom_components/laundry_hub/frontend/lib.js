@@ -13,6 +13,12 @@ export const closets = () => CLOSETS;
 export const closetIds = () => CLOSETS.map((c) => c.id);
 export const isCloset = (id) => typeof id === "string" && id.startsWith("closet_");
 export const closetName = (id) => CLOSETS.find((c) => c.id === id)?.name || "Deleted closet";
+// v0.3.27: the closets a garment's page offers: its owner's (Whose closet).
+// Every closet when it has no owner, or its owner has no closet.
+export const closetsFor = (g) => {
+  const mine = g.owner ? CLOSETS.filter((c) => (c.people || []).includes(g.owner)) : [];
+  return mine.length ? mine : CLOSETS;
+};
 export const setClosets = (list) => {
   if (!Array.isArray(list) || !list.length) return;
   CLOSETS = [...list].sort((a, b) => (a.order - b.order) || String(a.name).localeCompare(String(b.name)));
