@@ -89,9 +89,9 @@ for (const theme of ["light", "dark"]) {
   await click(page, '[data-act="tagFilter"][data-value="untagged"]'); await settle(page);
   await click(page, '.gcard[data-id="g06"]'); await settle(page);
   // v0.3.27: only the owner's closet; once it's there, it isn't offered.
-  await view(`65-owner-closet-${theme}`, "owner-closet");
+  await view(`67-owner-closet-${theme}`, "owner-closet");
   await push(page, () => { window.__payload.garments.find((g) => g.id === "g06").location = "closet_1"; });
-  await view(`66-in-owner-closet-${theme}`, "in-owner-closet");
+  await view(`68-in-owner-closet-${theme}`, "in-owner-closet");
   await push(page, () => { window.__payload.garments.find((g) => g.id === "g06").location = null; });
   await sr(page, "root.querySelector('[data-section=tag]').scrollIntoView()");
   await view(`21-untagged-tags-${theme}`, "untagged-tags");
