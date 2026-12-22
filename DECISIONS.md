@@ -1,3 +1,16 @@
+# Decisions (v0.3.27)
+
+The garment page (Heather 2026-12-22): "On a garment page show current location at top. Only show closets assigned to user assigned to clothing. Unless no user assigned to clothing item." and "This just needs to be cleaner and take up less room." Choices made without asking. Each line: decision, then reason.
+
+1. **An owner with no closet assigned gets every closet**, like a garment with no owner. Otherwise it couldn't be put away from the page.
+2. **A garment in someone else's closet still shows that closet as its location.** The limit is on where it can go, not on where it is.
+3. **What can't be used now isn't shown** (the closet it's already in, To laundry while in the wash), instead of a greyed button. The location at the top already says it.
+4. **Several closets are one "Put away" tile** that opens the list, with "Clean, not put away" at the end. The row stays one line high however many closets there are.
+5. **The location sits over the top of the photo**, between Back and the menu, so it's the first thing on the page and takes no extra room. The app has it just above the photo, because its Back button is in the system's bar.
+6. **Edit → Set location follows the same closet rule** ("Leave as is" covers where it is now).
+7. **Tagged garments keep moving by tap or Edit in the panel.** The app also offers their moves in the row, as it did before.
+8. **No API change, no capability flag:** `closets[].people` (v0.3.20) and `manual_state` with `closet` (v0.3.19) were already there.
+
 # Decisions (v0.3.25)
 
 Refreshed suggestions keep the person's hours (Heather 2026-12-21, asked why her and Jenna's work-day temperatures differed on the outfit card; "1 is fine" to keeping the shift on a refresh). Choices made without asking. Each line: decision, then reason.

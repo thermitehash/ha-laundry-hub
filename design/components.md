@@ -76,8 +76,11 @@ Drying · Hang rod, Wearing, Out, Missing · …. State colours are in
 
 On the garment page, under the header:
 
-- "Wore it" (any garment).
-- To laundry / Clean / put away (untagged garments only).
+- One compact row of equal tiles (icon over a short label, at least 44 pt tall); more than four wrap in threes.
+- "Wore it" and "Standby pile" (any garment).
+- Its owner's closet. With no owner, or an owner without a closet: "Put away", a menu of every closet.
+- To laundry (untagged garments; on iOS tagged ones get their wash bin and dry type).
+- What can't be used now (the closet it's already in, To laundry while in the wash) isn't shown.
 - "Back to closet / To laundry" while the garment is out.
 
 It also shows wears, last worn, cost per wear and washes.
@@ -103,8 +106,8 @@ the right.
 
 Both platforms use this order:
 
-1. Photos.
-2. Header (name, owner, bin/dry type, status).
+1. Where it is now (status badge, "No tag"), then photos.
+2. Header (name, owner, bin/dry type).
 3. Quick actions.
 4. Actions (status: Active/Stored/For sale/Sold/Donated/Returned, Returned it, listing).
 5. Description.

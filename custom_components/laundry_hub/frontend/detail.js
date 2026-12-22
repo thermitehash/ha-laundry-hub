@@ -53,7 +53,9 @@ function hero(ctx, g) {
   const slides = photos.length
     ? photos.map((p, i) => `<div class="slide"><img src="${lib.esc(p.full)}" alt="${lib.esc(g.name)} photo ${i + 1}"></div>`).join("")
     : `<div class="slide">${lib.tile(g, ctx.zone(g.wash_bin))}</div>`;
-  return `<div class="hero-wrap"><div class="hero" aria-label="Photos">${slides}</div>
+  // v0.3.27: where it is now comes first, at the top of the page.
+  return `<div class="hero-wrap"><div class="where" data-section="location">${statusChip(ctx, g)}${g.tagged === false ? `<span class="notag-inline">No tag</span>` : ""}</div>
+    <div class="hero" aria-label="Photos">${slides}</div>
     <button type="button" class="icon-btn glass back" data-act="closeGarment" aria-label="Back">${lib.ICON.back}</button>
     <button type="button" class="icon-btn glass menu-btn" data-act="toggleMenu" aria-label="More actions" aria-expanded="${ctx.state.menu}">${lib.ICON.more}</button>
     ${photos.length > 1 ? `<span class="counter">${photos.length} photos · swipe</span>` : ""}
@@ -65,7 +67,7 @@ function basicsForm(ctx, g) {
   const { lib, data } = ctx;
   const opt = (items, sel) => items.map((i) => `<option value="${lib.esc(i.id)}" ${i.id === sel ? "selected" : ""}>${lib.esc(i.name)}</option>`).join("");
   const people = [{ id: "", name: "No owner" }, ...data.persons.map((p) => ({ id: p.entity_id, name: p.name }))];
-  const locs = [{ id: "", name: "Leave as is" }, ...lib.closets().map((c) => ({ id: c.id, name: c.name })), ...["in_wash", "drying"].map((l) => ({ id: l, name: lib.LOCATION_LABEL[l] }))];
+  const locs = [{ id: "", name: "Leave as is" }, ...lib.closetsFor(g).map((c) => ({ id: c.id, name: c.name })), ...["in_wash", "drying"].map((l) => ({ id: l, name: lib.LOCATION_LABEL[l] }))];
   return `<form data-submit="saveGarmentBasics" data-garment="${g.id}" class="card stack">
     <label class="field">Name<input class="input" name="name" required maxlength="100" value="${lib.esc(g.name)}"></label>
     <label class="field">Owner<select class="input" name="owner">${opt(people, g.owner || "")}</select></label>
@@ -220,12 +222,29 @@ function quickActions(ctx, g) {
         <button type="button" class="btn small" data-act="pileAction" data-garment="${g.id}" data-action="laundry">To laundry</button></div>` : "";
   const hints = (g.fit_hints || []).includes("shrinkage")
     ? `<span class="hint" data-section="shrinkage">Shorter after a few washes? Try a cooler wash and air drying.</span>` : "";
-  return `<div class="card stack" data-section="quick-actions"><div class="stack" style="gap:2px"><strong>${untagged ? "Laundry" : "Wear"}</strong>
-      <span class="sub">${lib.esc(untagged ? `${when}${stale} · ${worn}` : worn)}</span></div>
-    <div class="row wrap"><button type="button" class="btn" data-act="woreIt" data-garment="${g.id}" aria-pressed="${Boolean(g.worn_since)}">Wore it</button>
-      ${(g.lifecycle || "active") === "active" && !(g.state === "wearing" && g.out?.pile) ? `<button type="button" class="btn" data-act="standby" data-garment="${g.id}" data-section="standby">Standby pile</button>` : ""}
-      ${untagged ? `<button type="button" class="btn" data-act="manualState" data-garment="${g.id}" data-action="to_laundry" aria-pressed="${g.state === "in_wash"}">To laundry</button>
-      <button type="button" class="btn" data-act="manualState" data-garment="${g.id}" data-action="put_away" aria-pressed="${g.state === "put_away" && !g.worn_since}">Clean / put away</button>` : ""}</div>${out}${hints}</div>
+  // v0.3.27: one compact row of tiles. What can't be used now (the closet it's
+  // already in, To laundry while in the wash) isn't shown.
+  const tile = (icon, label, attrs, cls = "") => `<button type="button" class="act-tile ${cls}" ${attrs}>${icon}<span>${lib.esc(label)}</span></button>`;
+  const manual = (action, closet) => `data-act="manualState" data-garment="${g.id}" data-action="${action}"${closet ? ` data-closet="${lib.esc(closet)}"` : ""}`;
+  const active = (g.lifecycle || "active") === "active";
+  const tiles = [tile(lib.ICON.check, "Wore it", `data-act="woreIt" data-garment="${g.id}" aria-pressed="${Boolean(g.worn_since)}"`, "primary")];
+  if (active && !(g.state === "wearing" && g.out?.pile)) tiles.push(tile(lib.ICON.tshirt, "Standby pile", `data-act="standby" data-garment="${g.id}" data-section="standby"`));
+  let picker = "";
+  if (untagged) {
+    const offered = lib.closetsFor(g);
+    const owned = Boolean(g.owner) && offered.some((c) => (c.people || []).includes(g.owner));
+    const places = offered.filter((c) => !(g.state === "put_away" && g.location === c.id)).map((c) => [c.id, c.name]);
+    if (!owned && !(g.state === "put_away" && !g.location)) places.push(["", "Clean, not put away"]);
+    if (places.length === 1 && !out) tiles.push(tile(lib.ICON.hanger, places[0][1], manual("put_away", places[0][0])));
+    else if (places.length > 1) {
+      const open = ctx.state.putAway === g.id;
+      tiles.push(tile(lib.ICON.hanger, "Put away", `data-act="togglePutAway" data-garment="${g.id}" aria-expanded="${open}"`));
+      if (open) picker = `<div class="chips wrap" data-section="put-away">${places.map(([id, name]) => `<button type="button" class="chip" ${manual("put_away", id)}>${lib.esc(name)}</button>`).join("")}</div>`;
+    }
+    if (g.state !== "in_wash" && !out) tiles.push(tile(lib.ICON.hamper, "To laundry", manual("to_laundry")));
+  }
+  return `<div class="card stack compact" data-section="quick-actions"><div class="act-tiles">${tiles.join("")}</div>${picker}
+      <span class="sub">${lib.esc(untagged ? `${worn} · ${when}${stale}` : worn)}</span>${out}${hints}</div>
     ${fitCard(ctx, g)}${g.retire_suggested ? retireCard(ctx, g) : ""}${g.fit ? `<div class="kv" data-section="fit-score"><span>Fit</span><span>${g.fit.score} / 100${g.fit.confidence < 0.5 ? " · needs a check" : ""}</span></div>` : ""}`;
 }
 
@@ -287,10 +306,8 @@ export function render(ctx) {
   const taps = (g.recent_taps || []).slice().reverse();
   return `<div class="detail" role="dialog" aria-modal="true" aria-label="${lib.esc(g.name)}">${hero(ctx, g)}
     <div class="detail-body">
-      <div class="row" style="align-items:flex-start;justify-content:space-between;gap:12px">
-        <div class="stack" style="gap:4px;min-width:0"><h1 style="margin:0;font-size:24px">${lib.esc(g.name)}</h1>
+      <div class="stack" style="gap:4px;min-width:0"><h1 style="margin:0;font-size:24px">${lib.esc(g.name)}</h1>
           <span class="sub">${lib.esc(owner)} · <span class="dot" style="display:inline-block;vertical-align:middle;background:${lib.rgb(bin?.color)}"></span> ${lib.esc(ctx.zoneName(g.wash_bin))} · ${lib.esc(ctx.zoneName(g.dry_type))}${g.care_status === "to_confirm" ? " (suggested)" : ""}</span></div>
-        ${statusChip(ctx, g)}</div>
       ${/* v0.3.3: the app's section order: quick actions, actions, description,
            details, purchase, tag, recent taps. */ ""}
       ${careCard(ctx, g)}${quickActions(ctx, g)}${lifecycleSection(ctx, g)}
@@ -415,9 +432,14 @@ export const actions = {
     if (res) { ctx.toast("On the standby pile"); ctx.reload(); }
   },
   async manualState(ctx, el) {
-    const res = await ctx.ws("garment/manual_state", { garment_id: el.dataset.garment, action: el.dataset.action });
-    if (res) { ctx.toast(el.dataset.action === "to_laundry" ? "In the laundry" : "Clean and put away"); ctx.reload(); }
+    const { garment, action, closet } = el.dataset;
+    const res = await ctx.ws("garment/manual_state", { garment_id: garment, action, ...(closet ? { closet } : {}) });
+    if (!res) return;
+    ctx.state.putAway = null;
+    ctx.toast(action === "to_laundry" ? "In the laundry" : closet ? `In ${ctx.lib.closetName(closet)}` : "Clean");
+    ctx.reload();
   },
+  togglePutAway: (ctx, el) => ctx.update({ putAway: ctx.state.putAway === el.dataset.garment ? null : el.dataset.garment }),
   async woreIt(ctx, el) {
     const res = await ctx.ws("garment/wear", { garment_id: el.dataset.garment });
     if (!res) return;
