@@ -63,6 +63,7 @@ class LaundryHubPanel extends HTMLElement {
     this._readUrl();
     this._bind();
     await this._load();
+    this._openAsked();
     this._subscribe();
     this._connListeners();
   }
@@ -86,7 +87,19 @@ class LaundryHubPanel extends HTMLElement {
       this.state.tab = "add";
       this.state.sheet = { kind: "linkTag", field: params.get("uid"), picked: [] };
     } else if (params.get("uid")) { this.state.tab = "add"; this.state.add.uid = params.get("uid"); this.state.add.step = 2; }
+    // v0.3.26: from the outfit card, once the data is loaded (_openAsked).
+    if (page === "wearing") this._askWearing = params.get("person") || "me";
     if (params.get("garment")) this.state.garment = params.get("garment");
+  }
+
+  _openAsked() {
+    const asked = this._askWearing;
+    this._askWearing = null;
+    if (!asked || !this.data?.wardrobe?.enabled) return;
+    const owner = asked === "me" ? this.data.me : asked;
+    if (!(this.data.owners || {})[owner]) return;
+    this.state.suggestOwner = owner;
+    this.mods.home.openWearing(this.ctx(), owner);
   }
 
   _writeUrl() {

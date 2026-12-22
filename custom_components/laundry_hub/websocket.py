@@ -50,6 +50,7 @@ from .schedule import DAY_TYPES, DELIVERY, SOURCES as SCHEDULE_SOURCES, WEEKDAYS
 from .suggest import CONTEXTS as SUGGEST_CONTEXTS
 from .taxonomy import DESCRIPTION_FIELDS, LIFECYCLES, WEAR_FOR
 from .tryons import OUTCOMES as TRYON_OUTCOMES, REASONS as TRYON_REASONS
+from .wearing import MAX_WORN
 
 if TYPE_CHECKING:
     from .hub import LaundryHub
@@ -278,7 +279,13 @@ def filter_for(caller: Caller, hub: LaundryHub, data: dict[str, Any]) -> dict[st
         "total": mine,
         "by_person": {caller.owner: mine} if caller.owner and mine else {},
     }
-    for key in ("owners", "suggestions", "stats", "tryons"):  # v0.3.1+: per person
+    for key in (
+        "owners",
+        "suggestions",
+        "wearing",
+        "stats",
+        "tryons",
+    ):  # v0.3.1+: per person
         data[key] = {
             k: v for k, v in (data.get(key) or {}).items() if k == caller.owner
         }
@@ -1974,6 +1981,28 @@ async def ws_suggest_respond(
     return {"outfit": hub.suggest.respond(owner, msg["outfit_id"], msg["response"])}
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/wearing/set",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Optional("owner"): _str,
+        vol.Required("garment_ids"): vol.All([_str], vol.Length(max=MAX_WORN)),
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.READ)
+async def ws_wearing_set(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.26 (wearing_today): what a person has on, until local midnight."""
+    owner = _own_owner(hub, msg)
+    return {"owner": owner, "wearing": hub.wearing.set(owner, msg["garment_ids"])}
+
+
 # --- the outfit card on a dashboard (v0.3.23) ---
 
 
@@ -2027,7 +2056,9 @@ async def ws_outfit_card(
             )
             hub.notify_changed()
         garments: dict[str, dict[str, Any]] = {}
-        for outfit in answer.get("outfits") or []:
+        wearing = hub.wearing.view(owner, now)  # v0.3.26: shown instead
+        shown = [*(answer.get("outfits") or []), *([wearing] if wearing else [])]
+        for outfit in shown:
             for gid in outfit.get("garment_ids") or []:
                 garment = hub.catalog.garments.get(gid)
                 if garment is None:
@@ -2043,6 +2074,9 @@ async def ws_outfit_card(
             name=_first_name(hass, owner),
             answer=answer,
             garments=garments,
+            wearing=wearing,
+            # Whether this login can open Laundry Hub and pick for this person.
+            can_pick=caller.is_admin or (caller.household and caller.owner == owner),
         )
         people.append(entry)
     return {"enabled": True, "people": people}
@@ -3495,6 +3529,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
         caps.extend(["suggestions", "donate_sell", "tryons", "smart_add"])  # v0.3.1+
         caps.append("outfit_card")  # v0.3.23: dashboard card + outfit displays
         caps.append("outfit_card_editor")  # v0.3.24: share set from the editor
+        caps.append("wearing_today")  # v0.3.26: pick what you have on
     if app_access(hub) == ACCESS_HOUSEHOLD:
         caps.append("member_enroll")
     if hub.wardrobe.enabled:
@@ -3735,6 +3770,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_standby,
         ws_suggest_get,
         ws_suggest_respond,
+        ws_wearing_set,
         ws_outfit_card,
         ws_outfit_card_respond,
         ws_outfit_displays,

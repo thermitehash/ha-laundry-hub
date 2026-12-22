@@ -166,6 +166,11 @@ details, AI description and fit as any other, with a small "No tag" badge and a
   counted).
 - With an AI Task entity, the AI only sees garment names and descriptions: never photos,
   fit, weight or measurements.
+- **Standby pile first (v0.3.26):** outfits use what's on your Standby pile, and the closet
+  only for what the pile can't cover (and for the wildcard).
+- **Pick what I'm wearing (v0.3.26):** on Home, choose what you have on, suggested or not. Home
+  and the outfit card show it until midnight. It goes onto the Standby pile and counts as worn
+  after 4 hours.
 
 ### Outfit card on a dashboard (v0.3.23)
 
@@ -193,6 +198,10 @@ photos of the garments in them, nothing else in Laundry Hub, whatever App access
 Administrators see everyone; household members see themselves.
 
 ![Outfit card, wall display](docs/screenshots/outfit-card/outfit-card-wide-light.png)
+
+Once someone picks what they're wearing (v0.3.26), their column shows that instead:
+
+![Outfit card, wearing today](docs/screenshots/outfit-card/outfit-card-wearing-wide-light.png)
 
 ## Try-ons and returns (v0.3.2)
 

@@ -111,6 +111,27 @@ for (const theme of ["light", "dark"]) {
       outfits: [{ id: "o1", garment_ids: ["g01", "g02"], source: "ai", wildcard: false, note: "Easy and warm", score: 1 }, { id: "o2", garment_ids: ["g03"], source: "local", wildcard: true, note: null, score: 0.4 }] } };
   });
   await view(`30-suggestions-${theme}`, "suggestions");
+  // v0.3.26: pick what you're wearing (Standby pile first), then Home shows it.
+  await push(page, () => {
+    const p = window.__payload;
+    const g = p.garments.find((x) => x.id === "g05");
+    window.__g05 = { state: g.state, location: g.location, flow: g.flow };
+    Object.assign(g, { state: "wearing", location: null, flow: "standby" });
+  });
+  await click(page, '[data-act="wearingPick"]'); await settle(page);
+  await click(page, '[data-act="wearingToggle"][data-id="g05"]'); await settle(page);
+  await click(page, '[data-act="wearingToggle"][data-id="g01"]'); await settle(page);
+  await snap(page, `65-wearing-pick-${theme}`);
+  await click(page, '[data-act="wearingSave"]'); await settle(page);
+  await push(page, () => {
+    window.__payload.wearing = { "person.heather": { garment_ids: ["g01", "g05"], set_at: new Date().toISOString() } };
+  });
+  await page.waitForTimeout(3500); // the toast
+  await view(`66-wearing-home-${theme}`, "wearing");
+  await push(page, () => {
+    window.__payload.wearing = {};
+    Object.assign(window.__payload.garments.find((x) => x.id === "g05"), window.__g05);
+  });
   await push(page, () => {
     const p = window.__payload;
     p.suggestions = {};

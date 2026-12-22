@@ -253,6 +253,13 @@ label.check input { width: 18px; height: 18px; accent-color: var(--app-accent); 
 .outfit .thumbs .thumb { border: 0; padding: 0; cursor: pointer; }
 .chip.small { font-size: var(--hub-text-xs, 11px); padding: 0 6px; min-height: 18px; }
 
+/* v0.3.26: "What are you wearing?" */
+.thumbs.wrap { flex-wrap: wrap; }
+.wear-row { width: 100%; font: inherit; }
+.wear-row[aria-pressed="true"] { border-color: var(--app-accent); background: var(--app-accent-tint); }
+.wear-check { width: 20px; flex: none; color: var(--app-accent); }
+.wear-foot { position: sticky; bottom: calc(-1 * var(--hub-space-5)); padding: var(--hub-space-2) 0 var(--hub-space-4); background: var(--hub-card); }
+
 /* v0.3.2: try-ons. */
 .tried { color: var(--hub-warn, #8a5a00); font-size: var(--hub-text-sm); }
 .pcard .meta.tried { color: var(--hub-warn, #8a5a00); }

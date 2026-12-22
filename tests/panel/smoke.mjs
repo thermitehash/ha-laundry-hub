@@ -265,6 +265,37 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="suggest"][data-context="athletic"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/suggest/get").pop());
   if (!uc || uc.context !== "athletic") fail(`${tag}: suggest get ${JSON.stringify(uc)}`);
+  // v0.3.26: pick what you're wearing; Home shows it instead of the suggestions.
+  await page.evaluate(() => { const g = window.__payload.garments.find((x) => x.id === "g05"); window.__g05 = { state: g.state, location: g.location }; g.state = "wearing"; g.location = null; window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+  await click(page, '[data-act="wearingPick"]'); await settle(page);
+  const groups = await sr(page, "return [...root.querySelectorAll('.sheet [data-section^=wear-]')].map((s) => s.dataset.section + ':' + [...s.querySelectorAll('[data-id]')].map((b) => b.dataset.id).join('+')).join()");
+  if (!groups.startsWith("wear-pile:g05,wear-closet:") || !groups.includes("wear-rest:") || groups.includes("g03")) fail(`${tag}: wearing groups ${groups}`); // g03 has no owner
+  if (!(await sr(page, "return root.querySelector('[data-act=wearingSave]').disabled"))) fail(`${tag}: wearing save with nothing picked`);
+  await click(page, '[data-act="wearingToggle"][data-id="g05"]'); await settle(page);
+  await click(page, '[data-act="wearingToggle"][data-id="g01"]'); await settle(page);
+  await click(page, '[data-act="wearingToggle"][data-id="g02"]'); await settle(page);
+  await click(page, '[data-act="wearingToggle"][data-id="g02"]'); await settle(page);
+  await sr(page, "const i = root.querySelector('.sheet input[type=search]'); i.value = 'navy card'; i.dispatchEvent(new Event('input', { bubbles: true }))"); await settle(page);
+  if (await sr(page, "return root.querySelectorAll('.wear-row').length") !== 1) fail(`${tag}: wearing search`);
+  await noHScroll(page, `${tag} wearing sheet`);
+  await click(page, '[data-act="wearingSave"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/wearing/set").pop());
+  if (!uc || uc.owner !== "person.heather" || uc.garment_ids.join() !== "g05,g01") fail(`${tag}: wearing set ${JSON.stringify(uc)}`);
+  await page.evaluate(() => { window.__payload.wearing = { "person.heather": { garment_ids: ["g01", "g05"], set_at: new Date().toISOString() } }; window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+  const today = () => sr(page, "return root.querySelector('[data-section=today]').textContent");
+  if (!(await today()).includes("Wearing today") || (await today()).includes("Wear this")) fail(`${tag}: home shows what's on`);
+  await click(page, '[data-act="wearingIdeas"]'); await settle(page);
+  if (!(await today()).includes("Wear this")) fail(`${tag}: show suggestions`);
+  await click(page, '[data-act="wearingIdeas"]'); await settle(page);
+  await click(page, '[data-act="wearingPick"]'); await settle(page);
+  if (await sr(page, "return root.querySelectorAll('.wear-row[aria-pressed=true]').length") !== 2) fail(`${tag}: change starts from what's on`);
+  await click(page, '[data-act="wearingClear"]'); await settle(page);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/wearing/set").pop());
+  if (uc.garment_ids.length) fail(`${tag}: wearing clear`);
+  await page.evaluate(() => { window.__payload.wearing = {}; Object.assign(window.__payload.garments.find((x) => x.id === "g05"), window.__g05); window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
   await click(page, '[data-act="stillWant"][data-choice="sell"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/still_want").pop());
   if (!uc || uc.garment_id !== "g01" || uc.choice !== "sell") fail(`${tag}: still want ${JSON.stringify(uc)}`);
@@ -1213,6 +1244,16 @@ for (const dark of [false, true]) {
   if (!call || call.name !== "Towels" || call.copy_from !== "b1" || call.color.length !== 3) fail(`bins ${mode}: create call ${JSON.stringify(call)}`);
   await noHScroll(page, `bins ${mode}`);
   if (errors.length) fail(`closets ${mode}: errors ${errors.join(" | ")}`);
+  await context.close();
+}
+
+// v0.3.26: the outfit card's button opens the picker for that person, once.
+{
+  const { context, page, errors } = await setup(browser, { width: 390, height: 844 }, true, { query: "?page=wearing&person=person.heather" });
+  await settle(page);
+  if (!(await text(page)).includes("What are you wearing?")) fail("wearing link: picker not open");
+  if (await page.evaluate(() => window.location.search)) fail("wearing link: left in the URL");
+  if (errors.length) fail(`wearing link: errors ${errors.join(" | ")}`);
   await context.close();
 }
 

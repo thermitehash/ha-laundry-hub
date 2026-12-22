@@ -1,5 +1,6 @@
 // Laundry Hub outfit card (v0.3.23): today's suggested outfit for one or more
-// people, one column each, with Wear this / Skip / Another idea.
+// people, one column each, with Wear this / Skip / Another idea. v0.3.26: once
+// someone picks what they're wearing in Laundry Hub, that shows until midnight.
 //
 //   type: custom:laundry-outfit-card
 //   people: [person.heather_smith, person.jenna_smith]
@@ -16,6 +17,8 @@
 
 const REFRESH_MS = 2 * 60 * 1000;
 const SYNCED = new Set(); // shares saved by this page already (user|people)
+const IDEAS_MS = 5 * 60 * 1000; // "Show ideas" goes back to what's on by itself
+const MAX_PHOTOS = 6;
 const DAY_LABEL = { work: "Work day", off: "Day off", uniform: "Uniform day", away: "Away" };
 
 const esc = (v) =>
@@ -41,6 +44,7 @@ const STYLE = `
 .ph .ini{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;color:var(--a)}
 .ph em{position:relative;font-style:normal;font-size:14px;font-weight:600;background:rgba(0,0,0,.55);color:#fff;margin:8px;padding:4px 8px;border-radius:8px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 16px)}
+.photos.many{display:grid;grid-auto-rows:minmax(0,1fr)}
 .name{font-size:20px;font-weight:600;line-height:1.3}.note{color:var(--m);font-size:16px}
 .wild{font-size:12px;border:1px solid var(--d);border-radius:999px;padding:2px 8px;margin-left:6px;color:var(--m);vertical-align:middle;font-weight:500}
 .btns{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -156,7 +160,7 @@ class LaundryOutfitCard extends HTMLElement {
     try {
       await this._hass.connection.sendMessagePromise({ type: "laundry_hub/outfit_card/respond", owner, outfit_id: outfitId, response });
       const v = this._view[owner];
-      if (response === "wear") v.browsing = false;
+      if (response === "wear") { v.browsing = false; v.ideasUntil = 0; }
       else {
         const p = this._data.people.find((x) => x.owner === owner);
         const outfits = this._outfits(p);
@@ -173,6 +177,13 @@ class LaundryOutfitCard extends HTMLElement {
     await this._load();
   }
 
+  _photos(items) {
+    const shown = items.slice(0, MAX_PHOTOS);
+    const more = items.length - shown.length;
+    const many = shown.length > 3;
+    return `<div class="photos${many ? " many" : ""}"${many ? ` style="grid-template-columns:repeat(${Math.ceil(shown.length / 2)},minmax(0,1fr))"` : ""}>${shown.map((g, i) => `<div class="ph">${g.thumb ? `<img src="${esc(g.thumb)}" alt="" loading="lazy">` : `<span class="ini">${esc(g.name.split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase())}</span>`}<em>${more && i === shown.length - 1 ? `+${more} more` : esc(g.name)}</em></div>`).join("")}</div>`;
+  }
+
   _column(p) {
     const { v, outfits, chosen } = this._state(p);
     const a = p.answer || {};
@@ -186,16 +197,24 @@ class LaundryOutfitCard extends HTMLElement {
     if (a.window_label) pills.push(a.window_label);
     const head = `<div class="who"><b>${esc(p.name)}</b><span>${esc(DAY_LABEL[a.day_type] || a.day_type || "")}</span></div>
       ${pills.length ? `<div class="wx">${pills.map((x) => `<span class="pill">${esc(x)}</span>`).join("")}</div>` : ""}`;
+    const own = esc(p.owner);
+    const worn = (p.wearing?.garment_ids || []).map((id) => p.garments?.[id]).filter(Boolean);
+    const pick = p.can_pick ? `<button data-act="pick" data-owner="${own}">${worn.length ? "Change" : "Wearing something else"}</button>` : "";
+    if (worn.length && !(v.ideasUntil > Date.now())) {
+      return `<div class="col">${head}${this._photos(worn)}
+        <div class="name">${esc(worn.map((g) => g.name).join(" + "))}</div>
+        <div class="btns"><span class="chosen">✓ Wearing today</span>${pick}<button data-act="ideas" data-owner="${own}">Show ideas</button></div></div>`;
+    }
+    const back = worn.length ? `<button data-act="worn" data-owner="${own}">Back to what's on</button>` : pick;
     const o = outfits[v.index];
     if (!o) {
       const msg = outfits.length ? "No more ideas today." : "Nothing suitable is clean right now.";
-      const again = outfits.length ? `<div class="btns"><button data-act="first" data-owner="${esc(p.owner)}">Start over</button></div>` : "";
+      const first = outfits.length ? `<button data-act="first" data-owner="${own}">Start over</button>` : "";
+      const again = first || back ? `<div class="btns">${first}${back}</div>` : "";
       return `<div class="col">${head}<div class="empty">${msg}</div>${again}</div>`;
     }
     const items = (o.garment_ids || []).map((id) => p.garments?.[id]).filter(Boolean);
-    const photos = items.map((g) => `<div class="ph">${g.thumb ? `<img src="${esc(g.thumb)}" alt="" loading="lazy">` : `<span class="ini">${esc(g.name.split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase())}</span>`}<em>${esc(g.name)}</em></div>`).join("");
     const busy = this._busy === p.owner ? "disabled" : "";
-    const own = esc(p.owner);
     const showChosen = chosen === v.index && !v.browsing;
     const others = outfits.filter((x) => x.response !== "skip").length > 1;
     const btns = showChosen
@@ -204,10 +223,10 @@ class LaundryOutfitCard extends HTMLElement {
          <button data-act="skip" data-owner="${own}" data-outfit="${esc(o.id)}" ${busy}>Skip</button>
          ${others ? `<button data-act="next" data-owner="${own}" ${busy}>Another idea</button>` : ""}`;
     const dots = outfits.length > 1 ? `<span class="dots">${outfits.map((_, i) => `<span class="dot ${i === v.index ? "on" : ""}"></span>`).join("")}${v.index + 1} of ${outfits.length}</span>` : "";
-    return `<div class="col">${head}<div class="photos">${photos}</div>
+    return `<div class="col">${head}${this._photos(items)}
       <div class="name">${esc(items.map((g) => g.name).join(" + "))}${o.wildcard ? '<span class="wild">Wildcard</span>' : ""}</div>
       ${o.note ? `<div class="note">${esc(o.note)}</div>` : ""}
-      <div class="btns">${btns}${dots}</div></div>`;
+      <div class="btns">${btns}${back}${dots}</div></div>`;
   }
 
   _render() {
@@ -235,6 +254,13 @@ class LaundryOutfitCard extends HTMLElement {
     if (!v || !p) return;
     const outfits = this._outfits(p);
     if (act === "wear" || act === "skip") return this._respond(owner, outfit, act);
+    if (act === "pick") {
+      window.history.pushState(null, "", `/laundry?page=wearing&person=${encodeURIComponent(owner)}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      return undefined;
+    }
+    if (act === "ideas") v.ideasUntil = Date.now() + IDEAS_MS;
+    if (act === "worn") v.ideasUntil = 0;
     if (act === "change") v.browsing = true;
     if (act === "first") v.index = 0;
     if (act === "next") {

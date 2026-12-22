@@ -107,7 +107,9 @@ class PhotosView(HomeAssistantView):
 def _in_shown_outfit(hub: Any, caller: Caller, filename: str) -> bool:
     for owner in caller.display_owners:
         answer = hub.suggest.latest.get(owner) or {}
-        for outfit in answer.get("outfits") or []:
+        wearing = hub.wearing.view(owner)  # v0.3.26
+        shown = [*(answer.get("outfits") or []), *([wearing] if wearing else [])]
+        for outfit in shown:
             for gid in outfit.get("garment_ids") or []:
                 garment = hub.catalog.garments.get(gid)
                 if garment is None or garment.owner != owner:
@@ -125,7 +127,7 @@ def _may_see_photo(hub: Any, caller: Caller, filename: str) -> bool:
     Admins see every photo. A member (household access) sees photos of their
     own garments and of purchase cards assigned or matched to them. Anything
     else is 404. An outfit display (v0.3.23) sees photos of the garments in its
-    people's current suggestions.
+    people's current suggestions and what those people are wearing today.
     """
     if caller.display_owners and _in_shown_outfit(hub, caller, filename):
         return True

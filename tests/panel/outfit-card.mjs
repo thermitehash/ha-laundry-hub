@@ -101,6 +101,30 @@ for (const [vw, vh, tag, full] of [[390, 844, "phone", false], [1280, 800, "wide
       const sent = await page.evaluate(() => window.__calls.filter((c) => c.type.endsWith("respond")).map((c) => `${c.outfit_id}:${c.response}`));
       if (sent.join(",") !== "o2:skip,o3:wear") fail(`${name}: sent ${sent}`);
     }
+    // v0.3.26: what someone is wearing replaces the ideas; "Show ideas" is a look, not a change.
+    await page.evaluate((payload) => {
+      const [h, j] = payload.people;
+      h.wearing = { garment_ids: ["g5", "g2", "g3", "g1"], set_at: "2026-12-21T13:00:00Z" }; h.can_pick = true;
+      j.can_pick = false;
+      window.card._view = {}; window.card._hass.connection.sendMessagePromise = async (m) => { window.__calls.push(m); return JSON.parse(JSON.stringify(payload)); };
+      window.__paths = []; window.addEventListener("location-changed", () => window.__paths.push("changed")); window.history.pushState = (_s, _t, url) => window.__paths.push(url);
+      return window.card._load();
+    }, JSON.parse(JSON.stringify(PAYLOAD)));
+    await page.waitForTimeout(50);
+    const col = (n) => page.evaluate((i) => window.card.shadowRoot.querySelectorAll(".col")[i].textContent.replace(/\s+/g, " "), n);
+    t = await col(0);
+    if (!t.includes("Wearing today") || !t.includes("Striped tee + Grey trousers + Rain jacket") || t.includes("Wear this")) fail(`${name}: wearing not shown: ${t}`);
+    if ((await col(1)).includes("Wearing")) fail(`${name}: no pick button for a screen login`);
+    if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail(`${name}: wearing: horizontal scroll`);
+    await page.screenshot({ path: path.join(SHOTS, `${name.replace("outfit-card", "outfit-card-wearing")}.png`), fullPage: !full });
+    await click('[data-act="ideas"][data-owner="person.heather"]'); await page.waitForTimeout(30);
+    t = await col(0);
+    if (!t.includes("Wear this") || !t.includes("Back to what's on")) fail(`${name}: show ideas`);
+    await click('[data-act="worn"][data-owner="person.heather"]'); await page.waitForTimeout(30);
+    if (!(await col(0)).includes("Wearing today")) fail(`${name}: back to what's on`);
+    await click('[data-act="pick"][data-owner="person.heather"]');
+    const paths = await page.evaluate(() => window.__paths.join());
+    if (paths !== "/laundry?page=wearing&person=person.heather,changed") fail(`${name}: pick opens Laundry Hub: ${paths}`);
     if (errors.length) fail(`${name}: console errors ${errors.join(" | ")}`);
     await context.close();
   }

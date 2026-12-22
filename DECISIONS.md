@@ -1,3 +1,21 @@
+# Decisions (v0.3.26)
+
+What I'm wearing (Heather 2026-12-22: "Allow me to select what I'm currently wearing today from the laundry hub, and then update the outfit card to show what I'm wearing instead of what's proposed at that point", then "Clothes pile should be first source of suggestions. Closet second."). Choices made without asking. Each line: decision, then reason.
+
+1. **"Clothes pile" is the Standby pile as Home counts it**: everything out and not in a bin (`flow.step_of`), not only garments marked "could wear again". Before, a garment taken out with a closet tap was on the Standby pile on Home but never suggested. Bins and drying are never a source.
+2. **Pile first is an order, not a bonus.** Outfits made only of pile clothes come first, then pile plus closet, then closet only; the score decides within each. The same order goes to the AI, and its answers are sorted the same way.
+3. **The wildcard stays last**, usually from the closet: it exists to bring back neglected clothes.
+4. **A skipped outfit's pile clothes lose their priority for 3 days** (the existing skip cooldown). Otherwise "Suggest again" would return what was just refused.
+5. **The pick is stored apart from the suggestions**, so a refresh can't clear it, and ends at local midnight like the suggestions do.
+6. **Any active garment of that person can be picked**, socks included, and also from a bin or the dryer: the list records what is true, not what is advisable.
+7. **Picking moves the garment out** (state `wearing`), so the normal rules log one wear after 4 hours and tomorrow it's on the pile. Unpicking before that restores its old place; after it was worn, it stays on the pile.
+8. **A garment that moves on leaves the card**: a bin, a closet, or the pile after the pick. With nothing left, suggestions return.
+9. **The newest choice wins**: "Wear this" after a pick clears the pick. Skipping doesn't.
+10. **"Show ideas" changes nothing on the server** and ends after 5 minutes, so a stray tap on the wall screen can't lose the pick.
+11. **A screen login can show a pick but not make one.** Picking needs the person's whole closet, which the outfit display share deliberately leaves out. The card offers the button only to a login that can open Laundry Hub for that person.
+12. **Known limit: re-wearing something that was already on the pile adds no extra wear** to its count. A pile station tap or "Wore it" still does.
+13. **API additions behind `wearing_today`; api_version stays 1.** The iOS app needs matching work to show and make the pick.
+
 # Decisions (v0.3.25)
 
 Refreshed suggestions keep the person's hours (Heather 2026-12-21, asked why her and Jenna's work-day temperatures differed on the outfit card; "1 is fine" to keeping the shift on a refresh). Choices made without asking. Each line: decision, then reason.
