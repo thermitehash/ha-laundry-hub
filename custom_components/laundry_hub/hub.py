@@ -272,7 +272,7 @@ class LaundryHub:
         self.fit = FitTracker(self)
         self.schedule = Schedules(self)  # v0.3.1
         self.suggest = Suggester(self)
-        self.wearing = WearingToday(self)  # v0.3.26
+        self.wearing = WearingToday(self)  # v0.3.28
         self.scans = Scans(hass)  # v0.3.2
         self.tryons = TryOns(self)
         self.smart = SmartAdd(self)  # v0.3.4
@@ -524,7 +524,7 @@ class LaundryHub:
             if settings.get("suggest_last_push") == today:
                 continue
             if self.wearing.view(owner, now) is not None:
-                continue  # v0.3.26: already dressed
+                continue  # v0.3.28: already dressed
             day = self.schedule.day_type(owner, local.date())
             if day["type"] == "away":
                 continue
@@ -2379,7 +2379,7 @@ class LaundryHub:
                 for owner, answer in self.suggest.latest.items()
                 if self.suggest.stale_reason(answer, now) is None
             },
-            # v0.3.26: what each person is wearing today (until local midnight).
+            # v0.3.28: what each person is wearing today (until local midnight).
             "wearing": {
                 owner: worn
                 for owner in self.all_owners()

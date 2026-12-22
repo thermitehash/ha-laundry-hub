@@ -1,7 +1,7 @@
 """Outfit suggestions, "Still want this?" and listings (v0.3.1).
 
 Candidates come from the Standby pile, the closet and long-unworn garments the
-person owns (v0.3.26: the pile first, the closet for what it can't cover),
+person owns (v0.3.28: the pile first, the closet for what it can't cover),
 filtered by the day (work / off / uniform / away, or a requested occasion or
 athletic outing) and the weather. Ranking is local. With an AI Task entity,
 the AI only proposes *combinations*, from garment names and attributes (never
@@ -233,7 +233,7 @@ class Plan:
     weather: Weather
     anchor: str | None = None  # garment id every outfit must include
     scores: dict[str, float] = field(default_factory=dict)
-    pile: set[str] = field(default_factory=set)  # v0.3.26: garments to use first
+    pile: set[str] = field(default_factory=set)  # v0.3.28: garments to use first
 
     def tier(self, ids: list[str]) -> int:
         """0: all from the Standby pile, 1: some of it, 2: all from the closet."""
@@ -439,7 +439,7 @@ class Suggester:
         for g in self.hub.catalog.garments.values():
             if g.owner != plan.owner or g.lifecycle != "active":
                 continue
-            # v0.3.26: the whole Standby pile, as Home counts it (flow.step_of).
+            # v0.3.28: the whole Standby pile, as Home counts it (flow.step_of).
             if g.state not in (STATE_WEARING, STATE_PUT_AWAY):
                 continue
             if g.state == STATE_PUT_AWAY and availability(g, now) < 0.3:
@@ -665,7 +665,7 @@ class Suggester:
     def ai_pool(ranked: list[Garment]) -> list[Garment]:
         """The AI's candidates: the best of every slot, then the best overall.
 
-        A big pile of tops must not crowd out every bottom (v0.3.26).
+        A big pile of tops must not crowd out every bottom (v0.3.28).
         """
         by_slot: dict[str, list[Garment]] = {}
         for g in ranked:
@@ -942,7 +942,7 @@ class Suggester:
             for other in answer.get("outfits", []):
                 if other is not found and other.get("response") == "wear":
                     other.pop("response", None)
-            self.hub.wearing.forget(owner)  # v0.3.26: the newest choice shows
+            self.hub.wearing.forget(owner)  # v0.3.28: the newest choice shows
         found["response"] = response
         self._save(owner)
         self.hub.catalog.schedule_save()

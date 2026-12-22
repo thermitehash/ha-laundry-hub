@@ -1,5 +1,5 @@
 // Laundry Hub outfit card (v0.3.23): today's suggested outfit for one or more
-// people, one column each, with Wear this / Skip / Another idea. v0.3.26: once
+// people, one column each, with Wear this / Skip / Another idea. v0.3.28: once
 // someone picks what they're wearing in Laundry Hub, that shows until midnight.
 //
 //   type: custom:laundry-outfit-card

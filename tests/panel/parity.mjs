@@ -88,6 +88,11 @@ for (const theme of ["light", "dark"]) {
   await view(`19-closet-no-tag-${theme}`, "closet-no-tag");
   await click(page, '[data-act="tagFilter"][data-value="untagged"]'); await settle(page);
   await click(page, '.gcard[data-id="g06"]'); await settle(page);
+  // v0.3.27: only the owner's closet; once it's there, it isn't offered.
+  await view(`67-owner-closet-${theme}`, "owner-closet");
+  await push(page, () => { window.__payload.garments.find((g) => g.id === "g06").location = "closet_1"; });
+  await view(`68-in-owner-closet-${theme}`, "in-owner-closet");
+  await push(page, () => { window.__payload.garments.find((g) => g.id === "g06").location = null; });
   await sr(page, "root.querySelector('[data-section=tag]').scrollIntoView()");
   await view(`21-untagged-tags-${theme}`, "untagged-tags");
   // Attach countdown and the Move tag picker.
@@ -111,7 +116,7 @@ for (const theme of ["light", "dark"]) {
       outfits: [{ id: "o1", garment_ids: ["g01", "g02"], source: "ai", wildcard: false, note: "Easy and warm", score: 1 }, { id: "o2", garment_ids: ["g03"], source: "local", wildcard: true, note: null, score: 0.4 }] } };
   });
   await view(`30-suggestions-${theme}`, "suggestions");
-  // v0.3.26: pick what you're wearing (Standby pile first), then Home shows it.
+  // v0.3.28: pick what you're wearing (Standby pile first), then Home shows it.
   await push(page, () => {
     const p = window.__payload;
     const g = p.garments.find((x) => x.id === "g05");

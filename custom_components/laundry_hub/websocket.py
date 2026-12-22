@@ -1998,7 +1998,7 @@ async def ws_wearing_set(
     msg: _Msg,
     hub: LaundryHub,
 ) -> Any:
-    """v0.3.26 (wearing_today): what a person has on, until local midnight."""
+    """v0.3.28 (wearing_today): what a person has on, until local midnight."""
     owner = _own_owner(hub, msg)
     return {"owner": owner, "wearing": hub.wearing.set(owner, msg["garment_ids"])}
 
@@ -2056,7 +2056,7 @@ async def ws_outfit_card(
             )
             hub.notify_changed()
         garments: dict[str, dict[str, Any]] = {}
-        wearing = hub.wearing.view(owner, now)  # v0.3.26: shown instead
+        wearing = hub.wearing.view(owner, now)  # v0.3.28: shown instead
         shown = [*(answer.get("outfits") or []), *([wearing] if wearing else [])]
         for outfit in shown:
             for gid in outfit.get("garment_ids") or []:
@@ -3529,7 +3529,7 @@ def capabilities(hub: LaundryHub) -> list[str]:
         caps.extend(["suggestions", "donate_sell", "tryons", "smart_add"])  # v0.3.1+
         caps.append("outfit_card")  # v0.3.23: dashboard card + outfit displays
         caps.append("outfit_card_editor")  # v0.3.24: share set from the editor
-        caps.append("wearing_today")  # v0.3.26: pick what you have on
+        caps.append("wearing_today")  # v0.3.28: pick what you have on
     if app_access(hub) == ACCESS_HOUSEHOLD:
         caps.append("member_enroll")
     if hub.wardrobe.enabled:

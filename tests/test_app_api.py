@@ -332,7 +332,7 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "garment/standby": {"garment_id": gid},  # v0.3.20
         "suggest/get": {},
         "suggest/respond": {"outfit_id": "x", "response": "skip"},
-        "wearing/set": {"garment_ids": []},  # v0.3.26
+        "wearing/set": {"garment_ids": []},  # v0.3.28
         # v0.3.23: the outfit card.
         "outfit_card": {"people": [SAM]},
         "outfit_card/respond": {"owner": SAM, "outfit_id": "x", "response": "skip"},

@@ -107,7 +107,7 @@ class PhotosView(HomeAssistantView):
 def _in_shown_outfit(hub: Any, caller: Caller, filename: str) -> bool:
     for owner in caller.display_owners:
         answer = hub.suggest.latest.get(owner) or {}
-        wearing = hub.wearing.view(owner)  # v0.3.26
+        wearing = hub.wearing.view(owner)  # v0.3.28
         shown = [*(answer.get("outfits") or []), *([wearing] if wearing else [])]
         for outfit in shown:
             for gid in outfit.get("garment_ids") or []:

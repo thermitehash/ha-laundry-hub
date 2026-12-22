@@ -101,7 +101,7 @@ for (const [vw, vh, tag, full] of [[390, 844, "phone", false], [1280, 800, "wide
       const sent = await page.evaluate(() => window.__calls.filter((c) => c.type.endsWith("respond")).map((c) => `${c.outfit_id}:${c.response}`));
       if (sent.join(",") !== "o2:skip,o3:wear") fail(`${name}: sent ${sent}`);
     }
-    // v0.3.26: what someone is wearing replaces the ideas; "Show ideas" is a look, not a change.
+    // v0.3.28: what someone is wearing replaces the ideas; "Show ideas" is a look, not a change.
     await page.evaluate((payload) => {
       const [h, j] = payload.people;
       h.wearing = { garment_ids: ["g5", "g2", "g3", "g1"], set_at: "2026-12-21T13:00:00Z" }; h.can_pick = true;

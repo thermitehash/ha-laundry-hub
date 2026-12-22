@@ -816,7 +816,7 @@ For the card's visual editor; the app doesn't need these.
   admin, unknown or system login, `outfit_display_person` for an unknown person. Doesn't reload
   the integration (shares are read live), and writes nothing when the people are unchanged.
 
-## What a person is wearing (0.3.26, capability `wearing_today`)
+## What a person is wearing (0.3.28, capability `wearing_today`)
 
 - `wearing/set {owner?, garment_ids: [0–20 ids]}` (read; members: themselves) → `{owner,
   wearing}`. Replaces that person's pick for today; an empty list goes back to suggestions.

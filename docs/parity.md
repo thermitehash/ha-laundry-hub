@@ -30,14 +30,16 @@ the Scan button moves between views.
 | `28-move-tag-picker-{light,dark}` | Move tag here picker | new |
 | `29-scan-{light,dark}` | Scan: waiting for a station tap | new |
 | `30-suggestions-{light,dark}` | Today's outfit suggestions | new |
-| `65-wearing-pick-{light,dark}` | What are you wearing? (v0.3.26) | not in the app yet |
-| `66-wearing-home-{light,dark}` | Home: Wearing today (v0.3.26) | not in the app yet |
+| `65-wearing-pick-{light,dark}` | What are you wearing? (v0.3.28) | not in the app yet |
+| `66-wearing-home-{light,dark}` | Home: Wearing today (v0.3.28) | not in the app yet |
 | `31-fit-question-{light,dark}` | Fit question card | new |
 | `32-still-want-{light,dark}` | Still want this? card | new |
 | `33-tried-returned-{light,dark}` | Tried & returned | new |
 | `58-closets-settings-{light,dark}` | Settings: Closets and Add wash bin (v0.3.19) | same name (1.12) |
 | `59-closet-delete-{light,dark}` | Delete a closet: where its garments go | same name (1.12) |
 | `60-bin-delete-{light,dark}` | Delete a wash bin: where its garments go | same name (1.12) |
+| `67-owner-closet-{light,dark}` | Untagged garment: only its owner's closet offered (v0.3.27) | same name (1.14) |
+| `68-in-owner-closet-{light,dark}` | The same garment once it's in that closet | same name (1.14) |
 
 The numbers 27–33 continue the iOS sequence (the app's last screenshot is 26), so
 the app can use the same names for its versions of these screens. 58–60 come from

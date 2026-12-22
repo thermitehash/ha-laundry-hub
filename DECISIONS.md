@@ -1,4 +1,4 @@
-# Decisions (v0.3.26)
+# Decisions (v0.3.28)
 
 What I'm wearing (Heather 2026-12-22: "Allow me to select what I'm currently wearing today from the laundry hub, and then update the outfit card to show what I'm wearing instead of what's proposed at that point", then "Clothes pile should be first source of suggestions. Closet second."). Choices made without asking. Each line: decision, then reason.
 
@@ -15,6 +15,18 @@ What I'm wearing (Heather 2026-12-22: "Allow me to select what I'm currently wea
 11. **A screen login can show a pick but not make one.** Picking needs the person's whole closet, which the outfit display share deliberately leaves out. The card offers the button only to a login that can open Laundry Hub for that person.
 12. **Known limit: re-wearing something that was already on the pile adds no extra wear** to its count. A pile station tap or "Wore it" still does.
 13. **API additions behind `wearing_today`; api_version stays 1.** The iOS app needs matching work to show and make the pick.
+# Decisions (v0.3.27)
+
+The garment page (Heather 2026-12-22): "On a garment page show current location at top. Only show closets assigned to user assigned to clothing. Unless no user assigned to clothing item." and "This just needs to be cleaner and take up less room." Choices made without asking. Each line: decision, then reason.
+
+1. **An owner with no closet assigned gets every closet**, like a garment with no owner. Otherwise it couldn't be put away from the page.
+2. **A garment in someone else's closet still shows that closet as its location.** The limit is on where it can go, not on where it is.
+3. **What can't be used now isn't shown** (the closet it's already in, To laundry while in the wash), instead of a greyed button. The location at the top already says it.
+4. **Several closets are one "Put away" tile** that opens the list, with "Clean, not put away" at the end. The row stays one line high however many closets there are.
+5. **The location sits over the top of the photo**, between Back and the menu, so it's the first thing on the page and takes no extra room. The app has it just above the photo, because its Back button is in the system's bar.
+6. **Edit → Set location follows the same closet rule** ("Leave as is" covers where it is now).
+7. **Tagged garments keep moving by tap or Edit in the panel.** The app also offers their moves in the row, as it did before.
+8. **No API change, no capability flag:** `closets[].people` (v0.3.20) and `manual_state` with `closet` (v0.3.19) were already there.
 
 # Decisions (v0.3.25)
 

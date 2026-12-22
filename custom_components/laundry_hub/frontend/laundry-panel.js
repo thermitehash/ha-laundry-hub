@@ -87,7 +87,7 @@ class LaundryHubPanel extends HTMLElement {
       this.state.tab = "add";
       this.state.sheet = { kind: "linkTag", field: params.get("uid"), picked: [] };
     } else if (params.get("uid")) { this.state.tab = "add"; this.state.add.uid = params.get("uid"); this.state.add.step = 2; }
-    // v0.3.26: from the outfit card, once the data is loaded (_openAsked).
+    // v0.3.28: from the outfit card, once the data is loaded (_openAsked).
     if (page === "wearing") this._askWearing = params.get("person") || "me";
     if (params.get("garment")) this.state.garment = params.get("garment");
   }

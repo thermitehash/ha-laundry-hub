@@ -1,4 +1,4 @@
-"""What a person is wearing today (v0.3.26).
+"""What a person is wearing today (v0.3.28).
 
 A person picks the garments they have on, suggested or not. Until local
 midnight the outfit card and Home show those instead of the suggestions. The

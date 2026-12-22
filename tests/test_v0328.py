@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (the screen fixture is imported from test_v0323)
-"""v0.3.26: pick what you're wearing today; the Standby pile is suggested first.
+"""v0.3.28: pick what you're wearing today; the Standby pile is suggested first.
 
 Heather 2026-12-22: "Allow me to select what I'm currently wearing today from
 the laundry hub, and then update the outfit card to show what I'm wearing

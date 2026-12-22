@@ -56,7 +56,7 @@ function itemThumbs(ctx, items) {
 
 const firstName = (ctx, owner) => String(ctx.personName(owner)).split(/\s+/)[0];
 
-// v0.3.26: pick what a person has on: the Standby pile first, then the closet.
+// v0.3.28: pick what a person has on: the Standby pile first, then the closet.
 const WEAR_ROWS = 60; // per group; search finds the rest
 export function wearingSheet(ctx) {
   const { lib, data, state } = ctx;
@@ -133,7 +133,7 @@ function todayCard(ctx) {
   const temps = w && w.high_c != null && w.low_c != null && w.high_c !== w.low_c ? `${Math.round(w.low_c)}–${Math.round(w.high_c)}°C` : w && w.temperature_c != null ? `${Math.round(w.temperature_c)}°C` : "";
   const head = answer ? `${DAY_LABEL[answer.day_type] || answer.day_type}${temps ? ` · ${temps}${w.rain ? ", rain" : ""}` : ""}${answer.anchor ? ` · with ${lib.esc(ctx.garment(answer.anchor)?.name || "")}` : ""}` : "Nothing suggested yet";
   const details = answer?.window_label ? `<span class="sub" data-section="window">${lib.esc(answer.window_label)}${w?.source === "current" ? " · current conditions (no forecast)" : ""}</span>` : "";
-  // v0.3.26: what you're wearing replaces the suggestions until midnight.
+  // v0.3.28: what you're wearing replaces the suggestions until midnight.
   const worn = (data.wearing || {})[owner];
   if (worn && !state.showIdeas) {
     const items = worn.garment_ids.map((id) => ctx.garment(id)).filter(Boolean);

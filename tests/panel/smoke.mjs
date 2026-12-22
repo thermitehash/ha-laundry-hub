@@ -143,9 +143,38 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="tagFilter"][data-value="untagged"]'); await settle(page);
   await click(page, '.gcard[data-id="g06"]'); await settle(page);
   t = await text(page);
-  for (const s of ["To laundry", "Clean / put away", "Attach tag", "Set by hand", "may be out of date"]) if (!t.includes(s)) fail(`${tag} untagged detail: missing "${s}"`);
+  for (const s of ["To laundry", "Closet 1", "Attach tag", "Set by hand", "may be out of date"]) if (!t.includes(s)) fail(`${tag} untagged detail: missing "${s}"`);
   await noHScroll(page, `${tag} untagged detail`);
   await shot(page, `${tag}-untagged`);
+  // v0.3.27: where it is at the top; only the owner's closet; a compact row.
+  const quick = () => sr(page, `const card = root.querySelector('[data-section=quick-actions]'); const tiles = [...card.querySelectorAll('.act-tile')];
+    return { labels: tiles.map((e) => e.textContent.trim()), rows: new Set(tiles.map((e) => Math.round(e.getBoundingClientRect().top))).size, low: Math.min(...tiles.map((e) => e.getBoundingClientRect().height)),
+      cut: tiles.filter((e) => e.scrollWidth > e.clientWidth + 1).length, where: root.querySelector('[data-section=location] .status-chip').textContent, chips: root.querySelectorAll('.detail .status-chip').length,
+      first: root.querySelector('[data-section=location]').getBoundingClientRect().top < root.querySelector('.detail h1').getBoundingClientRect().top, options: [...card.querySelectorAll('[data-section=put-away] .chip')].map((e) => e.textContent) };`);
+  let q = await quick();
+  if (q.labels.join("|") !== "Wore it|Standby pile|Closet 1|To laundry" || q.rows !== 1 || q.low < 44 || q.cut || q.chips !== 1 || !q.first) fail(`${tag}: untagged tiles ${JSON.stringify(q)}`);
+  const setG06 = async (change) => { await page.evaluate((c) => { Object.assign(window.__payload.garments.find((g) => g.id === "g06"), c); window.__push({ changed: true }); }, change); await page.waitForTimeout(400); };
+  await click(page, '[data-act="manualState"][data-closet="closet_1"]'); await settle(page);
+  let put = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/manual_state").pop());
+  if (!put || put.action !== "put_away" || put.closet !== "closet_1") fail(`${tag}: put in the owner's closet ${JSON.stringify(put)}`);
+  await setG06({ location: "closet_1" });
+  q = await quick();
+  if (q.where !== "In Closet 1" || q.labels.join("|") !== "Wore it|Standby pile|To laundry") fail(`${tag}: already in its closet ${JSON.stringify(q)}`);
+  await shot(page, `${tag}-untagged-in-closet`);
+  await setG06({ location: "closet_2" }); // someone else's closet is still where it is
+  q = await quick();
+  if (q.where !== "In Closet 2" || q.labels.join("|") !== "Wore it|Standby pile|Closet 1|To laundry") fail(`${tag}: in another closet ${JSON.stringify(q)}`);
+  for (const owner of [null, "person.sam"]) { // no owner, or an owner without a closet: every closet
+    await setG06({ location: null, owner });
+    if (!(await quick()).labels.includes("Put away")) fail(`${tag}: Put away for ${owner}`);
+    await click(page, '[data-act="togglePutAway"]'); await settle(page);
+    q = await quick();
+    if (q.options.length !== 3 || q.options[0] !== "Closet 1" || q.options[1] !== "Closet 2") fail(`${tag}: every closet for ${owner} ${JSON.stringify(q)}`);
+    await noHScroll(page, `${tag} put away`);
+    if (!owner) await shot(page, `${tag}-put-away`);
+    await click(page, '[data-act="togglePutAway"]'); await settle(page);
+  }
+  await setG06({ owner: "person.heather" });
   await click(page, '[data-act="manualState"][data-action="to_laundry"]'); await settle(page);
   let uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/manual_state").pop());
   if (!uc || uc.garment_id !== "g06" || uc.action !== "to_laundry") fail(`${tag}: manual_state ${JSON.stringify(uc)}`);
@@ -178,7 +207,7 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="closeGarment"]'); await settle(page);
   await click(page, '.gcard[data-id="g01"]'); await settle(page);
   t = await text(page);
-  if (!t.includes("Replace tag") || !t.includes("Remove tag") || !t.includes("Move tag here") || t.includes("Clean / put away")) fail(`${tag}: tagged detail tag section`);
+  if (!t.includes("Replace tag") || !t.includes("Remove tag") || !t.includes("Move tag here") || t.includes("To laundry")) fail(`${tag}: tagged detail tag section`);
   // "Wore it" on a tagged garment, with Undo on the toast.
   if (!t.includes("Wore it") || !t.includes("Not worn yet")) fail(`${tag}: wore-it on tagged garment`);
   await click(page, '[data-act="woreIt"][data-garment="g01"]'); await page.waitForTimeout(200);
@@ -265,7 +294,7 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="suggest"][data-context="athletic"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/suggest/get").pop());
   if (!uc || uc.context !== "athletic") fail(`${tag}: suggest get ${JSON.stringify(uc)}`);
-  // v0.3.26: pick what you're wearing; Home shows it instead of the suggestions.
+  // v0.3.28: pick what you're wearing; Home shows it instead of the suggestions.
   await page.evaluate(() => { const g = window.__payload.garments.find((x) => x.id === "g05"); window.__g05 = { state: g.state, location: g.location }; g.state = "wearing"; g.location = null; window.__push({ changed: true }); });
   await page.waitForTimeout(300);
   await click(page, '[data-act="wearingPick"]'); await settle(page);
@@ -1247,7 +1276,7 @@ for (const dark of [false, true]) {
   await context.close();
 }
 
-// v0.3.26: the outfit card's button opens the picker for that person, once.
+// v0.3.28: the outfit card's button opens the picker for that person, once.
 {
   const { context, page, errors } = await setup(browser, { width: 390, height: 844 }, true, { query: "?page=wearing&person=person.heather" });
   await settle(page);
