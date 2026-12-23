@@ -1439,3 +1439,205 @@ def _size_label(value: dict[str, Any]) -> str:
         label = f"{label} {value['region']}"
     length = value.get("length")
     return f"{label} {length.title()}" if length and length != "regular" else label
+
+
+# --- v0.3.29: the review's pickers on any garment (garment_structured) ---
+
+SECTIONS: tuple[str, ...] = (
+    "kind",
+    "size",
+    "colors",
+    "pattern",
+    "materials",
+    "shape",
+    "care_symbols",
+)
+_WARMTH_WORD = {v: k for k, v in _WARMTH_SCALE.items()}
+
+
+def _clean_or(section: str, fn: Any, *args: Any) -> Any:
+    try:
+        return fn(*args)
+    except ReviewValueError:
+        return (
+            None
+            if section in ("size", "pattern")
+            else ([] if section in ("colors", "materials", "care_symbols") else {})
+        )
+
+
+def _size_value(size: Any, kind: str | None) -> dict[str, Any] | None:
+    """A stored size as the review's size picker value."""
+    if not isinstance(size, dict) or not size.get("label"):
+        return None
+    system = str(size.get("system") or "other")
+    label = str(size.get("label"))
+    length = size.get("length") or (
+        size.get("cut") if size.get("cut") in LENGTH_CHOICES else None
+    )
+    if system in ("shoe-us", "shoe-uk", "shoe-eu"):
+        value: dict[str, Any] = {
+            "system": "shoe",
+            "label": label,
+            "gender": size.get("gender") or "womens",
+            "region": size.get("region")
+            or {"shoe-uk": "UK", "shoe-eu": "EU"}.get(system, "US"),
+            "width": size.get("width"),
+        }
+    elif system == "waist-inseam":
+        waist, inseam = size.get("waist"), size.get("inseam")
+        if not (isinstance(waist, int) and isinstance(inseam, int)):
+            try:
+                waist, inseam = (int(x) for x in label.lower().split("x"))
+            except ValueError:
+                waist = inseam = None
+        value = {"system": "waist-inseam", "waist": waist, "inseam": inseam}
+    elif system == "numeric":
+        value = {
+            "system": "numeric",
+            "label": label,
+            "region": size.get("region") or "US",
+            "length": length,
+        }
+    elif system == "letter":
+        value = {"system": "letter", "label": label, "length": length}
+    elif system == "one-size":
+        value = {"system": "one-size"}
+    else:
+        value = {"system": "other", "label": label, "length": length}
+    try:
+        clean_size(value, kind)
+    except ReviewValueError:
+        value = {"system": "other", "label": label[:20]}
+    return {k: v for k, v in value.items() if v is not None}
+
+
+def values_of(garment: Any) -> dict[str, Any]:
+    """What a garment has now, as the review's pickers hold it.
+
+    Every section passes ``clean`` (one that doesn't is left empty), so the
+    pickers open with what is saved and saving them unchanged changes nothing.
+    """
+    desc = garment.description or {}
+    details = garment.details or {}
+    kind = desc.get("type") if desc.get("type") in KINDS else None
+    colors: Any = details.get("colors")
+    if not colors:
+        colors = []
+        for c in desc.get("colors") or []:
+            name = c.get("name") if isinstance(c, dict) else c
+            hit = color_from_text(name)
+            if hit:
+                colors.append(
+                    {"family": hit["family"], "shade": hit["shade"], "name": None}
+                )
+    materials: Any = details.get("materials")
+    if not materials:
+        materials = [{"name": m, "percent": None} for m in desc.get("material") or []]
+    rows = dict(SHAPE_BY_KIND.get(kind or "", ()))
+    shape: dict[str, str] = {}
+    for key in _DESCRIPTION_ROWS:
+        if key in rows and desc.get(key) not in (None, "", "n/a"):
+            shape[key] = desc[key]
+    if "warmth" in rows and desc.get("warmth") in _WARMTH_WORD:
+        shape["warmth"] = _WARMTH_WORD[desc["warmth"]]
+    for key, picked in (details.get("shape") or {}).items():
+        if key in rows:
+            shape[key] = picked
+    # Drop rows that aren't one of the row's choices (an AI word, say).
+    shape = {
+        k: v for k, v in shape.items() if _clean_or("shape", clean_shape, {k: v}, kind)
+    }
+    pattern = desc.get("pattern")
+    try:
+        _choice(pattern, tuple(p for p in tx.PATTERNS if p != "other"), "pattern")
+    except ReviewValueError:
+        pattern = None
+    return {
+        "kind": kind,
+        "size": _size_value(garment.size, kind),
+        "colors": _clean_or("colors", clean_colors, colors),
+        "pattern": pattern if pattern != "other" else None,
+        "materials": _clean_or("materials", clean_materials, materials),
+        "shape": shape,
+        "care_symbols": _clean_or(
+            "care_symbols", clean_care_symbols, details.get("care_symbols")
+        ),
+    }
+
+
+def changed_sections(garment: Any, cleaned: dict[str, Any]) -> list[str]:
+    """The sections a save would change (compared as ``clean`` stores them)."""
+    now = clean(values_of(garment))
+    return [s for s in SECTIONS if cleaned.get(s) != now.get(s)]
+
+
+def replace(garment: Any, cleaned: dict[str, Any], sections: list[str]) -> None:
+    """Save the changed sections; an emptied section clears what it held."""
+    prov = garment.description_provenance
+    desc = dict(garment.description or dict.fromkeys(tx.DESCRIPTION_FIELDS))
+    details = dict(garment.details or {})
+    kind = cleaned.get("kind")
+    if "kind" in sections and kind:
+        if desc.get("type") != kind:
+            desc["subtype"] = None
+        desc["type"] = kind
+        prov["type"] = "user"
+    if "size" in sections:
+        garment.size = cleaned["size"]
+        prov["size"] = "user"
+    if "colors" in sections:
+        colors = cleaned["colors"]
+        desc["colors"] = description_colors(colors) or None
+        if colors:
+            details["colors"] = colors
+        else:
+            details.pop("colors", None)
+        prov["colors"] = "user"
+    if "pattern" in sections:
+        desc["pattern"] = cleaned["pattern"]
+        prov["pattern"] = "user"
+    if "materials" in sections:
+        mats = cleaned["materials"]
+        names = [m["name"] for m in mats]
+        desc["material"] = [tx.coerce(n, tx.MATERIALS) or n for n in names] or None
+        if mats:
+            details["materials"] = mats
+        else:
+            details.pop("materials", None)
+        prov["material"] = "user"
+    if "shape" in sections or "kind" in sections:
+        shape = cleaned.get("shape") or {}
+        before = values_of(garment)["shape"]
+        rows = dict(SHAPE_BY_KIND.get(kind or "", ()))
+        for key in _DESCRIPTION_ROWS:
+            if key in rows and shape.get(key) != before.get(key):
+                desc[key] = (
+                    tx.coerce_field(key, shape[key], type_=kind)
+                    if key in shape
+                    else None
+                )
+                prov[key] = "user"
+        if "warmth" in rows and shape.get("warmth") != before.get("warmth"):
+            desc["warmth"] = _WARMTH_SCALE.get(shape.get("warmth") or "")
+            prov["warmth"] = "user"
+        rest = {k: v for k, v in shape.items() if k not in _DESCRIPTION_ROWS}
+        if rest:
+            details["shape"] = rest
+        else:
+            details.pop("shape", None)
+    if "care_symbols" in sections:
+        old = details.get("care_symbols") or []
+        codes = cleaned["care_symbols"]
+        if codes:
+            details["care_symbols"] = codes
+            garment.care = care_text(codes)
+        else:
+            details.pop("care_symbols", None)
+            if old and garment.care == care_text(old):
+                garment.care = None
+    garment.description = desc
+    rest_keys = set(details) - {"v"}
+    if rest_keys:
+        details["v"] = REVIEW_VERSION
+    garment.details = details if rest_keys else None

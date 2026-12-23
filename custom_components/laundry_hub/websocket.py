@@ -2864,6 +2864,44 @@ async def ws_purchases_new_garment(
     return view
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/garment/structured",
+        vol.Optional("if_rev"): _rev,
+        vol.Optional("if_revs"): _revs,
+        vol.Required("garment_id"): _str,
+        vol.Required("review"): dict,
+    }
+)
+@websocket_api.async_response
+@_with_hub(Policy.OWN_GARMENT)
+async def ws_garment_structured(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: _Msg,
+    hub: LaundryHub,
+) -> Any:
+    """v0.3.29: save the review's pickers on a garment (only what changed).
+
+    Members may change the size of their own garments, as before; the
+    description, materials, fit & shape and care symbols stay admin-only.
+    """
+    hub.wardrobe.require()
+    garment = hub.resolve_garment(msg["garment_id"])
+    cleaned = _clean_review(msg["review"])
+    assert cleaned is not None
+    sections = review.changed_sections(garment, cleaned)
+    if not caller_of(msg).is_admin and set(sections) - {"size"}:
+        raise Forbidden("Only an admin can change this garment's description")
+    if sections:
+        review.replace(garment, cleaned, sections)
+        hub.catalog.schedule_save()
+        hub.notify_changed()
+    view = hub.garment_view(garment)
+    _sign_garment(view, _signer(hass, connection))
+    return view
+
+
 def _clean_review(value: Any) -> dict[str, Any] | None:
     """v0.3.18: the structured review values, or a validation error."""
     from .hub import validation_error  # noqa: PLC0415
@@ -3523,6 +3561,9 @@ def capabilities(hub: LaundryHub) -> list[str]:
     # v0.3.21: an untagged garment's Clean (no closet given) goes to its
     # owner's closet when it has one.
     caps.append("clean_to_closet")
+    # v0.3.29: the review's pickers on any garment's page (garment/structured,
+    # and each garment's ``structured`` values to open them with).
+    caps.append("garment_structured")
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
@@ -3728,6 +3769,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_photo_delete,
         ws_wardrobe,
         ws_describe_fields,
+        ws_garment_structured,
         ws_reset_field,
         ws_describe,
         ws_set_field,

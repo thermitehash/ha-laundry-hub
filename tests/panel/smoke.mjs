@@ -341,7 +341,13 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (await sr(page, "return Boolean(root.querySelector('.gcard[data-id=g01]'))")) {
     await click(page, '.gcard[data-id="g01"]'); await settle(page);
     t = await text(page);
-    for (const s of ["Status", "For sale", "Old Navy tee, size M", "Suggested price", "Sold or donated frees its tag"]) if (!t.includes(s)) fail(`${tag} lifecycle: missing "${s}"`);
+    for (const s of ["For sale", "Old Navy tee, size M", "Suggested price", "Change it from the ⋯ menu"]) if (!t.includes(s)) fail(`${tag} lifecycle: missing "${s}"`);
+    // v0.3.29: status is set from the ⋯ menu, and shown beside where it is.
+    if (!(await sr(page, "return root.querySelector('[data-section=lifecycle-badge]')?.textContent === 'For sale'"))) fail(`${tag}: lifecycle badge`);
+    if (await sr(page, "return Boolean(root.querySelector('[data-section=lifecycle] [data-act=setLifecycle]'))")) fail(`${tag}: status chips still on the page`);
+    await click(page, '[data-act="toggleMenu"]'); await settle(page);
+    if (!(await sr(page, "return root.querySelector('[data-section=status-for_sale]')?.getAttribute('aria-checked') === 'true'"))) fail(`${tag}: status menu checked`);
+    await shot(page, `${tag}-status-menu`);
     await click(page, '[data-act="setLifecycle"][data-value="donated"]'); await settle(page);
     if (!dialogs.some((d) => d.includes("Its tag is freed"))) fail(`${tag}: donate confirm`);
     uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/lifecycle").pop());
@@ -351,6 +357,39 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   await click(page, '[data-act="toggleFlag"][data-flag="archived"]'); await settle(page);
   await page.evaluate(() => { Object.assign(window.__payload.garments.find((x) => x.id === "g01"), { lifecycle: "active", listing: null }); window.__push({ changed: true }); });
   await page.waitForTimeout(400);
+
+  // v0.3.29 (garment_structured): Edit on the garment page opens the review's
+  // pickers with what is saved; Save sends only garment/structured (+ changed
+  // other fields). Care symbols show near the top.
+  await page.evaluate(() => {
+    const g = window.__payload.garments.find((x) => x.id === "g01");
+    g.details = { colors: [{ family: "blue", shade: "navy", name: "Ink" }], care_symbols: ["w30", "tlow"], v: 1 };
+    g.structured = { kind: "top", size: { system: "letter", label: "M", length: "tall" }, colors: [{ family: "blue", shade: "navy", name: "Ink" }],
+      pattern: "solid", materials: [{ name: "cotton", percent: null }], shape: { sleeve_length: "short" }, care_symbols: ["w30", "tlow"] };
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(400);
+  await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
+  await click(page, '.gcard[data-id="g01"]'); await settle(page);
+  if (!(await sr(page, "return root.querySelectorAll('[data-section=care-icons] svg').length === 2"))) fail(`${tag}: care icons near the top`);
+  await click(page, '[data-act="editDesc"]'); await settle(page);
+  const gpPressed = await sr(page, `return [...root.querySelectorAll('[data-section=garment-structured] [aria-pressed=true]')].map((b) => (b.dataset.value || b.dataset.family || b.dataset.code || b.dataset.shade || '') + '').join(',')`);
+  for (const v of ["top", "letter", "M", "tall", "blue", "navy", "cotton", "short", "w30", "tlow", "solid"]) if (!gpPressed.split(",").includes(v)) fail(`${tag}: garment pickers open without ${v} (${gpPressed})`);
+  await noHScroll(page, `${tag} garment pickers`);
+  await sr(page, "root.querySelector('[data-section=garment-structured]').scrollIntoView({ block: 'start' })");
+  await page.waitForTimeout(150);
+  await shot(page, `${tag}-garment-pickers`);
+  await sr(page, "root.querySelector('[data-section=rv-care]').scrollIntoView({ block: 'start' })");
+  await page.waitForTimeout(150);
+  await shot(page, `${tag}-garment-pickers-care`);
+  await click(page, '[data-act="rvSize"][data-field="label"][data-value="L"]'); await settle(page);
+  const descBefore = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/describe_fields").length);
+  await sr(page, "root.querySelector('form[data-submit=saveStructured]').requestSubmit()");
+  await page.waitForTimeout(300);
+  uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/structured").pop());
+  if (!uc || uc.garment_id !== "g01" || uc.review.size.label !== "L" || uc.review.colors[0].shade !== "navy" || uc.review.care_symbols.join() !== "w30,tlow") fail(`${tag}: garment/structured ${JSON.stringify(uc)}`);
+  if ((await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/describe_fields").length)) !== descBefore) fail(`${tag}: unchanged fields sent`);
+  await click(page, '[data-act="closeGarment"]'); await settle(page);
 
   // v0.3.2: Tried & returned (totals, reasons, size notes, in-store add), a card's
   // "Tried — returning" and "Tried before" badge, a garment's "Returned it".
@@ -392,6 +431,8 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!uc || !uc.card_id || uc.owner !== "person.heather") fail(`${tag}: tried returning ${JSON.stringify(uc)}`);
   await click(page, '[data-act="togglePurchases"]'); await settle(page);
   await click(page, '.gcard[data-id="g01"]'); await settle(page);
+  if (await sr(page, "return Boolean(root.querySelector('[data-section=lifecycle]'))")) fail(`${tag}: empty status card on an active garment`);
+  await click(page, '[data-act="toggleMenu"]'); await settle(page);
   await click(page, '[data-act="returnedIt"][data-garment="g01"]'); await settle(page);
   if (!dialogs.some((d) => d.startsWith("Mark Blue tee as returned?") || d.includes("as returned?"))) fail(`${tag}: returned confirm ${dialogs.slice(-1)}`);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/garment/returned").pop());
@@ -1283,6 +1324,41 @@ for (const dark of [false, true]) {
   if (!(await text(page)).includes("What are you wearing?")) fail("wearing link: picker not open");
   if (await page.evaluate(() => window.location.search)) fail("wearing link: left in the URL");
   if (errors.length) fail(`wearing link: errors ${errors.join(" | ")}`);
+  await context.close();
+}
+
+// v0.3.29: the garment page's pickers, care icons and the status menu (390x844, light and dark).
+for (const dark of [false, true]) {
+  const mode = dark ? "dark" : "light";
+  const { context, page, errors } = await setup(browser, { width: 390, height: 844 }, true, { dark });
+  await page.evaluate(() => {
+    const g = window.__payload.garments.find((x) => x.id === "g01");
+    Object.assign(g, { name: "FeatherFree Vest", lifecycle: "stored",
+      details: { colors: [{ family: "green", shade: "forest", name: "Estate Green" }], materials: [{ name: "polyester", percent: null }], shape: { hood: "none" }, care_symbols: ["w30", "gentle", "nonchlor", "tlow", "nodryclean"], v: 1 },
+      structured: { kind: "outerwear", size: { system: "letter", label: "XL", length: "tall" }, colors: [{ family: "green", shade: "forest", name: "Estate Green" }], pattern: "solid",
+        materials: [{ name: "polyester", percent: null }], shape: { hood: "none", warmth: "mid", sleeve_length: "sleeveless" }, care_symbols: ["w30", "gentle", "nonchlor", "tlow", "nodryclean"] } });
+    window.__push({ changed: true });
+  });
+  await page.waitForTimeout(300);
+  await click(page, '[data-act="tab"][data-tab="closet"]'); await settle(page);
+  await click(page, '[data-act="toggleFlag"][data-flag="archived"]'); await settle(page);
+  await click(page, '.gcard[data-id="g01"]'); await settle(page);
+  if (!(await sr(page, "return root.querySelector('[data-section=lifecycle-badge]')?.textContent === 'Stored'"))) fail(`garment ${mode}: Stored badge`);
+  if ((await sr(page, "return root.querySelectorAll('[data-section=care-icons] svg').length")) !== 5) fail(`garment ${mode}: care icons`);
+  await shot(page, `garment-top-390-${mode}`);
+  await click(page, '[data-act="toggleMenu"]'); await settle(page);
+  await shot(page, `garment-status-menu-390-${mode}`);
+  await click(page, '[data-act="toggleMenu"]'); await settle(page);
+  await click(page, '[data-act="editDesc"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-section=garment-structured]').scrollIntoView({ block: 'start' })");
+  await page.waitForTimeout(150);
+  await noHScroll(page, `garment ${mode} pickers`);
+  await shot(page, `garment-pickers-390-${mode}`);
+  await sr(page, "root.querySelector('[data-section=rv-shape]').scrollIntoView({ block: 'start' })");
+  await page.waitForTimeout(150);
+  await shot(page, `garment-shape-390-${mode}`);
+  if (await page.evaluate(() => window.__xss)) fail(`garment ${mode}: XSS executed`);
+  if (errors.length) fail(`garment ${mode}: errors ${errors.join(" | ")}`);
   await context.close();
 }
 

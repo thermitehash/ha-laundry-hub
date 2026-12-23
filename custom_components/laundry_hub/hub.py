@@ -2267,6 +2267,8 @@ class LaundryHub:
             # v0.3.4: care, styling from the store's photos, related products.
             data["care"] = garment.care
             data["details"] = garment.details  # v0.3.18
+            # v0.3.29 (garment_structured): what the review's pickers open with.
+            data["structured"] = review.values_of(garment)
             data["styling_notes"] = garment.styling_notes
             data["styled_with"] = list(garment.styled_with)
             data["related_items"] = [

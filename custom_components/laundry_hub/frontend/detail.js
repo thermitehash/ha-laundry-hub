@@ -54,13 +54,28 @@ function hero(ctx, g) {
     ? photos.map((p, i) => `<div class="slide"><img src="${lib.esc(p.full)}" alt="${lib.esc(g.name)} photo ${i + 1}"></div>`).join("")
     : `<div class="slide">${lib.tile(g, ctx.zone(g.wash_bin))}</div>`;
   // v0.3.27: where it is now comes first, at the top of the page.
-  return `<div class="hero-wrap"><div class="where" data-section="location">${statusChip(ctx, g)}${g.tagged === false ? `<span class="notag-inline">No tag</span>` : ""}</div>
+  // v0.3.29: a garment that isn't active says so beside where it is.
+  const life = ctx.wardrobe && (g.lifecycle || "active") !== "active"
+    ? `<span class="life-inline" data-section="lifecycle-badge">${lib.esc(LIFE_LABEL[g.lifecycle] || g.lifecycle)}</span>` : "";
+  return `<div class="hero-wrap"><div class="where" data-section="location">${statusChip(ctx, g)}${life}${g.tagged === false ? `<span class="notag-inline">No tag</span>` : ""}</div>
     <div class="hero" aria-label="Photos">${slides}</div>
     <button type="button" class="icon-btn glass back" data-act="closeGarment" aria-label="Back">${lib.ICON.back}</button>
     <button type="button" class="icon-btn glass menu-btn" data-act="toggleMenu" aria-label="More actions" aria-expanded="${ctx.state.menu}">${lib.ICON.more}</button>
     ${photos.length > 1 ? `<span class="counter">${photos.length} photos · swipe</span>` : ""}
     ${ctx.state.menu ? `<div class="menu" role="menu"><button type="button" role="menuitem" data-act="editBasics">Edit</button>
+      ${statusMenu(ctx, g)}
       <button type="button" role="menuitem" class="danger" data-act="deleteGarment">Delete</button></div>` : ""}</div>`;
+}
+
+// v0.3.29 (Heather 2026-12-23): Active / Stored / … is set rarely, so it lives
+// in the ⋯ menu instead of a card on the page.
+function statusMenu(ctx, g) {
+  if (!ctx.wardrobe) return "";
+  const now = g.lifecycle || "active";
+  const items = LIFE.map(([v, label]) => v === "returned"
+    ? `<button type="button" role="menuitemradio" aria-checked="${now === v}" data-act="${now === v ? "toggleMenu" : "returnedIt"}" data-garment="${g.id}" data-section="status-${v}">${now === v ? "✓ " : ""}${label}</button>`
+    : `<button type="button" role="menuitemradio" aria-checked="${now === v}" data-act="${now === v ? "toggleMenu" : "setLifecycle"}" data-garment="${g.id}" data-value="${v}" data-section="status-${v}">${now === v ? "✓ " : ""}${label}</button>`).join("");
+  return `<div class="menu-group" role="group" aria-label="Status" data-section="status-menu"><span class="menu-label">Status</span>${items}</div>`;
 }
 
 function basicsForm(ctx, g) {
@@ -131,6 +146,35 @@ function descForm(ctx, g) {
     <div class="row"><button type="button" class="btn" data-act="cancelEdit">Cancel</button><span class="spacer"></span><button class="btn primary">Save</button></div></form>`;
 }
 
+// v0.3.29 (garment_structured): Edit opens the review's pickers with what is
+// saved; the fields the review doesn't have stay below them.
+const structuredOn = (ctx, g) => Boolean(ctx.data.review_vocabulary && g.structured && ctx.state.review?.garmentId === g.id);
+const REST_SINGLE = ["subtype"];
+const REST_MULTI = ["seasons", "occasions"];
+
+function structuredForm(ctx, g) {
+  const { lib, data } = ctx;
+  const rv = ctx.mods.review;
+  const r = ctx.state.review;
+  const tax = data.taxonomy || {};
+  const d = g.description || {};
+  const prov = g.description_provenance || {};
+  const lock = (f) => (prov[f] === "user" ? lib.ICON.lock : "");
+  const subtypes = (tax.subtypes || {})[r.sv.kind || d.type] || [];
+  const single = REST_SINGLE.map((f) => `<label class="field">${lib.FIELD_LABEL[f]} ${lock(f)}
+    <select class="input" name="${f}"><option value="">Not set</option>${subtypes.map((v) => `<option value="${lib.esc(v)}" ${d[f] === v ? "selected" : ""}>${lib.esc(lib.capitalize(v))}</option>`).join("")}</select></label>`).join("");
+  const multi = REST_MULTI.map((f) => `<fieldset class="field" style="border:none;padding:0;margin:0"><legend>${lib.FIELD_LABEL[f]} ${lock(f)}</legend>
+    <div class="chips wrap">${(tax[f] || []).map((v) => `<label class="chip"><input type="checkbox" name="${f}" value="${lib.esc(v)}" ${(d[f] || []).includes(v) ? "checked" : ""}> ${lib.esc(lib.capitalize(v))}</label>`).join("")}</div></fieldset>`).join("");
+  return `<form data-submit="saveStructured" data-garment="${g.id}" class="stack" data-section="garment-structured">
+    <p class="hint" style="margin:0">The same pickers as the purchase review. Only what you change is saved, and locked ${lib.ICON.lock}.</p>
+    ${rv.kindSection(ctx, r)}${rv.sizeSection(ctx, r)}${rv.colorSection(ctx, r)}${rv.materialSection(ctx, r)}${rv.shapeSection(ctx, r)}
+    <section class="rv-section">${rv.careSymbols(ctx, r)}</section>
+    <details class="more"><summary>More details</summary><div class="stack">${single}${multi}
+      <label class="field">Formality ${lock("formality")}<select class="input" name="formality"><option value="">Not set</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${d.formality === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label class="field">Summary ${lock("summary")}<textarea class="input" name="summary" maxlength="200">${lib.esc(d.summary || "")}</textarea></label></div></details>
+    <div class="row"><button type="button" class="btn" data-act="cancelEdit">Cancel</button><span class="spacer"></span><button class="btn primary">Save</button></div></form>`;
+}
+
 function wardrobeSection(ctx, g) {
   const { lib, data, state } = ctx;
   const p = g.purchase || {};
@@ -144,7 +188,7 @@ function wardrobeSection(ctx, g) {
       ${(g.photos || []).length < data.wardrobe.photo_limit ? ctx.mods.add.photoInputs(ctx, g.id) : ""}${ctx.mods.add.importBlock(ctx, g.id)}</div>
     <div class="card stack"><div class="row"><strong style="flex:1">Details</strong>
         ${editing === "desc" ? "" : `<button type="button" class="link" data-act="editDesc">Edit</button>`}</div>
-      ${editing === "desc" ? descForm(ctx, g) : `<div class="chips wrap">${descChips(ctx, g)}</div>
+      ${editing === "desc" ? (structuredOn(ctx, g) ? structuredForm(ctx, g) : descForm(ctx, g)) : `<div class="chips wrap">${descChips(ctx, g)}</div>
         ${g.description?.summary ? `<span>${lib.esc(g.description.summary)}</span>` : ""}
         <span class="sub">${g.description_model ? `Described by AI ${lib.esc(lib.timeAgo(g.description_updated))}` : "Not described by AI"} · ${lib.ICON.lock} = set by you</span>
         ${ai ? `<button type="button" class="btn" data-act="describe" data-garment="${g.id}" ${state.busy.describe ? "disabled" : ""}>${lib.ICON.sparkle}${state.busy.describe ? "Describing…" : g.description_model ? "Re-describe" : "Describe from photos"}</button>`
@@ -250,6 +294,7 @@ function quickActions(ctx, g) {
 
 // v0.3.1: where the garment is in its life, and its sale listing.
 const LIFE = [["active", "Active"], ["stored", "Stored"], ["for_sale", "For sale"], ["sold", "Sold"], ["donated", "Donated"], ["returned", "Returned"]];
+const LIFE_LABEL = Object.fromEntries(LIFE);
 function lifecycleSection(ctx, g) {
   const { lib } = ctx;
   if (!ctx.wardrobe) return "";
@@ -259,10 +304,12 @@ function lifecycleSection(ctx, g) {
       <div class="row wrap"><button type="button" class="btn small" data-act="copyListing" data-garment="${g.id}">Copy</button>
         <button type="button" class="btn small" data-act="rewriteListing" data-garment="${g.id}">Rewrite</button></div></div>`
     : g.lifecycle === "for_sale" ? `<button type="button" class="btn small" data-act="rewriteListing" data-garment="${g.id}">Write a listing</button>` : "";
-  return `<div class="card stack" data-section="lifecycle"><strong>Status</strong>
-    <div class="chips wrap">${LIFE.map(([v, label]) => `<button type="button" class="chip" data-act="setLifecycle" data-garment="${g.id}" data-value="${v}" aria-pressed="${(g.lifecycle || "active") === v}">${label}</button>`).join("")}</div>
-    ${["sold", "donated", "returned"].includes(g.lifecycle) ? `<span class="hint">Its tag was freed for another garment.</span>` : `<span class="hint">Sold or donated frees its tag.</span>`}
-    ${g.lifecycle !== "returned" ? `<button type="button" class="btn small" style="align-self:flex-start" data-act="returnedIt" data-garment="${g.id}">Returned it</button>` : ""}
+  // v0.3.29: the status itself is set from the ⋯ menu; this card shows only
+  // what goes with a status that isn't Active (and a sale listing).
+  const life = g.lifecycle || "active";
+  if (life === "active" && !listing && !g.tried_before) return "";
+  return `<div class="card stack" data-section="lifecycle"><strong>${lib.esc(LIFE_LABEL[life] || life)}</strong>
+    ${["sold", "donated", "returned"].includes(life) ? `<span class="hint">Its tag was freed for another garment.</span>` : life !== "active" ? `<span class="hint">Change it from the ⋯ menu.</span>` : ""}
     ${g.tried_before ? `<span class="tried" data-section="tried-before">${lib.esc(lib.triedText(g.tried_before))}</span>` : ""}
     ${listing}</div>`;
 }
@@ -292,6 +339,15 @@ function tagSection(ctx, g) {
   return `<div class="card stack" data-section="tag"><strong>Tag</strong>${busy}${body}${move}</div>`;
 }
 
+// v0.3.29: the care label's symbols near the top of the page (Heather 2026-12-21).
+function careIcons(ctx, g) {
+  const codes = g.details?.care_symbols || [];
+  const vocab = ctx.data.review_vocabulary;
+  if (!codes.length || !vocab) return "";
+  const label = (c) => vocab.care.symbols.find((s) => s.code === c)?.label || c;
+  return `<div class="care-icons" data-section="care-icons" role="img" aria-label="Care: ${ctx.lib.esc(codes.map(label).join(", "))}">${codes.map((c) => `<span title="${ctx.lib.esc(label(c))}">${ctx.mods.review.careSvg(c, 26)}</span>`).join("")}</div>`;
+}
+
 export function render(ctx) {
   const { lib, state } = ctx;
   const g = ctx.garment(state.garment);
@@ -307,7 +363,8 @@ export function render(ctx) {
   return `<div class="detail" role="dialog" aria-modal="true" aria-label="${lib.esc(g.name)}">${hero(ctx, g)}
     <div class="detail-body">
       <div class="stack" style="gap:4px;min-width:0"><h1 style="margin:0;font-size:24px">${lib.esc(g.name)}</h1>
-          <span class="sub">${lib.esc(owner)} · <span class="dot" style="display:inline-block;vertical-align:middle;background:${lib.rgb(bin?.color)}"></span> ${lib.esc(ctx.zoneName(g.wash_bin))} · ${lib.esc(ctx.zoneName(g.dry_type))}${g.care_status === "to_confirm" ? " (suggested)" : ""}</span></div>
+          <span class="sub">${lib.esc(owner)} · <span class="dot" style="display:inline-block;vertical-align:middle;background:${lib.rgb(bin?.color)}"></span> ${lib.esc(ctx.zoneName(g.wash_bin))} · ${lib.esc(ctx.zoneName(g.dry_type))}${g.care_status === "to_confirm" ? " (suggested)" : ""}</span>
+          ${careIcons(ctx, g)}</div>
       ${/* v0.3.3: the app's section order: quick actions, actions, description,
            details, purchase, tag, recent taps. */ ""}
       ${careCard(ctx, g)}${quickActions(ctx, g)}${lifecycleSection(ctx, g)}
@@ -318,6 +375,10 @@ export function render(ctx) {
       <div class="card"><strong>Recent taps</strong>${taps.length ? `<ul class="events">${taps.map((t) => `<li><span>${lib.esc(EVENT_LABEL[t.event] || t.event)}${t.repeat ? " (again)" : ""} · ${lib.esc(lib.stationLabel(t.station))}</span><span class="sub">${lib.esc(lib.timeAgo(t.time))}</span></li>`).join("")}</ul>`
         : `<p class="hint" style="margin:6px 0 0">No taps yet.</p>`}</div>
     </div></div>`;
+}
+
+function endStructured(ctx) {
+  return ctx.state.review?.garmentId ? { review: ctx.state.reviewStash || null, reviewStash: null } : {};
 }
 
 function readDesc(form, g) {
@@ -374,6 +435,7 @@ export const actions = {
     if (await ctx.ws("fit/retire_dismiss", { garment_id: el.dataset.garment })) ctx.reload();
   },
   async setLifecycle(ctx, el) {
+    ctx.state.menu = false;
     const g = ctx.garment(el.dataset.garment);
     const value = el.dataset.value;
     if (g && ["sold", "donated", "returned"].includes(value) && g.tagged !== false && !window.confirm(`Mark ${g.name} as ${value}? Its tag is freed for another garment.`)) return;
@@ -406,6 +468,7 @@ export const actions = {
     ctx.reload();
   },
   async returnedIt(ctx, el) {
+    ctx.state.menu = false;
     const g = ctx.garment(el.dataset.garment);
     if (!g || !window.confirm(`Mark ${g.name} as returned? It moves to Tried & returned${g.tagged !== false ? " and its tag is freed" : ""}.`)) return;
     const res = await ctx.ws("garment/returned", { garment_id: g.id });
@@ -479,9 +542,17 @@ export const actions = {
   },
   toggleMenu: (ctx) => ctx.update({ menu: !ctx.state.menu }),
   editBasics: (ctx) => ctx.update({ editing: "basics", menu: false }),
-  editDesc: (ctx) => ctx.update({ editing: "desc" }),
+  editDesc(ctx) {
+    const g = ctx.garment(ctx.state.garment);
+    // v0.3.29: the review's pickers work on state.review; a purchase review left
+    // open is kept aside and comes back on Cancel / Save.
+    if (g && g.structured && ctx.data.review_vocabulary) {
+      const stash = ctx.state.review && !ctx.state.review.garmentId ? ctx.state.review : ctx.state.reviewStash || null;
+      ctx.update({ editing: "desc", review: ctx.mods.review.fromGarment(g), reviewStash: stash });
+    } else ctx.update({ editing: "desc" });
+  },
   editPurchase: (ctx) => ctx.update({ editing: "purchase" }),
-  cancelEdit: (ctx) => ctx.update({ editing: null }),
+  cancelEdit: (ctx) => ctx.update({ editing: null, ...endStructured(ctx) }),
   async deleteGarment(ctx) {
     const g = ctx.garment(ctx.state.garment);
     if (!g || !window.confirm(`Delete ${g.name}? Its tag becomes unknown again.`)) return;
@@ -508,6 +579,27 @@ export const actions = {
     const fields = readDesc(form, g);
     if (Object.keys(fields).length && !(await ctx.ws("garment/describe_fields", { garment_id: g.id, fields }))) return;
     ctx.state.editing = null;
+    ctx.toast("Saved");
+    ctx.reload();
+  },
+  async saveStructured(ctx, form) {
+    const g = ctx.garment(form.dataset.garment);
+    const r = ctx.state.review;
+    if (!g || r?.garmentId !== g.id) return;
+    const rv = ctx.mods.review;
+    if (!(await ctx.ws("garment/structured", { garment_id: g.id, review: rv.payload(r) }))) return;
+    // The fields the review doesn't have: only what changed (no wipe).
+    const fd = new FormData(form);
+    const d = g.description || {};
+    const fields = {};
+    for (const f of REST_SINGLE) { const v = fd.get(f) || null; if ((d[f] || null) !== v) fields[f] = v; }
+    for (const f of REST_MULTI) { const v = fd.getAll(f).map(String); if (JSON.stringify(v) !== JSON.stringify(d[f] || [])) fields[f] = v.length ? v : null; }
+    const formality = fd.get("formality") ? Number(fd.get("formality")) : null;
+    if ((d.formality ?? null) !== formality) fields.formality = formality;
+    const summary = (fd.get("summary") || "").toString().trim() || null;
+    if ((d.summary || null) !== summary) fields.summary = summary;
+    if (Object.keys(fields).length && !(await ctx.ws("garment/describe_fields", { garment_id: g.id, fields }))) return;
+    Object.assign(ctx.state, { editing: null, ...endStructured(ctx) });
     ctx.toast("Saved");
     ctx.reload();
   },
