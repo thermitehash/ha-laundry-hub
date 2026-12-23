@@ -285,7 +285,22 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!(await text(page)).includes("Worn in the last 90 days: 60%")) fail(`${tag}: stats line`);
   await click(page, '[data-act="tab"][data-tab="home"]'); await settle(page);
   t = await text(page);
-  for (const s of ["Uniform day · 4°C, rain", "Shift 07:00–07:00 from calendar", "Warm and dry", "Wildcard", "Wear this", "Still want the", "Donate", "Sell"]) if (!t.includes(s)) fail(`${tag} home today: missing "${s}"`);
+  for (const s of ["Uniform day · 39°F, rain", "Shift 07:00–07:00 from calendar", "Warm and dry", "Wildcard", "Wear this", "Still want the", "Donate", "Sell"]) if (!t.includes(s)) fail(`${tag} home today: missing "${s}"`);
+  // v0.3.30: weather shows in Home Assistant's unit, ranges too.
+  const weatherIn = async (unit, w) => {
+    await page.evaluate(({ unit, w }) => {
+      const el = document.querySelector("laundry-hub-panel");
+      el.hass = { ...el.hass, config: { unit_system: { temperature: unit } } };
+      Object.assign(window.__payload.suggestions["person.heather"].weather, w);
+      window.__push({ changed: true });
+    }, { unit, w });
+    await page.waitForTimeout(400);
+    return sr(page, "return root.querySelector('[data-section=today]').textContent");
+  };
+  const range = { high_c: 11.1, low_c: 3.9 };
+  if (!(await weatherIn("°C", range)).includes("Uniform day · 4–11°C, rain")) fail(`${tag}: weather in °C`);
+  if (!(await weatherIn("°F", range)).includes("Uniform day · 39–52°F, rain")) fail(`${tag}: weather in °F`);
+  if (!(await weatherIn("°F", { high_c: 4, low_c: 3.9 })).includes("Uniform day · 39°F, rain")) fail(`${tag}: one temperature when high and low look the same`);
   await noHScroll(page, `${tag} home today`);
   await shot(page, `${tag}-today`);
   await click(page, '[data-act="suggestRespond"][data-outfit="o1"][data-response="skip"]'); await settle(page);

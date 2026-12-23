@@ -130,7 +130,7 @@ function todayCard(ctx) {
   const owners = Object.keys(data.owners || {});
   const who = owners.length > 1 ? `<div class="chips">${owners.map((o) => `<button type="button" class="chip" data-act="suggestWho" data-owner="${lib.esc(o)}" aria-pressed="${o === owner}">${lib.esc(ctx.personName(o))}</button>`).join("")}</div>` : "";
   const w = answer?.weather;
-  const temps = w && w.high_c != null && w.low_c != null && w.high_c !== w.low_c ? `${Math.round(w.low_c)}–${Math.round(w.high_c)}°C` : w && w.temperature_c != null ? `${Math.round(w.temperature_c)}°C` : "";
+  const temps = lib.weatherTemps(w, ctx.hass?.config?.unit_system?.temperature || data.units?.temperature);
   const head = answer ? `${DAY_LABEL[answer.day_type] || answer.day_type}${temps ? ` · ${temps}${w.rain ? ", rain" : ""}` : ""}${answer.anchor ? ` · with ${lib.esc(ctx.garment(answer.anchor)?.name || "")}` : ""}` : "Nothing suggested yet";
   const details = answer?.window_label ? `<span class="sub" data-section="window">${lib.esc(answer.window_label)}${w?.source === "current" ? " · current conditions (no forecast)" : ""}</span>` : "";
   // v0.3.28: what you're wearing replaces the suggestions until midnight.

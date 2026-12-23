@@ -115,6 +115,16 @@ export const money = (amount, currency) => {
   }
 };
 
+// v0.3.30: the server keeps weather in °C; show it in Home Assistant's unit.
+// "39–48°F", or "43°F" when high and low are the same or unknown.
+export const weatherTemps = (w, unit) => {
+  const f = unit === "°F";
+  const t = (c) => Math.round(f ? (c * 9) / 5 + 32 : c);
+  const deg = f ? "°F" : "°C";
+  if (w?.high_c != null && w.low_c != null && t(w.low_c) !== t(w.high_c)) return `${t(w.low_c)}–${t(w.high_c)}${deg}`;
+  return w?.temperature_c != null ? `${t(w.temperature_c)}${deg}` : "";
+};
+
 // v0.3.18: stored words stay as they are; what's shown is US English.
 const US_WORDS = { grey: "gray", multicolour: "multicolor", colour: "color", "charcoal grey": "charcoal gray", "heather grey": "heather gray" };
 export const usWord = (text) => US_WORDS[String(text || "").toLowerCase()] || String(text || "");

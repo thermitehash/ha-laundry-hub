@@ -312,7 +312,10 @@ Each person's `schedule` (in `owners[...]` and `owner/settings`):
   answer, use the person's own hours like the push (the shift, else the day) while at least
   2 of them are left, else the next 12 hours; `suggest/get` on demand still uses the next 12
   hours. `data.weather` is `{entity, name, available, hourly, twice_daily, daily,
-  recommended}` (with no entity chosen, `recommended` is a suggestion). Returns →
+  recommended}` (with no entity chosen, `recommended` is a suggestion). 0.3.30
+  (capability `weather_units`): `data.units` is `{temperature: "°F"|"°C", wind_speed:
+  "mph"|"km/h"}`, the units Home Assistant shows weather in; `weather` stays in °C and km/h,
+  so convert for display only. Without the capability, show °C and km/h. Returns →
 
 ```json
 {"owner": "person.heather", "date": "2026-11-30", "day_type": "uniform",

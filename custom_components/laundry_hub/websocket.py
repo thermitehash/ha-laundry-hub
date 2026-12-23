@@ -3564,6 +3564,8 @@ def capabilities(hub: LaundryHub) -> list[str]:
     # v0.3.29: the review's pickers on any garment's page (garment/structured,
     # and each garment's ``structured`` values to open them with).
     caps.append("garment_structured")
+    # v0.3.30: data.units, the units Home Assistant shows weather in.
+    caps.append("weather_units")
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:
