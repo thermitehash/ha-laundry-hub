@@ -46,7 +46,11 @@ async def test_garment_opens_with_what_the_review_saved(
     assert s["size"] == {"system": "letter", "label": "XL", "length": "tall"}
     assert s["colors"] == [{"family": "green", "shade": None, "name": "Estate Green"}]
     assert s["materials"] == [{"name": "polyester", "percent": None}]
-    assert s["shape"] == {"hood": "none", "warmth": "mid", "sleeve_length": "sleeveless"}
+    assert s["shape"] == {
+        "hood": "none",
+        "warmth": "mid",
+        "sleeve_length": "sleeveless",
+    }
     assert s["care_symbols"] == VEST["care_symbols"]
     # Saving it unchanged changes nothing (no field locked, nothing wiped).
     before = (g.to_dict(), dict(g.description_provenance))
@@ -108,7 +112,11 @@ async def test_old_and_ai_values_open_in_the_pickers(hass: HomeAssistant) -> Non
     review.clean(s)  # every section opens valid
     g.size = {"label": "32x30", "system": "waist-inseam", "cut": "regular"}
     g.description["type"] = "bottom"
-    assert review.values_of(g)["size"] == {"system": "waist-inseam", "waist": 32, "inseam": 30}
+    assert review.values_of(g)["size"] == {
+        "system": "waist-inseam",
+        "waist": 32,
+        "inseam": 30,
+    }
     g.size = {"label": "8.5", "system": "shoe-us", "cut": "n/a"}
     g.description["type"] = "shoes"
     assert review.values_of(g)["size"]["system"] == "shoe"
