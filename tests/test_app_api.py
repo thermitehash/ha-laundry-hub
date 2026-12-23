@@ -330,6 +330,7 @@ def payloads(hub: LaundryHub, gid: str) -> dict[str, dict[str, Any]]:
         "owner/settings": {"fit_enabled": True},
         "garment/pile_action": {"garment_id": gid, "action": "closet"},
         "garment/standby": {"garment_id": gid},  # v0.3.20
+        "garment/structured": {"garment_id": gid, "review": {}},  # v0.3.29
         "suggest/get": {},
         "suggest/respond": {"outfit_id": "x", "response": "skip"},
         "wearing/set": {"garment_ids": []},  # v0.3.28
@@ -429,6 +430,8 @@ async def test_every_command_declares_a_policy(hass: HomeAssistant) -> None:
         "owner/settings", "garment/pile_action",
         # v0.3.20: the standby pile by hand, on their own garments.
         "garment/standby",
+        # v0.3.29: the review's pickers on their own garments (size only).
+        "garment/structured",
         # v0.3.1: their own suggestions, garments' lifecycle/listing and stats.
         "suggest/get", "suggest/respond", "wearing/set", "garment/still_want", "garment/lifecycle",
         "garment/listing", "stats/get",

@@ -1,3 +1,19 @@
+# Decisions (v0.3.29)
+
+The garment page's pickers (Heather 2026-12-23: "opening any of the descriptor selectors is missing the items already chosen. Also selectors don't match the version we built." and "the active stored etc selector shouldn't be so prominent … Maybe should be in top left dropdown submenu."). Choices made without asking. Each line: decision, then reason.
+
+1. **Edit on the garment page opens the purchase review's pickers** (kind, size, colors with shades, pattern, materials with blend, Fit & shape, care symbols), filled from the garment. The old pickers couldn't hold a shade, a size's length or waist × inseam, a blend, Fit & shape rows or care symbols, so those looked unset.
+2. **The server sends each garment's values as the pickers hold them (`structured`)**, every section valid, built from the description, the review's details and the size. Older and AI values are mapped (navy → blue/navy; "32x30" → waist 32, inseam 30); a word that isn't one of a row's choices is left out rather than guessed.
+3. **Saving sends everything; the server saves only the sections that changed** and locks those. Saving unchanged changes nothing, so an editor that opens wrong can't wipe what it didn't show.
+4. **An emptied section clears what it held**: colors, materials, care symbols (and the care text they wrote, not text from an email), a Fit & shape row.
+5. **Subtype, seasons, occasions, formality and summary stay**, under "More details" below the pickers, sent only when changed. The review has no picker for them.
+6. **Members can change the size of their own garments, as before**; the rest stays admin-only, as `describe_fields` is.
+7. **Status (Active, Stored, For sale, Sold, Donated, Returned) moved into the ⋯ menu.** Heather suggested the top left, but Back is there on both the panel and the iPhone; ⋯ is the page's only menu.
+8. **A garment that isn't Active shows its status beside where it is** (and the sale listing card stays). Coordinator's suggestion, so a stored item isn't mistaken for an active one.
+9. **The care label's symbols show under the name** when the garment has them (queued request 2026-12-21: "each garment page should show care icons near top").
+10. **API additions behind `garment_structured`; api_version stays 1.**
+11. **Screenshots 79–82**, the next numbers free in both repos (the app's 69–75 are taken and 76–78 are in its open 1.17 change), so the app reuses the names.
+
 # Decisions (v0.3.28)
 
 What I'm wearing (Heather 2026-12-22: "Allow me to select what I'm currently wearing today from the laundry hub, and then update the outfit card to show what I'm wearing instead of what's proposed at that point", then "Clothes pile should be first source of suggestions. Closet second."). Choices made without asking. Each line: decision, then reason.

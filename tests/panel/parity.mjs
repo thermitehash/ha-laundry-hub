@@ -202,6 +202,27 @@ for (const theme of ["light", "dark"]) {
   await view(`38-flow-drying-${theme}`, "flow-drying");
   await click(page, '[data-act="flowBack"]'); await settle(page);
 
+  // v0.3.29: a garment's care icons and status, the status in the ⋯ menu, and the review's pickers.
+  await push(page, () => {
+    const g = window.__payload.garments.find((x) => x.id === "g01");
+    Object.assign(g, { name: "FeatherFree Vest", lifecycle: "stored",
+      details: { colors: [{ family: "green", shade: "forest", name: "Estate Green" }], materials: [{ name: "polyester", percent: null }], shape: { hood: "none" }, care_symbols: ["w30", "gentle", "nonchlor", "tlow", "nodryclean"], v: 1 },
+      structured: { kind: "outerwear", size: { system: "letter", label: "XL", length: "tall" }, colors: [{ family: "green", shade: "forest", name: "Estate Green" }], pattern: "solid",
+        materials: [{ name: "polyester", percent: null }], shape: { hood: "none", warmth: "mid", sleeve_length: "sleeveless" }, care_symbols: ["w30", "gentle", "nonchlor", "tlow", "nodryclean"] } });
+  });
+  await tab("closet");
+  await click(page, '[data-act="toggleFlag"][data-flag="archived"]'); await settle(page);
+  await click(page, '.gcard[data-id="g01"]'); await settle(page);
+  await view(`79-garment-care-status-${theme}`, "garment-care-status");
+  await click(page, '[data-act="toggleMenu"]'); await settle(page);
+  await view(`80-garment-status-menu-${theme}`, "garment-status-menu");
+  await click(page, '[data-act="toggleMenu"]'); await settle(page);
+  await click(page, '[data-act="editDesc"]'); await settle(page);
+  await sr(page, "root.querySelector('[data-section=garment-structured]').scrollIntoView({ block: 'start' })");
+  await view(`81-garment-pickers-${theme}`, "garment-pickers");
+  await sr(page, "root.querySelector('[data-section=rv-shape]').scrollIntoView({ block: 'start' })");
+  await view(`82-garment-shape-care-${theme}`, "garment-shape-care");
+
   // The tab bar and Scan button never move.
   const first = positions.home;
   const parsed = JSON.parse(first);

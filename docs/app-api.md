@@ -243,6 +243,15 @@ Commands:
   `{garment}`: on the standby pile by hand, tagged or not (like the phone's `out` action). Taken
   from a closet it logs one wear; already out it only sets `out.pile`. `invalid_action` for a
   garment that isn't active.
+- `garment/structured {garment_id, review}` (own; 0.3.29, capability `garment_structured`) →
+  `{garment}`: the purchase review's pickers on a garment's page. `review` has the shape of
+  `purchases/new_garment`'s `review` (checked the same way, `invalid_review_value` naming the
+  field). Only the sections that differ from the garment's `structured` are saved (and locked);
+  an emptied section clears what it held (colors, materials, care symbols and the care text they
+  wrote, a Fit & shape row). Members may change only the size of their own garments; any other
+  change is `forbidden`. Each garment's view (Wardrobe on) has `structured`: its values as the
+  pickers hold them (`kind`, `size`, `colors`, `pattern`, `materials`, `shape`,
+  `care_symbols`), every section valid, so saving it unchanged changes nothing.
 - 0.3.20 (`closet_people`): `garment/pile_action` with `closet` puts the garment back in the
   closet it came out of; when that isn't known (or was deleted), in the owner's default closet;
   else the first closet (tagged) or no closet (untagged).

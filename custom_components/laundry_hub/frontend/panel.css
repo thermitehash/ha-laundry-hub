@@ -127,6 +127,12 @@ details.more > summary::-webkit-details-marker { display: none; }
 .menu { position: absolute; top: 64px; right: 16px; z-index: 25; background: var(--hub-card); border-radius: var(--hub-radius-control); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); display: flex; flex-direction: column; min-width: 180px; overflow: hidden; }
 .menu button { min-height: var(--hub-touch); border: none; background: none; text-align: left; padding: 0 var(--hub-space-4); cursor: pointer; }
 .menu button.danger { color: var(--hub-problem); }
+/* v0.3.29: status lives in the ⋯ menu; the care label's symbols near the top. */
+.menu-group { display: flex; flex-direction: column; border-top: 1px solid var(--app-border); border-bottom: 1px solid var(--app-border); }
+.menu-label { padding: 8px var(--hub-space-4) 2px; font-size: var(--hub-text-sm); color: var(--hub-text-muted); }
+.menu button[aria-checked="true"] { font-weight: 600; color: var(--app-accent); }
+.care-icons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; color: var(--hub-text); }
+.care-icons > span { display: inline-flex; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 40; background: var(--hub-ink); color: #fff; padding: 10px 16px; border-radius: var(--hub-radius-control); max-width: calc(100vw - 32px); font-size: var(--hub-text-sm); }
 .toast.error { background: var(--hub-problem); }
 .pill-status { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 41; background: var(--hub-warn-tint); color: var(--hub-warn); padding: 6px 14px; border-radius: 999px; font-size: var(--hub-text-sm); font-weight: 600; }
@@ -396,4 +402,5 @@ div.zone-btn { cursor: default; }
 .act-tile { min-width: 0; min-height: 56px; padding: 8px 4px; border: 0; border-radius: 12px; background: var(--app-accent-tint); color: var(--app-accent-pressed); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.25; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow-wrap: anywhere; }
 .act-tile svg { width: 20px; height: 20px; flex: none; }
 .act-tile.primary { background: var(--app-accent); color: var(--app-on-accent); }
+.hero-wrap .where .life-inline { min-height: 32px; padding: 0 12px; border-radius: var(--hub-radius-pill); background: var(--hub-card); color: var(--hub-text); font-weight: 600; font-size: var(--hub-text-sm); display: inline-flex; align-items: center; box-shadow: 0 0 0 1px var(--app-border-strong); }
 .hero-wrap .where .notag-inline { min-height: 32px; padding: 0 12px; border-radius: var(--hub-radius-pill); background: var(--hub-warn-tint); color: var(--hub-warn); font-size: var(--hub-text-sm); display: inline-flex; align-items: center; box-shadow: 0 0 0 1px var(--app-border-strong); }

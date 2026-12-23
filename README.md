@@ -355,8 +355,13 @@ without a refresh. Design spec: [`design/tokens.json`](design/tokens.json) and
   photos, purchase details and a description.
 - **Settings**: bins, dry types and station health (online, last tap), with a link to the
   integration options for changes.
-- **Garment detail**: photos, where it is now, bin and dry type, wardrobe details and the last
-  10 taps. Edit and Delete are in the ⋯ menu.
+- **Garment detail**: photos, where it is now, bin and dry type, the care label's symbols, wardrobe
+  details and the last 10 taps. Edit, **Status** (Active, Stored, For sale, Sold, Donated,
+  Returned) and Delete are in the ⋯ menu; a garment that isn't Active shows its status next to
+  where it is (v0.3.29).
+- **Edit details (v0.3.29)** opens the purchase review's pickers (kind, size, colors and shades,
+  materials and blend, Fit & shape, care symbols) with what the garment has saved. Only what you
+  change is saved; the rest stays as it was.
 
 Old links (`/laundry?page=enroll&uid=…`) still open the right screen.
 

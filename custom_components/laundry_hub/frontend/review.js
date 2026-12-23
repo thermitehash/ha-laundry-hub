@@ -103,7 +103,7 @@ function shoeSizes(vocab, gender, region) {
 const chipBtn = (lib, act, attrs, label, on, extra = "") =>
   `<button type="button" class="chip${extra}" data-act="${act}" ${attrs} aria-pressed="${on ? "true" : "false"}">${label}</button>`;
 
-function sizeSection(ctx, r) {
+export function sizeSection(ctx, r) {
   const { lib } = ctx;
   const vocab = ctx.data.review_vocabulary;
   const kind = kindOf(vocab, r.sv.kind);
@@ -143,7 +143,7 @@ function sizeSection(ctx, r) {
     ${saved ? `<span class="hint" data-saved-size>Saved as ${lib.esc(saved)}</span>` : ""}</section>`;
 }
 
-function colorSection(ctx, r) {
+export function colorSection(ctx, r) {
   const { lib } = ctx;
   const vocab = ctx.data.review_vocabulary;
   const fams = vocab.colors.families;
@@ -178,7 +178,7 @@ function colorSection(ctx, r) {
     <span class="sub">Pattern</span><div class="chips wrap" role="group" aria-label="Pattern">${vocab.colors.patterns.map((p) => chipBtn(lib, "rvPattern", `data-value="${lib.esc(p.value)}"`, lib.esc(p.label), r.sv.pattern === p.value)).join("")}</div></section>`;
 }
 
-function materialSection(ctx, r) {
+export function materialSection(ctx, r) {
   const { lib } = ctx;
   const vocab = ctx.data.review_vocabulary;
   const picked = r.sv.materials || [];
@@ -197,7 +197,7 @@ function materialSection(ctx, r) {
     ${picked.length ? `<label class="check"><input type="checkbox" data-change="rvBlend" ${r.blend ? "checked" : ""}> Add blend percentages</label>` : ""}${blend}</section>`;
 }
 
-function shapeSection(ctx, r) {
+export function shapeSection(ctx, r) {
   const { lib } = ctx;
   const kind = kindOf(ctx.data.review_vocabulary, r.sv.kind);
   if (!kind || !(kind.shape || []).length) return "";
@@ -230,6 +230,24 @@ function suggestionRow(ctx, r, card) {
   for (const m of opt.materials || []) parts.push(`<button type="button" class="chip small-chip" data-act="rvMaterial" data-value="${lib.esc(m)}" data-only-add="1">${lib.esc(m[0].toUpperCase() + m.slice(1))}</button>`);
   if (!parts.length) return "";
   return `<div class="stack" style="gap:6px" data-section="rv-suggestions"><span class="sub">From your closet (${lib.esc(opt.basis || "closet")})</span><div class="chips wrap">${parts.join("")}</div></div>`;
+}
+
+/** v0.3.29 (garment_structured): a garment's saved values in the review's state. */
+export function fromGarment(g) {
+  const s = structuredClone(g.structured || {});
+  const sv = {
+    kind: s.kind || null, size: s.size || null, colors: s.colors || [], pattern: s.pattern || null,
+    materials: s.materials || [], shape: s.shape || {}, care_symbols: s.care_symbols || [],
+  };
+  return { garmentId: g.id, sv, ssrc: {}, colorFocus: sv.colors.length ? 0 : null, blend: sv.materials.some((m) => m.percent != null) };
+}
+
+/** Kind of item chips (the review's first row). */
+export function kindSection(ctx, r) {
+  const { lib } = ctx;
+  const vocab = ctx.data.review_vocabulary;
+  const kinds = vocab.kinds.map((k) => chipBtn(lib, "rvKind", `data-value="${lib.esc(k.key)}"`, lib.esc(k.label), r.sv.kind === k.key)).join("");
+  return `<section class="rv-section"><div class="rv-head"><strong>Kind of item</strong>${badge(r, "kind")}</div><div class="chips strip" role="group" aria-label="Kind of item">${kinds}</div></section>`;
 }
 
 /** The structured details step (replaces the plain text boxes). */
