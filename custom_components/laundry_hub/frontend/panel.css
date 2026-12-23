@@ -130,7 +130,7 @@ details.more > summary::-webkit-details-marker { display: none; }
 /* v0.3.29: status lives in the ⋯ menu; the care label's symbols near the top. */
 .menu-group { display: flex; flex-direction: column; border-top: 1px solid var(--app-border); border-bottom: 1px solid var(--app-border); }
 .menu-label { padding: 8px var(--hub-space-4) 2px; font-size: var(--hub-text-sm); color: var(--hub-text-muted); }
-.menu button[aria-checked="true"] { font-weight: 600; color: var(--hub-accent); }
+.menu button[aria-checked="true"] { font-weight: 600; color: var(--app-accent); }
 .care-icons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; color: var(--hub-text); }
 .care-icons > span { display: inline-flex; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 40; background: var(--hub-ink); color: #fff; padding: 10px 16px; border-radius: var(--hub-radius-control); max-width: calc(100vw - 32px); font-size: var(--hub-text-sm); }
