@@ -40,6 +40,10 @@ the Scan button moves between views.
 | `60-bin-delete-{light,dark}` | Delete a wash bin: where its garments go | same name (1.12) |
 | `67-owner-closet-{light,dark}` | Untagged garment: only its owner's closet offered (v0.3.27) | same name (1.14) |
 | `68-in-owner-closet-{light,dark}` | The same garment once it's in that closet | same name (1.14) |
+| `79-garment-care-status-{light,dark}` | Garment page: care icons under the name, Stored beside where it is (v0.3.29) | same name (1.18) |
+| `80-garment-status-menu-{light,dark}` | Status in the ⋯ menu | same name (1.18) |
+| `81-garment-pickers-{light,dark}` | Edit: the review's pickers, filled from the garment | same name (1.18) |
+| `82-garment-shape-care-{light,dark}` | Edit: Fit & shape and care symbols | same name (1.18) |
 
 The numbers 27–33 continue the iOS sequence (the app's last screenshot is 26), so
 the app can use the same names for its versions of these screens. 58–60 come from

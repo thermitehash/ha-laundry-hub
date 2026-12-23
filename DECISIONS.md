@@ -12,6 +12,7 @@ The garment page's pickers (Heather 2026-12-23: "opening any of the descriptor s
 8. **A garment that isn't Active shows its status beside where it is** (and the sale listing card stays). Coordinator's suggestion, so a stored item isn't mistaken for an active one.
 9. **The care label's symbols show under the name** when the garment has them (queued request 2026-12-21: "each garment page should show care icons near top").
 10. **API additions behind `garment_structured`; api_version stays 1.**
+11. **Screenshots 79–82**, the next numbers free in both repos (the app's 69–75 are taken and 76–78 are in its open 1.17 change), so the app reuses the names.
 
 # Decisions (v0.3.28)
 
