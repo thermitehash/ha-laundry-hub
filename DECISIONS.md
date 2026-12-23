@@ -1,3 +1,18 @@
+# Decisions (v0.3.31)
+
+Worn clothes and the Standby pile (Heather 2026-12-23: "If I'm wearing an item it should not show as in pile."). Choices made without asking. Each line: decision, then reason.
+
+1. **"Wearing" means what the app already calls wearing**: today's pick; the outfit chosen with "Wear this"; or a garment taken out today with a closet or phone tap. One rule on the server (`WearingToday.worn_since`), so Home, the garment page and the app can't disagree.
+2. **It ends when it goes on the pile, in a bin or in a closet, and at local midnight**, like the pick (v0.3.28). From then on it's on the Standby pile.
+3. **The latest choice wins.** Something tapped out earlier and left out of a later pick is on the pile; so is what was removed from the pick after it counted as worn.
+4. **A worn garment isn't in any of the four steps.** Home shows it under Wearing today (a pick) and in the Out tile. Counting it as Closet would be wrong, and a fifth step wouldn't fit the row.
+5. **`out.pile` now follows the same rule**, so a garment picked from the pile says "Wearing", and yesterday's says "Out". Installed apps get this without an update.
+6. **The picker lists "Wearing now" above the Standby pile.**
+7. **The pile reminder leaves out what's being worn.** It asks "back to closet or to laundry?", which makes no sense for clothes you have on.
+8. **Suggestions still use what's being worn, with the pile's priority**, as before: ideas made today are often for tomorrow.
+9. **API additions behind `flow_wearing`; api_version stays 1.** Apps that don't know the step `wearing` leave those garments out of the pile, which is right.
+10. **Version 0.3.31**: 0.3.30 is taken by the open weather change (#44).
+
 # Decisions (v0.3.29)
 
 The garment page's pickers (Heather 2026-12-23: "opening any of the descriptor selectors is missing the items already chosen. Also selectors don't match the version we built." and "the active stored etc selector shouldn't be so prominent … Maybe should be in top left dropdown submenu."). Choices made without asking. Each line: decision, then reason.

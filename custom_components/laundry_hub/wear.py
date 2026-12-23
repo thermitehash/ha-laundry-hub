@@ -280,12 +280,14 @@ class WearTracker:
             self.outing_wear(garment, station=None, at=now)
 
     def summary(self, owner: str | None) -> dict[str, Any]:
-        """Out items for one owner (the pile reminder)."""
+        """Out items for one owner, not what they have on (the pile reminder)."""
         now = dt_util.utcnow()
         out = [
             g
             for g in self.hub.catalog.garments.values()
-            if g.state == STATE_WEARING and (owner is None or g.owner == owner)
+            if g.state == STATE_WEARING
+            and (owner is None or g.owner == owner)
+            and not self.hub.wearing.is_worn(g, now)
         ]
         out.sort(key=lambda g: g.out_since or now)
         oldest = out[0].out_since if out and out[0].out_since else None

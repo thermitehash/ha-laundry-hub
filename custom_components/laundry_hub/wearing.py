@@ -9,6 +9,9 @@ Picking also keeps the laundry flow true: a garment that wasn't out goes out
 after ``WEAR_AFTER``. Taking it off the list again before that puts it back
 where it was. A garment that moves on during the day (a bin, a closet, the
 pile) is no longer worn and leaves the list by itself.
+
+v0.3.31: ``worn_since`` says whether someone has a garment on right now. What
+is worn isn't on the Standby pile (Heather 2026-12-23); it is from midnight.
 """
 
 from __future__ import annotations
@@ -30,6 +33,10 @@ KEY = "wearing_today"  # in the owner's settings
 MAX_WORN = 20
 # Main pieces first, so a small card shows what matters.
 _ORDER = {"one": 0, "top": 1, "bottom": 2, "outer": 3, "shoes": 4}
+
+
+def _same_day(when: datetime, now: datetime) -> bool:
+    return dt_util.as_local(when).date() == dt_util.as_local(now).date()
 
 
 class WearingToday:
@@ -62,6 +69,70 @@ class WearingToday:
             if tap.get("event") == EVENT_PILE and when is not None and when > since:
                 return False
         return True
+
+    def worn_since(
+        self, garment: Garment, now: datetime | None = None
+    ) -> datetime | None:
+        """Since when someone has it on, or None: not worn now (v0.3.31).
+
+        Worn today: in the person's pick; without one, in the suggestion they
+        chose ("Wear this"); or taken out ("Wearing") after that pick. Putting
+        it on the pile ends it, and so does local midnight.
+        """
+        if garment.state != STATE_WEARING or garment.lifecycle != "active":
+            return None
+        now = now or dt_util.utcnow()
+        owner = garment.owner
+        record = self._record(owner, now) if owner else None
+        picked_at = dt_util.parse_datetime(str((record or {}).get("set_at") or ""))
+        start = None
+        if owner:
+            pick = self.view(owner, now)
+            if pick is None:
+                start = self._chosen_at(garment, owner, now)
+            elif garment.id in pick["garment_ids"]:
+                start = picked_at
+        if start is None:
+            start = self._taken_out_at(garment, now)
+            if start is None or (picked_at is not None and start <= picked_at):
+                return None  # the later pick says what's on
+        outing = garment.outing or {}
+        out = dt_util.parse_datetime(str(outing.get("since") or ""))
+        if out is not None and not outing.get("pile") and _same_day(out, now):
+            return min(start, out)
+        return start
+
+    def is_worn(self, garment: Garment, now: datetime | None = None) -> bool:
+        """Someone has it on right now (v0.3.31)."""
+        return self.worn_since(garment, now) is not None
+
+    def _chosen_at(
+        self, garment: Garment, owner: str, now: datetime
+    ) -> datetime | None:
+        """When today's "Wear this" outfit with this garment was chosen."""
+        outfits = (self.hub.suggest.latest.get(owner) or {}).get("outfits") or []
+        if not any(
+            o.get("response") == "wear" and garment.id in o["garment_ids"]
+            for o in outfits
+        ):
+            return None
+        chosen = dt_util.parse_datetime(
+            str((garment.suggest_state or {}).get("chosen_at") or "")
+        )
+        if chosen is None or not _same_day(chosen, now):
+            return None
+        return chosen if self._still_on(garment, owner, chosen) else None
+
+    @staticmethod
+    def _taken_out_at(garment: Garment, now: datetime) -> datetime | None:
+        """Today's "Wearing" tap, unless it went on the pile after it."""
+        for tap in reversed(garment.recent_taps):
+            if tap.get("event") == EVENT_PILE:
+                return None
+            if tap.get("event") == EVENT_WEARING:
+                when = dt_util.parse_datetime(str(tap.get("time") or ""))
+                return when if when is not None and _same_day(when, now) else None
+        return None
 
     def view(self, owner: str, now: datetime | None = None) -> dict[str, Any] | None:
         """``{garment_ids, set_at}`` for today, or None (show suggestions)."""
@@ -114,17 +185,29 @@ class WearingToday:
                     "garment_ids": list(picked),
                     "moved": moved,
                 }
-                if picked
-                else None
             },
         )
         self.hub.notify_changed()
         return self.view(owner, now)
 
     def forget(self, owner: str) -> None:
-        """A newer choice replaced the pick; the garments stay out."""
+        """A newer choice replaced the pick; the garments stay out.
+
+        The emptied pick keeps its time: what was on it isn't worn any more.
+        """
         if (self.hub.catalog.owners.get(owner) or {}).get(KEY):
-            self.hub.catalog.set_owner_settings(owner, **{KEY: None})
+            now = dt_util.utcnow()
+            self.hub.catalog.set_owner_settings(
+                owner,
+                **{
+                    KEY: {
+                        "date": dt_util.as_local(now).date().isoformat(),
+                        "set_at": now.isoformat(),
+                        "garment_ids": [],
+                        "moved": {},
+                    }
+                },
+            )
 
     # --- the laundry flow --------------------------------------------------------
 

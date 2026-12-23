@@ -301,7 +301,8 @@ Once someone picks what they're wearing (v0.3.28), their column shows that inste
 The top of Home shows where **your own** garments are: **Standby pile → Laundry bin → Drying →
 Closet**, with a count on each step. Tap a step to see those garments.
 
-- **Standby pile:** worn and not yet in a bin.
+- **Standby pile:** worn and not yet in a bin. What you have on right now isn't on it until you take
+  it off or the day ends (v0.3.31).
 - **Laundry bin:** in a wash bin, or in a washer load.
 - **Drying:** in the dryer or on a rack, plus clean things still in the laundry room
   ("+N to put away").

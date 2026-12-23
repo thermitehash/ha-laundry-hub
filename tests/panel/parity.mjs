@@ -129,13 +129,25 @@ for (const theme of ["light", "dark"]) {
   await snap(page, `65-wearing-pick-${theme}`);
   await click(page, '[data-act="wearingSave"]'); await settle(page);
   await push(page, () => {
-    window.__payload.wearing = { "person.heather": { garment_ids: ["g01", "g05"], set_at: new Date().toISOString() } };
+    const p = window.__payload;
+    p.wearing = { "person.heather": { garment_ids: ["g01", "g05"], set_at: new Date().toISOString() } };
+    // v0.3.31: both are being worn, so neither is on the Standby pile (nor in the closet).
+    const g = p.garments.find((x) => x.id === "g01");
+    window.__g01 = { state: g.state, location: g.location, flow: g.flow, out: g.out };
+    window.__flow = p.flow;
+    for (const id of ["g01", "g05"]) Object.assign(p.garments.find((x) => x.id === id), { state: "wearing", location: null, flow: "wearing", out: { since: new Date(Date.now() - 7200e3).toISOString(), pile: false, wear_logged: false } });
+    p.flow = { ...p.flow, standby: 0, closet: p.flow.closet - 2, wearing: 2 };
   });
   await page.waitForTimeout(3500); // the toast
   await view(`66-wearing-home-${theme}`, "wearing");
+  await click(page, '[data-act="wearingPick"]'); await settle(page);
+  await snap(page, `83-wearing-now-${theme}`);
+  await click(page, '[data-act="closeSheet"]'); await settle(page);
   await push(page, () => {
     window.__payload.wearing = {};
-    Object.assign(window.__payload.garments.find((x) => x.id === "g05"), window.__g05);
+    window.__payload.flow = window.__flow;
+    Object.assign(window.__payload.garments.find((x) => x.id === "g01"), window.__g01);
+    Object.assign(window.__payload.garments.find((x) => x.id === "g05"), { out: null }, window.__g05);
   });
   await push(page, () => {
     const p = window.__payload;

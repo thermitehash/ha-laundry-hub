@@ -32,6 +32,7 @@ the Scan button moves between views.
 | `30-suggestions-{light,dark}` | Today's outfit suggestions | new |
 | `65-wearing-pick-{light,dark}` | What are you wearing? (v0.3.28) | not in the app yet |
 | `66-wearing-home-{light,dark}` | Home: Wearing today (v0.3.28) | not in the app yet |
+| `83-wearing-now-{light,dark}` | What are you wearing?, changing it: Wearing now apart from the Standby pile (v0.3.31) | same name (1.20) |
 | `31-fit-question-{light,dark}` | Fit question card | new |
 | `32-still-want-{light,dark}` | Still want this? card | new |
 | `33-tried-returned-{light,dark}` | Tried & returned | new |

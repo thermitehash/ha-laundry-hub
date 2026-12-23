@@ -3403,7 +3403,7 @@ async def ws_load_cancel(
     {
         vol.Required("type"): f"{DOMAIN}/garment/list",
         vol.Optional("state"): vol.In(
-            ["standby", "bin", "drying", "closet", "untracked"]
+            ["standby", "bin", "drying", "closet", "untracked", "wearing"]
         ),
     }
 )
@@ -3564,6 +3564,8 @@ def capabilities(hub: LaundryHub) -> list[str]:
     # v0.3.29: the review's pickers on any garment's page (garment/structured,
     # and each garment's ``structured`` values to open them with).
     caps.append("garment_structured")
+    # v0.3.31: what someone has on is ``flow: "wearing"``, not ``standby``.
+    caps.append("flow_wearing")
     if hub.wardrobe.enabled:
         caps.append("tryon_assign")  # v0.3.9: "Whose was this?" on an unassigned card
     if hub.wardrobe.enabled:

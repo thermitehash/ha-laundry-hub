@@ -53,7 +53,7 @@ async def test_each_state_maps_to_exactly_one_step(hass: HomeAssistant) -> None:
     assert flow.step_of(g["donated"]) is None  # archived: not counted at all
     counts = hub.flow_counts(SAM)
     assert counts == {"standby": 1, "bin": 1, "drying": 2, "drying_put_away": 1,
-                      "closet": 2, "untracked": 1}  # fmt: skip
+                      "closet": 2, "untracked": 1, "wearing": 0}  # fmt: skip
     tracked = [x for x in g.values() if x.lifecycle == "active" and x.state != "new"]
     assert sum(counts[s] for s in flow.STEPS) == len(tracked) == 6
     # The garment views carry the step.

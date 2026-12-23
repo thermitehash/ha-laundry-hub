@@ -76,7 +76,9 @@ export function wearingSheet(ctx) {
       <span class="wear-check" aria-hidden="true">${on ? lib.ICON.check : ""}</span></button>`;
   };
   const group = (id, title, list, sub) => (list.length ? `<h3 class="section-label">${title}</h3><div class="stack" data-section="wear-${id}">${list.slice(0, WEAR_ROWS).map((g) => row(g, sub ? where(g) : "")).join("")}${list.length > WEAR_ROWS ? `<span class="hint">${list.length - WEAR_ROWS} more: search by name.</span>` : ""}</div>` : "");
-  const pile = garments.filter((g) => g.state === "wearing");
+  // v0.3.31: what's on now isn't on the pile.
+  const on = garments.filter((g) => g.flow === "wearing");
+  const pile = garments.filter((g) => g.state === "wearing" && g.flow !== "wearing");
   const closet = garments.filter((g) => g.state === "put_away");
   const rest = garments.filter((g) => g.state !== "wearing" && g.state !== "put_away");
   const n = picked.length;
@@ -85,7 +87,7 @@ export function wearingSheet(ctx) {
     <span class="hint" style="margin:0">The outfit card shows this until midnight.</span>
     <label class="search">${lib.ICON.search}<span class="sr-only">Search garments</span>
       <input type="search" data-input="matchSearch" data-keep="matchSearch" placeholder="Search garments" value="${lib.esc(state.sheet.q || "")}"></label>
-    ${group("pile", "Standby pile", pile, false)}${group("closet", "Closet", closet, true)}${group("rest", "Somewhere else", rest, true)}
+    ${group("on", "Wearing now", on, false)}${group("pile", "Standby pile", pile, false)}${group("closet", "Closet", closet, true)}${group("rest", "Somewhere else", rest, true)}
     ${garments.length ? "" : `<span class="hint">No garments found.</span>`}
     <div class="wear-foot row"><button type="button" class="btn primary" style="flex:1" data-act="wearingSave" ${n ? "" : "disabled"}>${n ? `Wearing ${n === 1 ? "this" : `these ${n}`}` : "Pick what's on"}</button>
       ${had ? `<button type="button" class="btn" data-act="wearingClear">Clear</button>` : ""}</div>`;

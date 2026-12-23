@@ -439,7 +439,8 @@ class Suggester:
         for g in self.hub.catalog.garments.values():
             if g.owner != plan.owner or g.lifecycle != "active":
                 continue
-            # v0.3.28: the whole Standby pile, as Home counts it (flow.step_of).
+            # v0.3.28: the whole Standby pile. v0.3.31: also what is being worn
+            # (tomorrow it is on the pile), though Home counts that apart.
             if g.state not in (STATE_WEARING, STATE_PUT_AWAY):
                 continue
             if g.state == STATE_PUT_AWAY and availability(g, now) < 0.3:
