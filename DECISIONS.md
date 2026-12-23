@@ -14,6 +14,14 @@ The garment page's pickers (Heather 2026-12-23: "opening any of the descriptor s
 10. **API additions behind `garment_structured`; api_version stays 1.**
 11. **Screenshots 79–82**, the next numbers free in both repos (the app's 69–75 are taken and 76–78 are in its open 1.17 change), so the app reuses the names.
 
+# Decisions (CI, 2026-12-23)
+
+Heather gets an email for every run GitHub cancels ("I get a ton of these emails all the time. Stop them."). Choices made without asking. Each line: decision, then reason.
+
+1. **The macOS jobs (tests, firmware host tests, ESPHome) no longer run on pushes and pull requests.** GitHub had no macOS runner free, cancelled them after 15 minutes and marked the whole run cancelled. On main that also stopped the Release workflow. macOS tests run on Heather's Mac; every Linux job stays automatic.
+2. **They can still be started by hand**: Actions → Validate → Run workflow, with "macOS" ticked. It's off by default, so a manual Linux run can't be cancelled by a missing macOS runner.
+3. **A new push no longer cancels the pull request's earlier run.** GitHub reports the replaced run as cancelled too. Runs overlap for a few minutes instead.
+
 # Decisions (v0.3.28)
 
 What I'm wearing (Heather 2026-12-22: "Allow me to select what I'm currently wearing today from the laundry hub, and then update the outfit card to show what I'm wearing instead of what's proposed at that point", then "Clothes pile should be first source of suggestions. Closet second."). Choices made without asking. Each line: decision, then reason.
