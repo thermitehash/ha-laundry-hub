@@ -8,11 +8,16 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Also run the tests on GitHub's macOS runners (often cancelled for lack of capacity)
+        type: boolean
+        default: false
 
-concurrency:
-  group: ci-${{ github.ref }}
-  # Never cancel runs on main: a cancelled run would skip that commit's release.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# No macOS jobs on push or pull_request: GitHub rarely has a macOS runner free, so
+# it cancelled them after 15 minutes, emailed a failure and blocked the release.
+# No concurrency group either: replaced runs count as cancelled and send the same
+# email, and a cancelled run on main would skip that commit's release.
 
 permissions:
   contents: read
@@ -71,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(inputs.macos && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -140,7 +145,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(inputs.macos && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -151,7 +156,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(inputs.macos && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         reader: [st25r_i2c, rc522]
     runs-on: ${{ matrix.os }}
     defaults:

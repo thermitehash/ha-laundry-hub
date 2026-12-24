@@ -91,7 +91,7 @@ from .schedule import Schedules, parse_hhmm
 from .smartadd import DRAFT, SmartAdd
 from .statemachine import Decision, InvalidTap, TapInput, decide, is_missing
 from .store import Catalog, CatalogError
-from .suggest import KEEP_SNOOZE, Suggester
+from .suggest import KEEP_SNOOZE, Suggester, weather_units
 from .taxonomy import LIFECYCLES
 from .tryons import TryOns
 from .wardrobe import Wardrobe
@@ -2403,6 +2403,7 @@ class LaundryHub:
             },
             "stats": {owner: self.stats(owner) for owner in self.all_owners()},
             "weather": self.suggest.weather_info(),  # v0.3.6: for Settings
+            "units": weather_units(self.hass),  # v0.3.30: to show weather in
             "care_rules": self.care.rules_view(),  # v0.3.7
             # v0.3.9: stats sensors need an owner on the garment.
             "clean_to_put_away": self.clean_counts(),  # v0.3.14

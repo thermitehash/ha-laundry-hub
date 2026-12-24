@@ -151,7 +151,8 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 
 - **Home → Suggest an outfit** (or Occasion / Athletic): up to three outfits from what's
   clean, what's on the pile and things you haven't worn in a while, matched to your day and
-  the weather (pick a weather entity in Configure). One is a wildcard.
+  the weather (pick a weather entity in Configure; it shows in Home Assistant's units).
+  One is a wildcard.
 - **Days** (Settings → Days & suggestions): a weekly plan, a rotation such as 24 on / 48
   off, a calendar ("shift" = work, "DMAT"/"deployment"/"travel" = away) or what you usually
   wear. Uniform days suggest only the uniform; no phone suggestion on away days.
@@ -687,6 +688,9 @@ To release, bump all four in a PR that also adds `docs/releases/v<version>.md` (
 **Release** workflow runs when **Validate** passes on `main` and publishes the GitHub release
 `v<version>` from that exact commit. If that version was already released, it does nothing.
 Never tag by hand.
+
+Validate runs on Linux. To add the macOS jobs, start it by hand (Actions → Validate → Run
+workflow) and tick the macOS box.
 
 ## Development
 

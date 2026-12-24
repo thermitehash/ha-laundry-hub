@@ -22,7 +22,10 @@ import hashlib
 import logging
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.const import UnitOfSpeed, UnitOfTemperature
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 import probatio
 
 from .const import (
@@ -32,6 +35,8 @@ from .const import (
 )
 
 if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
     from .hub import LaundryHub
     from .models import Garment
 
@@ -220,6 +225,31 @@ def _to_kmh(value: Any, unit: str) -> float | None:
         unit.strip(), 1.0
     )
     return round(number * factor, 1)
+
+
+def weather_units(hass: HomeAssistant) -> dict[str, str]:
+    """The units Home Assistant shows weather in (v0.3.30), for display only.
+
+    Everything here is stored and judged in °C and km/h, so the same day gives
+    the same outfits in either unit. Wind follows Home Assistant's weather
+    default (mph or km/h), not the unit system's own m/s.
+    """
+    units = hass.config.units
+    us = units is US_CUSTOMARY_SYSTEM
+    return {
+        "temperature": str(units.temperature_unit),
+        "wind_speed": str(
+            UnitOfSpeed.MILES_PER_HOUR if us else UnitOfSpeed.KILOMETERS_PER_HOUR
+        ),
+    }
+
+
+def temperature_text(celsius: float | None, unit: str) -> str:
+    """A stored °C value as words in ``unit`` ("39 °F")."""
+    if celsius is None:
+        return "unknown"
+    value = TemperatureConverter.convert(celsius, UnitOfTemperature.CELSIUS, unit)
+    return f"{round(value)} {unit}"
 
 
 @dataclass
@@ -705,10 +735,12 @@ class Suggester:
         pool = self.ai_pool(ranked)
         aliases = {f"c{n}": g for n, g in enumerate(pool, start=1)}
         weather = plan.weather.view() or {}
+        unit = weather_units(self.hub.hass)["temperature"]
         lines = [
             "Suggest up to 3 outfits from these clothes for today.",
             f"Day: {plan.context}. Weather: "
-            f"{weather.get('temperature_c', 'unknown')} °C, "
+            # v0.3.30: Home Assistant's unit, as the AI's reason may repeat it.
+            f"{temperature_text(weather.get('temperature_c'), unit)}, "
             f"{weather.get('condition') or 'unknown'}.",
             "Each outfit is one dress/jumpsuit, or one top plus one bottom, with an",
             "optional outer layer and shoes. Use only the ids listed. Leave an outfit",

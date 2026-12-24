@@ -71,6 +71,7 @@ export function data(wardrobe) {
     // v0.3.15: the signed-in person's progress flow (the server computes it).
     me: "person.heather",
     flow: { standby: 0, bin: 1, drying: 1, drying_put_away: 0, closet: 3, untracked: 0 },
+    units: { temperature: "°F", wind_speed: "mph" },  // v0.3.30
     entry_id: "e1",
     version: "0.2.0",
     owners: { "person.heather": { work_label: "Work", body_profile: null, schedule: null } },
@@ -158,6 +159,7 @@ export async function setup(browser, viewport, wardrobe, opts = {}) {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => window.__clip || "" } });
     const hass = {
       themes: { darkMode: Boolean(opts.dark) },
+      config: { unit_system: { temperature: "°F" } },  // v0.3.30: a US home, as in the app's demo
       callWS: async (msg) => {
         window.__calls.push(msg);
         if (msg.type === "laundry_hub/data") {

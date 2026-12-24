@@ -11,7 +11,19 @@ Worn clothes and the Standby pile (Heather 2026-12-23: "If I'm wearing an item i
 7. **The pile reminder leaves out what's being worn.** It asks "back to closet or to laundry?", which makes no sense for clothes you have on.
 8. **Suggestions still use what's being worn, with the pile's priority**, as before: ideas made today are often for tomorrow.
 9. **API additions behind `flow_wearing`; api_version stays 1.** Apps that don't know the step `wearing` leave those garments out of the pile, which is right.
-10. **Version 0.3.31**: 0.3.30 is taken by the open weather change (#44).
+10. **Version 0.3.31**: 0.3.30 is the weather change (#44).
+
+# Decisions (v0.3.30)
+
+Weather units (Heather 2026-12-23: "Laundry hub should use same weather units as linked home assistant server. Including on iOS app."). Choices made without asking. Each line: decision, then reason.
+
+1. **Only what's shown changes; storage and the API stay in °C and km/h.** Warmth, layering and "did the forecast change" compare against fixed °C and km/h limits, so the same day gives the same outfits in either unit, and older apps keep working. A test sweeps -30 to 45 °C from both units.
+2. **`data.units` tells apps which units to show** (capability `weather_units`, `api_version` stays 1). It comes from Home Assistant's unit system, not from the weather entity, which can carry its own override.
+3. **Wind is mph or km/h**, Home Assistant's own default for weather. The metric unit system's general wind unit is m/s, which its weather cards don't use.
+4. **The panel reads the unit from Home Assistant's live settings**, like the outfit card, so a change shows at once. Apps get it with their next full read.
+5. **The AI's prompt uses the same unit**, since its reason can repeat the temperature.
+6. **Care symbols keep °C.** The number is part of the printed ISO symbol (30°, 40°), not weather.
+7. **One temperature, not a range, when high and low round to the same number.**
 
 # Decisions (v0.3.29)
 
@@ -28,6 +40,14 @@ The garment page's pickers (Heather 2026-12-23: "opening any of the descriptor s
 9. **The care label's symbols show under the name** when the garment has them (queued request 2026-12-21: "each garment page should show care icons near top").
 10. **API additions behind `garment_structured`; api_version stays 1.**
 11. **Screenshots 79–82**, the next numbers free in both repos (the app's 69–75 are taken and 76–78 are in its open 1.17 change), so the app reuses the names.
+
+# Decisions (CI, 2026-12-23)
+
+Heather gets an email for every run GitHub cancels ("I get a ton of these emails all the time. Stop them."). Choices made without asking. Each line: decision, then reason.
+
+1. **The macOS jobs (tests, firmware host tests, ESPHome) no longer run on pushes and pull requests.** GitHub had no macOS runner free, cancelled them after 15 minutes and marked the whole run cancelled. On main that also stopped the Release workflow. macOS tests run on Heather's Mac; every Linux job stays automatic.
+2. **They can still be started by hand**: Actions → Validate → Run workflow, with "macOS" ticked. It's off by default, so a manual Linux run can't be cancelled by a missing macOS runner.
+3. **A new push no longer cancels the pull request's earlier run.** GitHub reports the replaced run as cancelled too. Runs overlap for a few minutes instead.
 
 # Decisions (v0.3.28)
 

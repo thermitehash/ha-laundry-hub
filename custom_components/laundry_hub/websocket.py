@@ -3564,6 +3564,8 @@ def capabilities(hub: LaundryHub) -> list[str]:
     # v0.3.29: the review's pickers on any garment's page (garment/structured,
     # and each garment's ``structured`` values to open them with).
     caps.append("garment_structured")
+    # v0.3.30: data.units, the units Home Assistant shows weather in.
+    caps.append("weather_units")
     # v0.3.31: what someone has on is ``flow: "wearing"``, not ``standby``.
     caps.append("flow_wearing")
     if hub.wardrobe.enabled:
