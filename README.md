@@ -151,7 +151,8 @@ details, AI description and fit as any other, with a small "No tag" badge and a
 
 - **Home → Suggest an outfit** (or Occasion / Athletic): up to three outfits from what's
   clean, what's on the pile and things you haven't worn in a while, matched to your day and
-  the weather (pick a weather entity in Configure). One is a wildcard.
+  the weather (pick a weather entity in Configure; it shows in Home Assistant's units).
+  One is a wildcard.
 - **Days** (Settings → Days & suggestions): a weekly plan, a rotation such as 24 on / 48
   off, a calendar ("shift" = work, "DMAT"/"deployment"/"travel" = away) or what you usually
   wear. Uniform days suggest only the uniform; no phone suggestion on away days.

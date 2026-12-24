@@ -1,3 +1,15 @@
+# Decisions (v0.3.30)
+
+Weather units (Heather 2026-12-23: "Laundry hub should use same weather units as linked home assistant server. Including on iOS app."). Choices made without asking. Each line: decision, then reason.
+
+1. **Only what's shown changes; storage and the API stay in °C and km/h.** Warmth, layering and "did the forecast change" compare against fixed °C and km/h limits, so the same day gives the same outfits in either unit, and older apps keep working. A test sweeps -30 to 45 °C from both units.
+2. **`data.units` tells apps which units to show** (capability `weather_units`, `api_version` stays 1). It comes from Home Assistant's unit system, not from the weather entity, which can carry its own override.
+3. **Wind is mph or km/h**, Home Assistant's own default for weather. The metric unit system's general wind unit is m/s, which its weather cards don't use.
+4. **The panel reads the unit from Home Assistant's live settings**, like the outfit card, so a change shows at once. Apps get it with their next full read.
+5. **The AI's prompt uses the same unit**, since its reason can repeat the temperature.
+6. **Care symbols keep °C.** The number is part of the printed ISO symbol (30°, 40°), not weather.
+7. **One temperature, not a range, when high and low round to the same number.**
+
 # Decisions (v0.3.29)
 
 The garment page's pickers (Heather 2026-12-23: "opening any of the descriptor selectors is missing the items already chosen. Also selectors don't match the version we built." and "the active stored etc selector shouldn't be so prominent … Maybe should be in top left dropdown submenu."). Choices made without asking. Each line: decision, then reason.
