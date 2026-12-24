@@ -310,7 +310,7 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/suggest/get").pop());
   if (!uc || uc.context !== "athletic") fail(`${tag}: suggest get ${JSON.stringify(uc)}`);
   // v0.3.28: pick what you're wearing; Home shows it instead of the suggestions.
-  await page.evaluate(() => { const g = window.__payload.garments.find((x) => x.id === "g05"); window.__g05 = { state: g.state, location: g.location }; g.state = "wearing"; g.location = null; window.__push({ changed: true }); });
+  await page.evaluate(() => { const g = window.__payload.garments.find((x) => x.id === "g05"); window.__g05 = { state: g.state, location: g.location, flow: g.flow }; g.state = "wearing"; g.location = null; window.__push({ changed: true }); });
   await page.waitForTimeout(300);
   await click(page, '[data-act="wearingPick"]'); await settle(page);
   const groups = await sr(page, "return [...root.querySelectorAll('.sheet [data-section^=wear-]')].map((s) => s.dataset.section + ':' + [...s.querySelectorAll('[data-id]')].map((b) => b.dataset.id).join('+')).join()");
@@ -334,6 +334,11 @@ for (const [vw, vh, tag] of [[390, 844, "phone"], [1280, 800, "wide"]]) {
   if (!(await today()).includes("Wear this")) fail(`${tag}: show suggestions`);
   await click(page, '[data-act="wearingIdeas"]'); await settle(page);
   await click(page, '[data-act="wearingPick"]'); await settle(page);
+  // v0.3.31: what's on is listed apart from the Standby pile.
+  await page.evaluate(() => { window.__payload.garments.find((x) => x.id === "g05").flow = "wearing"; window.__push({ changed: true }); });
+  await page.waitForTimeout(300);
+  const nowOn = await sr(page, "return [...root.querySelectorAll('.sheet [data-section^=wear-]')].map((s) => s.dataset.section + ':' + [...s.querySelectorAll('[data-id]')].map((b) => b.dataset.id).join('+')).join()");
+  if (!nowOn.startsWith("wear-on:g05,wear-closet:") || nowOn.includes("wear-pile")) fail(`${tag}: worn garment still on the pile: ${nowOn}`);
   if (await sr(page, "return root.querySelectorAll('.wear-row[aria-pressed=true]').length") !== 2) fail(`${tag}: change starts from what's on`);
   await click(page, '[data-act="wearingClear"]'); await settle(page);
   uc = await page.evaluate(() => window.__calls.filter((c) => c.type === "laundry_hub/wearing/set").pop());

@@ -660,16 +660,24 @@ one-line `summary`.
 
   | Step | Garment state |
   |---|---|
-  | `standby` (Standby pile) | `wearing` (worn, not in a bin) |
+  | `standby` (Standby pile) | `wearing` (out, not in a bin), unless someone has it on now |
   | `bin` (Laundry bin) | `in_wash` (a wash bin or a washer load, queued or running) |
   | `drying` (Drying) | `drying` (dryer, hang rod, rack), or `put_away` at `location: "laundry"` (to put away) |
   | `closet` (Closet) | `put_away` anywhere else (a closet, or put away by hand) |
   | `untracked` | `new` (never tapped): not shown in the flow |
+  | `wearing` (0.3.31, capability `flow_wearing`) | `wearing`, and someone has it on right now: not a step, not shown in the flow |
+
+  Being worn (0.3.31) means, until local midnight: it's in the owner's pick (`wearing/set`); or,
+  with no pick, it's out and in the outfit they chose with "Wear this"; or it was taken out today
+  ("Wearing") after the last pick. Putting it on the pile ends it. A garment's `rev` moves when
+  this changes, so `changes` carries it (at midnight too).
 
   Archived garments (`lifecycle` other than `active`, drafts included) aren't counted at all.
-- `data.flow` → `{standby, bin, drying, drying_put_away, closet, untracked}` for the **requesting user's own garments**, admins included. `drying` includes `drying_put_away` (show it as "+N to put away"). `null` when the user isn't linked to a person.
+- `data.flow` → `{standby, bin, drying, drying_put_away, closet, untracked, wearing}` (`wearing` from 0.3.31) for the **requesting user's own garments**, admins included. `drying` includes `drying_put_away` (show it as "+N to put away"). `null` when the user isn't linked to a person.
 - Each garment view adds `flow` (the step, `untracked`, or `null` when archived) and `to_put_away` (bool).
-- `garment/list {state?: "standby"|"bin"|"drying"|"closet"|"untracked"}` (read) → `{state, garments, flow}`: the caller's own active garments, sorted by name, photo URLs signed. Without `state`, all of them. Admins also get only their own here.
+- `garment/list {state?: "standby"|"bin"|"drying"|"closet"|"untracked"|"wearing"}` (read) → `{state, garments, flow}`: the caller's own active garments, sorted by name, photo URLs signed. Without `state`, all of them. Admins also get only their own here.
+- `out.pile` on a garment (0.3.31) is true exactly when it's out and not being worn, so "Out" and
+  "Wearing" labels match the flow. `out.since` is when they put it on while it's worn.
 - Counts change with taps and loads; they arrive with the usual `changed` push (re-read `data`).
 
 ## Purchase review, one card at a time (0.3.16)

@@ -429,6 +429,7 @@ async def test_pile_reminder_daily_with_buttons(hass: HomeAssistant, freezer) ->
     )
     garment = await closet_garment(hub, freezer)
     await hub.async_handle_tap("closet_1", UID)  # out
+    hub.to_standby(garment)  # v0.3.31: and taken off (what's worn isn't counted)
     await hub.async_pile_reminders(dt_util.utcnow())
     await hub.async_pile_reminders(dt_util.utcnow())  # once a day
     await hass.async_block_till_done()

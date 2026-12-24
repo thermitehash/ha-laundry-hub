@@ -21,7 +21,10 @@ from homeassistant.helpers import (
     issue_registry as ir,
 )
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_time_change,
+    async_track_time_interval,
+)
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
@@ -367,6 +370,12 @@ class LaundryHub:
         self._unsubs.append(
             async_track_time_interval(self.hass, self._check_outings, OUTING_CHECK)
         )
+        # v0.3.31: at local midnight what was worn today goes on the Standby pile.
+        self._unsubs.append(
+            async_track_time_change(
+                self.hass, self._refresh_missing, hour=0, minute=0, second=0
+            )
+        )
         self._unsubs.append(
             self.hass.bus.async_listen(
                 "mobile_app_notification_action", self._notification_action
@@ -702,16 +711,19 @@ class LaundryHub:
             g
             for g in self.catalog.garments.values()
             if g.owner == owner
-            and (
-                flow.step_of(g) is not None if step is None else flow.step_of(g) == step
-            )
+            and (at := self.flow_step(g)) is not None
+            and step in (None, at)
         ]
+
+    def flow_step(self, garment: Garment, now: datetime | None = None) -> str | None:
+        """v0.3.31: the flow step, with what someone has on now as ``wearing``."""
+        return flow.step_of(garment, worn=self.wearing.is_worn(garment, now))
 
     def flow_counts(self, owner: str | None) -> dict[str, Any] | None:
         """v0.3.15: the progress flow for one person (None: not linked to one)."""
         if owner is None:
             return None
-        return flow.counts(self.flow_garments(owner))
+        return flow.counts(self.flow_garments(owner), self.wearing.is_worn)
 
     def clean_counts(self) -> dict[str, Any]:
         """v0.3.14: the Clean (to put away) count for data: total and per person."""
@@ -858,7 +870,7 @@ class LaundryHub:
 
     @callback
     def _refresh_missing(self, _now: datetime) -> None:
-        self.revs.sync()  # "missing" is derived from time: revs follow it
+        self.revs.sync()  # "missing" and "worn" follow the clock: so do revs
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
 
     @callback
@@ -2225,7 +2237,8 @@ class LaundryHub:
         )
         data["state_confidence"] = state_confidence(garment, now or dt_util.utcnow())
         # v0.3.15: its step in the progress flow, and "to put away" under Drying.
-        data["flow"] = flow.step_of(garment)
+        worn_since = self.wearing.worn_since(garment, now)
+        data["flow"] = flow.step_of(garment, worn=worn_since is not None)
         data["to_put_away"] = flow.to_put_away(garment)
         # v0.2.8: wears ("Wore it"; station wears come in v0.3).
         data["wear_count"] = len(wear_entries(garment))
@@ -2242,8 +2255,9 @@ class LaundryHub:
         outing = garment.outing
         data["out"] = (
             {
-                "since": outing.get("since"),
-                "pile": bool(outing.get("pile")),
+                # v0.3.31: "Wearing" while it's on, "Out" (the pile) otherwise.
+                "since": worn_since.isoformat() if worn_since else outing.get("since"),
+                "pile": worn_since is None,
                 "wear_logged": bool(outing.get("wear_id")),
             }
             if garment.state == STATE_WEARING and outing

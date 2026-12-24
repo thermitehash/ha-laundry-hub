@@ -80,7 +80,12 @@ class RevTracker:
         return {
             "garment": (
                 lambda: {g.id: g for g in hub.catalog.garments.values()},
-                lambda g: {**g.to_dict(), "missing": hub.is_missing(g)},
+                # v0.3.31: "worn" only while it's on, so updating bumps nothing.
+                lambda g: {
+                    **g.to_dict(),
+                    "missing": hub.is_missing(g),
+                    **({"worn": True} if hub.wearing.is_worn(g) else {}),
+                },
             ),
             "zone": (
                 lambda: dict(hub.zones),
