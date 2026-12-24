@@ -688,6 +688,9 @@ To release, bump all four in a PR that also adds `docs/releases/v<version>.md` (
 `v<version>` from that exact commit. If that version was already released, it does nothing.
 Never tag by hand.
 
+Validate runs on Linux. To add the macOS jobs, start it by hand (Actions → Validate → Run
+workflow) and tick the macOS box.
+
 ## Development
 
 ```bash
